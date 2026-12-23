@@ -37,8 +37,8 @@ muse::Ret make_ret(Err err, const muse::io::path_t& filePath)
     case Err::NoError:
         return muse::make_ok();
     case Err::AudacityExceptionError:
-        title = muse::mtrc("project", "Audacity exception occurred");
-        body = muse::mtrc("project", "An Audacity exception occurred while trying to open the project file:\n“%1”").arg(muse::io::toNativeSeparators(
+        title = muse::mtrc("project", "Minaudacity exception occurred");
+        body = muse::mtrc("project", "A Minaudacity exception occurred while trying to open the project file:\n“%1”").arg(muse::io::toNativeSeparators(
                                                                                                                             filePath).toString());
         break;
     case Err::DatabaseError:
@@ -56,14 +56,14 @@ muse::Ret make_ret(Err err, const muse::io::path_t& filePath)
     case Err::ProjectFileIsReadProtected:
         title = muse::mtrc("project", "This file cannot be opened due to access restrictions");
         body = muse::mtrc("project",
-                          "To open this file:\n“%1”\nPlease check the file’s properties and permissions, ensure it is not stored on a drive or folder with restricted access, or try running Audacity as an administrator.")
+                          "To open this file:\n“%1”\nPlease check the file’s properties and permissions, ensure it is not stored on a drive or folder with restricted access, or try running Minaudacity as an administrator.")
                .arg(muse::io::toNativeSeparators(filePath).toString());
         break;
     case Err::ProjectFileIsWriteProtected:
         title = muse::mtrc("project",
                            "This file is write-protected and cannot be opened");
         body = muse::mtrc("project",
-                          "To open this file:\n“%1”\nPlease remove the write protection by checking the file’s properties, ensuring it is not stored on a write-protected drive or folder, or by running Audacity as an administrator.")
+                          "To open this file:\n“%1”\nPlease remove the write protection by checking the file’s properties, ensuring it is not stored on a write-protected drive or folder, or by running Minaudacity as an administrator.")
                .arg(muse::io::toNativeSeparators(filePath).toString());
         break;
     case Err::UnknownError:

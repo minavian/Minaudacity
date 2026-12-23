@@ -19,8 +19,6 @@
 
 #include "view/accountmodel.h"
 
-#include "internal/customschemeregistrar.h"
-
 using namespace au::au3cloud;
 
 static const std::string mname("au3cloud");
@@ -47,9 +45,7 @@ void Au3CloudModule::onInit(const muse::IApplication::RunMode&)
     m_cloudService->init();
     m_cloudConfiguration->init();
 
-    if (!registerCustomScheme(QStringLiteral("audacity"))) {
-        LOGW() << "Failed to register audacity:// URL scheme";
-    }
+    // audacity:// links not claimed anymore, they belong to the real audacity install
 }
 
 void Au3CloudModule::onAllInited(const muse::IApplication::RunMode&)

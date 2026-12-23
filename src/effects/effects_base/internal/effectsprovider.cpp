@@ -30,7 +30,7 @@ void EffectsProvider::initOnce(const muse::modularity::ContextPtr& ctx, muse::II
         auto ret = interactive.questionSync(muse::trc("appshell", "Validate audio plugins"),
                                             muse::trc(
                                                 "appshell",
-                                                "Audacity has found plugins that need to be validated before use. Would you like to validate them now or skip?"),
+                                                "Minaudacity has found plugins that need to be validated before use. Would you like to validate them now or skip?"),
                                             { muse::IInteractive::ButtonData(
                                                   muse::IInteractive::Button::Cancel,
                                                   muse::trc("appshell", "Skip this time"),

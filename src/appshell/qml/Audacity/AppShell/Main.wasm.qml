@@ -33,7 +33,7 @@ ApplicationWindow {
     height: 480
 
     visible: true
-    title: qsTrc("appshell", "Audacity")
+    title: qsTrc("appshell", "Minaudacity")
 
     header: ToolBar {
         contentHeight: 40

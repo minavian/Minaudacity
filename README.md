@@ -1,3 +1,13 @@
+# Minaudacity
+
+A modified version of [Audacity](https://www.audacityteam.org) 4.0.2 by Mina Vian, first changed on 2026-12-23.
+
+It is not made, reviewed or endorsed by the Audacity Team. Audacity is a registered trademark of its owner. [NOTICE.md](NOTICE.md) says what is different, where the code came from and how it is licensed.
+
+Everything below is the original Audacity readme.
+
+---
+
 # Audacity
 
 [![Coverage](https://s3.us-east-1.amazonaws.com/extensions.musescore.org/test/code_coverage/au_coverage_badge.svg)](https://github.com/audacity/audacity/actions/workflows/au4_check_unit_tests.yml)

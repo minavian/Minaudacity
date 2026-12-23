@@ -255,14 +255,6 @@ void StartupScenario::showStartupDialogsIfNeed(StartupModeType)
 
     const auto showWelcomeDialogIfNeed = [this]() {
         const auto showWelcomePage = [this]() {
-            const std::string welcomeDialogLastShownVersion(configuration()->welcomeDialogLastShownVersion());
-            const std::string currentAudacityVersion(configuration()->audacityVersion());
-
-            if (welcomeDialogLastShownVersion < currentAudacityVersion) {
-                configuration()->setWelcomeDialogShowOnStartup(true); // override user preference
-                configuration()->setWelcomeDialogLastShownIndex(-1); // reset
-            }
-
             if (!configuration()->welcomeDialogShowOnStartup()) {
                 return;
             }

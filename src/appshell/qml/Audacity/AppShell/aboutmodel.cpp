@@ -306,7 +306,7 @@ QVariantMap AboutModel::privacyPolicyUrl() const
 void AboutModel::copyRevisionToClipboard() const
 {
     QApplication::clipboard()->setText(
-        QString("OS: %1, Arch.: %2, Audacity version (%3-bit): %4-%5, revision: github-audacity-audacity-%6")
+        QString("OS: %1, Arch.: %2, Minaudacity version (%3-bit): %4-%5, revision: github-minavian-minaudacity-%6")
         .arg(QSysInfo::prettyProductName()
              + ((QSysInfo::productType() == "windows" && (QSysInfo::productVersion() == "10" || QSysInfo::productVersion() == "11"))
                 ? " or later" : ""))

@@ -31,7 +31,7 @@ static QString appDisplayName()
 #ifdef AU4_APP_TITLE_VERSION
     return QString::fromUtf8(AU4_APP_TITLE_VERSION);
 #else
-    return QStringLiteral("Audacity 4");
+    return QStringLiteral("Minaudacity 4");
 #endif
 }
 }

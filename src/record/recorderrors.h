@@ -43,7 +43,7 @@ inline muse::Ret make_ret(Err e)
     case Err::TooFewCompatibleTracksSelected: return muse::Ret(retCode,
                                                                muse::trc("record",
                                                                          "Too few tracks are selected for recording at this sample rate.\n"
-                                                                         "(Audacity requires two channels at the same sample rate foreach stereo track)"));
+                                                                         "(Minaudacity requires two channels at the same sample rate foreach stereo track)"));
     case Err::NoRecordingDevice: return muse::Ret(retCode,
                                                   muse::trc("record",
                                                             "No recording device available.\n"

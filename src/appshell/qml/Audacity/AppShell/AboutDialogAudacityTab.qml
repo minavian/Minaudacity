@@ -25,7 +25,7 @@ ColumnLayout {
         readonly property int contentTextMargin: 12
         readonly property int contentTextSpacing: 8
 
-        readonly property string versionSubtitle: qsTrc("appshell/about", "Audacity the free, open source, cross-platform software for recording and editing sounds.")
+        readonly property string versionSubtitle: qsTrc("appshell/about", "Minaudacity is a modified version of Audacity 4.0.2, the free, open source software for recording and editing sounds. It is not made, reviewed or endorsed by the Audacity Team.")
     }
 
     Image {
@@ -69,6 +69,7 @@ ColumnLayout {
             horizontalAlignment: Text.AlignHCenter
 
             text: prv.versionSubtitle
+            wrapMode: Text.WordWrap
             font: ui.theme.bodyFont
         }
     }
@@ -202,6 +203,14 @@ ColumnLayout {
                 Column {
                     width: parent.width
                     spacing: 0
+
+                    StyledTextLabel {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignLeft
+                        wrapMode: Text.WordWrap
+                        text: qsTrc("appshell/about", "Changes in Minaudacity are copyright © 2026 Mina Vian, under the GNU GPL version 3. There is no warranty. You may share and change it under the same license.")
+                        font: ui.theme.bodyFont
+                    }
 
                     StyledTextLabel {
                         text: qsTrc("appshell/about", "<b>Audacity®</b> software is copyright © 1999-%1 Audacity Team.").arg(new Date().getFullYear())

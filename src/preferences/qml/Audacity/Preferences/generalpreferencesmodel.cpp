@@ -202,7 +202,7 @@ void GeneralPreferencesModel::setTemporaryDir(const QString& path)
     projectConfiguration()->setTemporaryDir(newPath);
 
     QString title = muse::qtrc("preferences", "Temp directory update");
-    QString msg = muse::qtrc("preferences", "Changes to temporary directory will not take effect until Audacity is restarted");
+    QString msg = muse::qtrc("preferences", "Changes to temporary directory will not take effect until Minaudacity is restarted");
     interactive()->info(title.toStdString(), msg.toStdString());
 }
 

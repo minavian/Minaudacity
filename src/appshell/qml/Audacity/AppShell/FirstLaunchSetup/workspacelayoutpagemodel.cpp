@@ -126,7 +126,7 @@ QString WorkspaceLayoutPageModel::navigationAccessibleName()
 
 QString WorkspaceLayoutPageModel::navigationAccessibleDescription()
 {
-    return qtrc("appshell/gettingstarted", "Choose your preferred workspace layout for the Audacity interface");
+    return qtrc("appshell/gettingstarted", "Choose your preferred workspace layout");
 }
 
 QString WorkspaceLayoutPageModel::pageAccessibleDescription()

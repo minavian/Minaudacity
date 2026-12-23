@@ -73,7 +73,7 @@ Rectangle {
             id: errorDescriptionLabel
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredWidth: prv.errorTextWidth
-            text: qsTrc("projectscene", "Audacity is unable to connect to MuseHub.com. Please check your connection and try again.")
+            text: qsTrc("projectscene", "Minaudacity is unable to connect to MuseHub.com. Please check your connection and try again.")
             wrapMode: Text.Wrap
             horizontalAlignment: Text.AlignHCenter
         }

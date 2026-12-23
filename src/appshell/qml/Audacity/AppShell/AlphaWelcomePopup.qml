@@ -11,7 +11,7 @@ import Muse.UiComponents
 StyledDialogView {
     id: root
 
-    title: qsTrc("appshell/about", "Audacity 4")
+    title: qsTrc("appshell/about", "Minaudacity 4")
 
     contentHeight: 578
     contentWidth: 560

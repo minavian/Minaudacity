@@ -75,7 +75,7 @@ BuiltinEffectBase {
                         Layout.leftMargin: 16
                         Layout.rightMargin: 16
 
-                        text: qsTrc("effects/noisereduction", "Select a few seconds of isolated noise so Audacity knows what to filter out, then click Get noise profile.")
+                        text: qsTrc("effects/noisereduction", "Select a few seconds of isolated noise so Minaudacity knows what to filter out, then click Get noise profile.")
                         wrapMode: Text.Wrap
                         horizontalAlignment: Text.AlignLeft
                     }

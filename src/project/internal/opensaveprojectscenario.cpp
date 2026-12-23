@@ -507,7 +507,7 @@ muse::RetVal<muse::io::path_t> OpenSaveProjectScenario::resolveLegacyProjectForm
     auto ret = interactive()->warningSync(muse::trc("project/open", "Audacity 3 project"),
                                           muse::trc(
                                               "project/open",
-                                              "You have opened an Audacity 3 project. It must be converted before you can use it in Audacity 4."),
+                                              "You have opened an Audacity 3 project. It must be converted before you can use it in Minaudacity."),
     {
         muse::IInteractive::ButtonData(
             muse::IInteractive::Button::Cancel, muse::trc("project/open", "Cancel"),

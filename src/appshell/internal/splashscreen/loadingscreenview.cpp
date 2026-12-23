@@ -36,13 +36,15 @@ static const QString imagePath(":/resources/LoadingScreen.svg");
 
 static constexpr QSize loadingScreenSize(800, 380);
 
-static const QColor messageColor("#99FFFFFF");
-static constexpr QRectF messageRect(loadingScreenSize.width() / 2, 269, 0, 0);
+static const QColor nameColor("#F4F3F0");
+static const QColor messageColor("#A3A19B");
 
-static const QString website("www.audacityteam.org");
-static constexpr QRectF versionRect(38, 322, 0, 0);
+static const QString appName("Minaudacity");
+static constexpr int nameFontSize = 64;
 
-static constexpr qreal versionNumberSpacing = 4.0;
+static constexpr qreal marginX = 44.0;
+static constexpr qreal nameBaseline = 300.0;
+static constexpr qreal messageBaseline = 334.0;
 
 LoadingScreenView::LoadingScreenView(const muse::modularity::ContextPtr& ctx, QWidget* parent)
     : QWidget(parent), muse::Contextable(ctx),
@@ -72,35 +74,27 @@ void LoadingScreenView::draw(QPainter* painter)
     // Draw background
     m_backgroundRenderer->render(painter);
 
-    // Draw message
+    // Draw name
     QFont font(QString::fromStdString(uiConfiguration()->fontFamily()));
-    font.setPixelSize(uiConfiguration()->fontSize());
+    font.setPixelSize(nameFontSize);
+    font.setWeight(QFont::Light);
+    font.setLetterSpacing(QFont::PercentageSpacing, 96);
 
     painter->setFont(font);
+    painter->setPen(nameColor);
+    painter->drawText(QPointF(marginX - 4, nameBaseline), appName);
 
-    QPen pen(messageColor);
-    painter->setPen(pen);
+    // Draw what it's based on, then the loading message on the far side
+    font.setPixelSize(uiConfiguration()->fontSize());
+    font.setWeight(QFont::Normal);
+    font.setLetterSpacing(QFont::PercentageSpacing, 100);
 
-    // painter->drawText(messageRect, Qt::AlignTop | Qt::AlignHCenter | Qt::TextDontClip, m_message);
+    painter->setFont(font);
+    painter->setPen(messageColor);
 
-    //! TODO AU4
-    Qt::AlignmentFlag alignment = Qt::AlignLeft;
-    // Qt::AlignmentFlag alignment = languagesService()->currentLanguage().direction == Qt::RightToLeft
-    //                               ? Qt::AlignLeft : Qt::AlignRight;
+    const QString version = application()->version().toString();
+    painter->drawText(QPointF(marginX, messageBaseline), qtrc("appshell", "Based on Audacity %1").arg(version));
 
-    // Draw version number
-    pen.setColor(uiConfiguration()->currentTheme().extra["logo_main_color"].value<QColor>());
-    painter->setPen(pen);
-
-    QRectF versionBoundingRect;
-    painter->drawText(versionRect, Qt::AlignBottom | alignment | Qt::TextDontClip,
-                      qtrc("appshell", "Version %1").arg(application()->version().major()),
-                      &versionBoundingRect);
-
-    // Draw website URL
-    pen.setColor(messageColor);
-    painter->setPen(pen);
-
-    painter->drawText(versionRect.translated(0.0, versionBoundingRect.height() + versionNumberSpacing),
-                      Qt::AlignBottom | alignment | Qt::TextDontClip, website);
+    const qreal messageWidth = QFontMetricsF(font).horizontalAdvance(m_message);
+    painter->drawText(QPointF(loadingScreenSize.width() - marginX - messageWidth, messageBaseline), m_message);
 }

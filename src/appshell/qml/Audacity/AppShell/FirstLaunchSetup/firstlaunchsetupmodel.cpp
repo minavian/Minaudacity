@@ -29,7 +29,6 @@ const char* THEMES_PAGE = "ThemesPage.qml";
 const char* CLIP_VISUALIZATION_PAGE = "ClipVisualizationPage.qml";
 const char* WORKSPACE_LAYOUT_PAGE = "WorkspaceLayoutPage.qml";
 const char* SIGNIN_AUDIO_COM_PAGE = "SigninAudiocomPage.qml";
-const char* APP_UPDATES_AND_USAGE_INFO_PAGE = "AppUpdatesAndUsageInfoPage.qml";
 }
 
 using namespace muse;
@@ -53,7 +52,7 @@ void FirstLaunchSetupModel::load()
 
     if (au3CloudService()->enabled()) {
         m_pages.append(Page { SIGNIN_AUDIO_COM_PAGE, "audacity://project", { { "isCreateAccountMode", true } } });
-        m_pages.append(Page { APP_UPDATES_AND_USAGE_INFO_PAGE, "audacity://project" });
+        // no updates/usage page, both are off in this build
     }
 
     setCurrentPageIndex(0);

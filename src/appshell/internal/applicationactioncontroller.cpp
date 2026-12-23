@@ -459,8 +459,8 @@ void ApplicationActionController::revertToFactorySettings()
         static constexpr bool NOTIFY_OTHER_INSTANCES = false;
         configuration()->revertToFactorySettings(KEEP_DEFAULT_SETTINGS, NOTIFY_ABOUT_CHANGES, NOTIFY_OTHER_INSTANCES);
 
-        std::string title = muse::trc("appshell", "Would you like to restart Audacity now?");
-        std::string question = muse::trc("appshell", "Audacity needs to be restarted for these changes to take effect.");
+        std::string title = muse::trc("appshell", "Would you like to restart Minaudacity now?");
+        std::string question = muse::trc("appshell", "Minaudacity needs to be restarted for these changes to take effect.");
 
         int restartBtn = int(muse::IInteractive::Button::Apply);
         auto promise = interactive()->question(title, question,
@@ -468,7 +468,7 @@ void ApplicationActionController::revertToFactorySettings()
                                                  muse::IInteractive::ButtonData(restartBtn,
                                                                                 muse::trc("appshell", "Restart"), true) },
                                                restartBtn, {},
-                                               muse::trc("appshell", "Restart Audacity"));
+                                               muse::trc("appshell", "Restart Minaudacity"));
 
         promise.onResolve(this, [this](const muse::IInteractive::Result& res) {
             if (!res.isButton(muse::IInteractive::Button::Cancel)) {
