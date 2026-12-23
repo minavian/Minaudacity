@@ -1077,7 +1077,7 @@ export function stage() {
       }
     }
   })
-  effect(() => { engine('api')?.dark; engine('api')?.highContrast; engine('api')?.plainClips; engine('api')?.fontFamily; theme = null; themeUntil = performance.now() + 460; request() })
+  effect(() => { engine('api')?.dark; engine('api')?.highContrast; engine('api')?.plainClips; engine('api')?.fontFamily; engine('api')?.signalColor; theme = null; themeUntil = performance.now() + 460; request() })
 
   let toldTotal = -1
   effect(() => {

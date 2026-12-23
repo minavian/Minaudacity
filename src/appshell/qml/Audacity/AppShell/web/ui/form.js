@@ -73,6 +73,24 @@ export function choices(label, options, get, set) {
   return host
 }
 
+// the one colour everything else goes without
+export function tints() {
+  const api = () => engine('api'), list = untracked(() => api()?.signalColors) ?? []
+  const host = h('div.tints', { role: 'radiogroup', 'aria-label': 'Color' }, list.map((c, i) => h('button.tint', {
+    role: 'radio', 'aria-label': c.name, 'data-tip': c.name[0].toUpperCase() + c.name.slice(1), style: { '--c': c.pastel },
+    'aria-checked': () => String(api()?.signalColor === c.name), tabindex: () => api()?.signalColor === c.name ? 0 : -1, onclick: () => api().$put('signalColor', c.name),
+    onkeydown(e) {
+      const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
+      if (!d) return
+      e.preventDefault(); e.stopPropagation()
+      const n = (i + d + list.length) % list.length
+      api().$put('signalColor', list[n].name)
+      host.children[n].focus()
+    }
+  })))
+  return host
+}
+
 // a form on its way out has nothing left to save to
 export const leaving = el => !!el.closest('[data-gone]')
 

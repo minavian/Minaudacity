@@ -1,6 +1,6 @@
 import { h, effect, engine, signal, untracked, animate, motion, emitPage } from './core.js'
 import { icon, button, glide, menu } from './kit.js'
-import { row, switchRow, number, text, path, pick, segments, choices, cards, part, finder } from './form.js'
+import { row, switchRow, number, text, path, pick, segments, choices, cards, part, finder, tints } from './form.js'
 import { written } from './keys.js'
 import { DELETE, CLOSE_GAP } from './sheets.js'
 
@@ -94,7 +94,7 @@ function look(model) {
   const fonts = signal([])
   l().$call('allFonts').then(v => fonts(v ?? []))
   return [
-    part('Theme', themes(l),
+    part('Theme', themes(l), row('Color', tints(), { note: 'Recording, the playhead and warnings' }),
       switchRow('Same as Windows', () => l()?.isFollowSystemTheme, v => l().$put('isFollowSystemTheme', v), { when: () => l()?.isFollowSystemThemeAvailable }),
       switchRow('High contrast', () => l()?.highContrastEnabled, v => l().$put('highContrastEnabled', v))),
     part('Clips', cards('Clip style', CLIPS, () => l()?.clipStyle, v => l().$do('setClipStyle', v))),

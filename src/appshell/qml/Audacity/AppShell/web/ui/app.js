@@ -174,6 +174,8 @@ effect(() => {
   const c = document.documentElement.classList
   c.toggle('light', !a.dark)
   c.toggle('contrast', !!a.highContrast)
+  const tint = (a.signalColors ?? []).find(x => x.name === a.signalColor)
+  if (tint) { document.documentElement.style.setProperty('--pastel', tint.pastel); document.documentElement.style.setProperty('--deep', tint.deep) }
   // windows default looks better in its newer cut
   const own = a.fontFamily && !/^Segoe UI( Variable.*)?$/.test(a.fontFamily) ? JSON.stringify(a.fontFamily) + ', ' : ''
   document.documentElement.style.setProperty('--snug', own ? .6 : 1)

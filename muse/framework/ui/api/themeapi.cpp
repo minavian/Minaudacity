@@ -24,6 +24,8 @@
 
 #include <cmath>
 
+#include "ui/signalcolor.h"
+
 using namespace muse::ui;
 using namespace muse::api;
 
@@ -42,6 +44,11 @@ ThemeApi::ThemeApi(IApiEngine* e)
 void ThemeApi::init()
 {
     configuration()->currentThemeChanged().onNotify(this, [this]() {
+        update();
+    });
+
+    settings()->setDefaultValue(SIGNAL_COLOR_KEY, Val(std::string(SIGNAL_COLORS[0].name)));
+    settings()->valueChanged(SIGNAL_COLOR_KEY).onReceive(this, [this](const Val&) {
         update();
     });
 
@@ -83,6 +90,20 @@ void ThemeApi::initThemeValues()
     m_itemOpacityDisabled = themeValues[ITEM_OPACITY_DISABLED].toReal();
 
     m_extra = configuration()->currentTheme().extra;
+
+    // everything in the theme that has the signal colour goes along w/ the picked one
+    const QColor from = m_extra.value("signal_color").value<QColor>();
+    const bool dark = configuration()->isDarkMode();
+    const QColor to = pickedSignalColor(dark).darker(!dark && configuration()->isHighContrast() ? 150 : 100);
+    for (QVariant& value : m_extra) {
+        QColor color = value.typeId() == QMetaType::QColor ? value.value<QColor>() : QColor();
+        if (color.isValid() && color.rgb() == from.rgb()) {
+            const int alpha = color.alpha();
+            color = to;
+            color.setAlpha(alpha);
+            value = color;
+        }
+    }
     m_reducedMotion = configuration()->isReducedMotion();
 }
 

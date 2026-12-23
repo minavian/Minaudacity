@@ -11,6 +11,8 @@
 #include <QQuickWindow>
 #include <qpa/qwindowsysteminterface.h>
 
+#include "framework/global/settings.h"
+#include "framework/ui/signalcolor.h"
 #include "trackedit/trackedittypes.h"
 
 using namespace au::appshell;
@@ -38,6 +40,8 @@ void WebApi::init()
     uiConfiguration()->currentThemeChanged().onNotify(this, [this]() { emit themeChanged(); });
     uiConfiguration()->fontChanged().onNotify(this, [this]() { emit fontChanged(); });
     projectSceneConfiguration()->clipStyleChanged().onReceive(this, [this](auto) { emit themeChanged(); });
+
+    muse::settings()->valueChanged(muse::ui::SIGNAL_COLOR_KEY).onReceive(this, [this](const muse::Val&) { emit themeChanged(); });
 
     thumbnailCreator()->captureThumbnailRequested().onNotify(this, [this]() { emit pictureRequested(); });
 
@@ -173,6 +177,25 @@ QVariantList WebApi::clipColors() const
     const auto& extra = uiConfiguration()->currentTheme().extra;
     for (int i = 1; i <= trackedit::CLIP_COLOR_COUNT; ++i) {
         result << extra.value(QString("clip_color_%1").arg(i));
+    }
+    return result;
+}
+
+QString WebApi::signalColor() const
+{
+    return muse::ui::pickedSignal().name;
+}
+
+void WebApi::setSignalColor(const QString& name)
+{
+    muse::settings()->setSharedValue(muse::ui::SIGNAL_COLOR_KEY, muse::Val(name.toStdString()));
+}
+
+QVariantList WebApi::signalColors() const
+{
+    QVariantList result;
+    for (const muse::ui::SignalColor& color : muse::ui::SIGNAL_COLORS) {
+        result << QVariantMap { { "name", color.name }, { "pastel", color.pastel }, { "deep", color.deep } };
     }
     return result;
 }

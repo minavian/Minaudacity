@@ -47,6 +47,8 @@ class WebApi : public QObject, public muse::Contextable, public muse::async::Asy
     Q_PROPERTY(QString fontFamily READ fontFamily NOTIFY fontChanged)
     Q_PROPERTY(double textScale READ textScale NOTIFY fontChanged)
     Q_PROPERTY(bool plainClips READ plainClips NOTIFY themeChanged)
+    Q_PROPERTY(QString signalColor READ signalColor WRITE setSignalColor NOTIFY themeChanged)
+    Q_PROPERTY(QVariantList signalColors READ signalColors CONSTANT)
 
     muse::GlobalInject<muse::ui::IUiConfiguration> uiConfiguration;
     muse::GlobalInject<projectscene::IProjectSceneConfiguration> projectSceneConfiguration;
@@ -82,6 +84,11 @@ public:
     bool plainClips() const;
     QString fontFamily() const;
     double textScale() const;
+
+    //! NOTE pink, blue and so on, the list has both cuts of each
+    QString signalColor() const;
+    void setSignalColor(const QString& name);
+    QVariantList signalColors() const;
 
     Q_INVOKABLE void init();
 

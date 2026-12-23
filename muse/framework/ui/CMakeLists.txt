@@ -28,6 +28,7 @@ target_sources(muse_ui PRIVATE
     iuicontextconfiguration.h
     uierrors.h
     uitypes.h
+    signalcolor.h
     uiaction.h
     imainwindow.h
     iuiactionsregister.h

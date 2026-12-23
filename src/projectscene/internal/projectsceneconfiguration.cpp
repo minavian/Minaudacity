@@ -199,7 +199,7 @@ const std::vector<ClipColorInfo>& ProjectSceneConfiguration::clipColorInfos() co
         { muse::TranslatableString("projectscene", "Violet"), 2 },
         { muse::TranslatableString("projectscene", "Magenta"), 3 },
         { muse::TranslatableString("projectscene", "Red"), 4 },
-        { muse::TranslatableString("projectscene", "Orange"), 5 },
+        { muse::TranslatableString("projectscene", "Pink"), 5 },
         { muse::TranslatableString("projectscene", "Yellow"), 6 },
         { muse::TranslatableString("projectscene", "Green"), 7 },
         { muse::TranslatableString("projectscene", "Turquoise"), 8 },

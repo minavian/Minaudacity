@@ -5,11 +5,12 @@
 @property --ink { syntax: '<color>'; inherits: true; initial-value: #f4f3f0 }
 @property --ink2 { syntax: '<color>'; inherits: true; initial-value: #aba9a2 }
 @property --ink3 { syntax: '<color>'; inherits: true; initial-value: #85837c }
-@property --signal { syntax: '<color>'; inherits: true; initial-value: #ff5a36 }
+@property --signal { syntax: '<color>'; inherits: true; initial-value: #ffa9c6 }
 
 :root {
   --ground: #121211; --stage: #1c1c1a; --raise: #272724; --ink: #f4f3f0; --ink2: #aba9a2; --ink3: #85837c;
-  --signal: #ff5a36;
+  /* the picked colour, soft for fills, deeper for thin lines on a light ground, app.js fills in both */
+  --pastel: #ffa9c6; --deep: #e26a95; --signal: var(--pastel); --on-pastel: #161615;
   --line: color-mix(in srgb, var(--ink) 9%, transparent);
   --hover: color-mix(in srgb, var(--ink) 7%, transparent);
   --press: color-mix(in srgb, var(--ink) 13%, transparent);
@@ -23,10 +24,11 @@
   transition: --ground var(--slow), --stage var(--slow), --raise var(--slow), --ink var(--slow), --ink2 var(--slow), --ink3 var(--slow), --signal var(--slow);
 }
 :root.light {
-  --ground: #eeece7; --stage: #fcfbf9; --raise: #ffffff; --ink: #161615; --ink2: #5a5853; --ink3: #76746d; --signal: #e0401d;
+  --ground: #eeece7; --stage: #fcfbf9; --raise: #ffffff; --ink: #161615; --ink2: #5a5853; --ink3: #76746d; --signal: var(--deep);
   color-scheme: light;
 }
 :root.contrast { --ink2: var(--ink); --ink3: var(--ink2); --line: color-mix(in srgb, var(--ink) 45%, transparent) }
+:root.light.contrast { --signal: color-mix(in srgb, var(--deep) 62%, #000) }
 :root.still { --fast: 0ms; --base: 0ms; --slow: 0ms }
 
 * { box-sizing: border-box; margin: 0 }
@@ -121,7 +123,13 @@ input:focus-visible { outline: none }
 .tip { position: fixed; padding: 5px 10px 6px; border-radius: 10px; background: var(--ink); color: var(--stage); font-size: 12px; pointer-events: none !important; white-space: nowrap }
 .tip b { font-weight: 400; opacity: .6; margin-left: 8px }
 
-.swatches { display: flex; gap: 6px; padding: 8px 10px }
+.tints { display: flex; align-items: center; gap: 6px }
+.tint { position: relative; width: 30px; height: 30px; border-radius: 15px; display: grid; place-items: center }
+.tint::before { content: ''; width: 20px; height: 20px; border-radius: 10px; background: var(--c); transition: transform var(--base) var(--ease) }
+.tint::after { content: ''; position: absolute; inset: 0; border-radius: 15px; border: 1.5px solid var(--ink); opacity: 0; transform: scale(.7); transition: transform var(--base) var(--ease), opacity var(--fast) }
+.tint:hover::before { transform: scale(1.14) }
+.tint:active::before { transform: scale(.9) }
+.tint[aria-checked=true]::after { opacity: 1; transform: none }
 
 /* ---- title bar */
 .bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 0 8px 0 16px }
@@ -256,8 +264,8 @@ input:focus-visible { outline: none }
 .play:disabled { opacity: .35; transform: none; pointer-events: none }
 .play svg path { transition: d var(--base) var(--ease) }
 .rec .dot { width: 14px; height: 14px; border-radius: 7px; background: var(--signal); transition: border-radius var(--base) var(--ease), background var(--base) }
-.rec.going { background: var(--signal) !important }
-.rec.going .dot { border-radius: 4px; background: #fff; animation: beat 1.1s ease-in-out infinite alternate }
+.rec.going { background: var(--pastel) !important }
+.rec.going .dot { border-radius: 4px; background: var(--on-pastel); animation: beat 1.1s ease-in-out infinite alternate }
 @keyframes beat { to { transform: scale(.78) } }
 :root.still .rec.going .dot { animation: none }
 .toolbox { display: flex; align-items: center; justify-content: center; min-width: 0; padding: 0 10px }
@@ -294,13 +302,13 @@ input:focus-visible { outline: none }
 
 /* a question is the deck turned over, ink and paper swap */
 .ask {
-  --ink: #161615; --stage: #f4f3f0; --raise: #ffffff; --ink2: #55534e; --ink3: #6b6963; --signal: #c93412; --bg: var(--stage);
+  --ink: #161615; --stage: #f4f3f0; --raise: #ffffff; --ink2: #55534e; --ink3: #6b6963; --signal: var(--deep); --bg: var(--stage);
   --line: color-mix(in srgb, var(--ink) 16%, transparent); --hover: color-mix(in srgb, var(--ink) 7%, transparent); --press: color-mix(in srgb, var(--ink) 15%, transparent);
   position: absolute; left: 10px; right: 10px; bottom: 10px; max-height: calc(100% - 20px); overflow: hidden auto; scrollbar-width: none;
   display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 56px; row-gap: 26px; align-items: end; padding: 26px 24px 24px 32px;
   border-radius: var(--r3); background: var(--stage); color: var(--ink); outline: none
 }
-:root.light .ask { --ink: #fcfbf9; --stage: #1a1a18; --raise: #2a2a27; --ink2: #b9b7b0; --ink3: #98968f; --signal: #ff6b4a }
+:root.light .ask { --ink: #fcfbf9; --stage: #1a1a18; --raise: #2a2a27; --ink2: #b9b7b0; --ink3: #98968f; --signal: var(--pastel) }
 :root.contrast .ask { --ink2: var(--ink); --ink3: var(--ink) }
 .ask h2 { font: 300 clamp(28px, 3vw, 40px)/1.08 var(--display); letter-spacing: calc(-.035em * var(--snug)); text-wrap: balance; max-width: 26ch; margin-left: -.04em }
 .ask.bad h2::before { content: ''; display: inline-block; width: 12px; height: 12px; border-radius: 6px; background: var(--signal); margin-right: 14px; vertical-align: .16em }
@@ -326,7 +334,7 @@ input:focus-visible { outline: none }
 .rich ul { padding-left: 18px }
 .link { display: inline; color: var(--ink); text-decoration: underline; text-decoration-color: var(--ink3); text-underline-offset: 3px; text-decoration-thickness: 1px; border-radius: 4px; transition: text-decoration-color var(--fast); text-align: left }
 .link:hover { text-decoration-color: currentColor }
-.warn { color: var(--signal); margin-top: 8px }
+.warn { color: color-mix(in srgb, var(--signal) 45%, var(--ink)); margin-top: 8px }
 .details { margin-top: 14px; padding: 14px 16px; max-height: 190px; overflow: auto; border-radius: var(--r2); background: var(--hover); font: 12px/1.5 Consolas, monospace; white-space: pre-wrap; user-select: text; cursor: text }
 .tick { display: inline-flex; align-items: center; gap: 10px; min-height: 28px; margin-top: 14px; color: var(--ink2); border-radius: var(--r1); transition: color var(--fast) }
 .tick:hover { color: var(--ink) }
@@ -442,7 +450,7 @@ input.text::placeholder { color: var(--ink3) }
 .mini i:nth-of-type(2) { left: 26%; width: 58%; top: 42px }
 .mini u { position: absolute; left: calc(50% - 9px); bottom: 8px; width: 18px; height: 18px; border-radius: 9px; background: var(--i); transition: border-radius var(--slow) var(--ease), transform var(--slow) var(--ease) }
 .card:hover .mini u { border-radius: 6px; transform: scale(1.12) }
-.mini em { position: absolute; top: 10px; bottom: 34px; left: 38%; width: 1.5px; background: #ff5a36; transition: transform 700ms var(--ease) }
+.mini em { position: absolute; top: 10px; bottom: 34px; left: 38%; width: 1.5px; background: var(--deep); transition: transform 700ms var(--ease) }
 .card:is(:hover, [aria-checked=true]) .mini em { transform: translateX(44px) }
 
 .table .tr { display: grid; grid-template-columns: minmax(120px, 240px) minmax(0, 1fr) 26px; align-items: center; gap: 18px; min-height: 50px; border-bottom: 1px solid var(--line) }
