@@ -1,7 +1,7 @@
 import { h, effect, each, engine, onPage, onBatch, onCleanup, emitPage, signal, untracked, motion, still, animate } from './core.js'
 import { icon, button, slider, menu, engineMenu, textField, clamp, closePopups, popupOpen } from './kit.js'
 import { action, dispatch } from './actions.js'
-import { clipInfo, drawWave, drawSpectrogram, onTile, reach } from './waves.js'
+import { clipInfo, drawWave, drawSpectrogram, onTile, reach, outline } from './waves.js'
 
 const PAD = 14        // time zero starts a little inside, so its edge can be grabbed
 const TITLE = 22      // clip title strip, clips are moved by it
@@ -57,6 +57,7 @@ export function stage({ simple = false, onmenu } = {}) {
   let anchor = null
   let quick = 55        // how fast it follows, ms
   let known = false
+  let fitted = false
   const sent = []
   const soft = new Map() // per clip: hover, selection and entrance, eased
   const laneH = new Map()
@@ -65,6 +66,8 @@ export function stage({ simple = false, onmenu } = {}) {
   let drag = null
   let editing = null
   let changes = new WeakMap()
+  let into = null       // track that files are held over
+  const kept = new Map(), asked = new Map()
 
   const tl = () => engine('timeline')
   const tracks = () => engine('tracks')
@@ -119,12 +122,30 @@ export function stage({ simple = false, onmenu } = {}) {
       scene.push(lane)
       y += now
     }
+    if (simple) even()
     total = scene.reduce((s, l) => s + l.goal, 0)
+    if (simple && total < H && !resizing) { const y = Math.round((total - H) / 2); if (want.y !== y) { if (!known || view.y > 0 || !view.y) view.y = y; want.y = y } }
     for (const id of laneH.keys()) if (!scene.some(l => l.id === id)) laneH.delete(id)
     if (timeline && !known && W) adopt(true)
-    const wide = tracks()?.$p.isVerticalRulersVisible ? SCALE : 0
+    const wide = !simple && tracks()?.$p.isVerticalRulersVisible ? SCALE : 0
     if (wide !== S) { S = wide; tl()?.$do('onResizeFrameWidth', W - PAD - S) }
     if (scene.some(l => l.automation)) wantGain(hover.clip && !hover.lane?.labels ? hover.clip : gainClip ?? scene.find(l => l.automation && l.clips.length)?.clips[0])
+  }
+
+  // tracks share the height among them, the project gets its own heights back later
+  function even() {
+    const waves = scene.filter(l => !l.labels && l.state)
+    if (!waves.length || !H) return
+    const tall = Math.round(clamp((H - 44 - scene.reduce((s, l) => s + (l.labels ? l.goal : 0), 0)) / waves.length, 104, 270)), now = performance.now()
+    for (const l of waves) {
+      if (l.goal === tall) continue
+      if (!kept.has(l.id)) kept.set(l.id, l.goal)
+      const last = asked.get(l.id)
+      if (last?.tall === tall && now - last.at < 200) continue
+      asked.set(l.id, { tall, at: now })
+      l.state.$do('changeTrackHeight', tall - l.goal)
+      setTimeout(() => { stale = true; request() }, 240)
+    }
   }
 
   function layoutLabels(lane) {
@@ -159,7 +180,11 @@ export function stage({ simple = false, onmenu } = {}) {
     const ahead = pos.base === null ? pos.at : Math.min(pos.at + .15, now / 1000 + pos.base)
     const near = tau => 1 - Math.exp(-dt / tau)
     if (rec) {
-      if (!pos.rec) Object.assign(pos, { rec: true, behind: .35, peak: .35, began: ahead, shown: ahead })
+      if (!pos.rec) {
+        Object.assign(pos, { rec: true, behind: .35, peak: .35, began: ahead, shown: ahead })
+        fitted = false
+        if (simple) { want.zoom = clamp(want.zoom, 80, 150); quick = 170; scrollTo({ start: Math.max(0, ahead - W * .3 / want.zoom) }, 170) }
+      }
       let have = Infinity
       for (const l of scene) for (const c of l.clips) {
         const e = c.grows && grown.get(l.id + ':' + c.id)
@@ -193,7 +218,7 @@ export function stage({ simple = false, onmenu } = {}) {
       if (!rec && Math.abs(to - e.edge) * view.zoom < .3) { grown.delete(l.id + ':' + c.id); c.tip = undefined }
     }
     live.time = pos.shown
-    live.runs = rec || runs
+    live.runs = rec || runs || pos.shown !== ahead
     for (const fn of live.fns) fn()
     return runs || pos.shown !== ahead || grown.size > 0
   }
@@ -201,7 +226,7 @@ export function stage({ simple = false, onmenu } = {}) {
   // the page keeps up w/ a recording by itself, the engine would turn it over page by page
   const follow = { until: 0, off: 0, on: false, told: 0 }
   const follows = () => recording() || simple && playing()
-  const byHand = () => { follow.until = performance.now() + 3000; follow.on = false }
+  const byHand = () => { follow.until = performance.now() + 3000; follow.on = fitted = false }
   function chase(now, dt) {
     const t = tl()?.$p, was = follow.on
     if (!known || !t || !follows() || t.updateDisplayWhilePlayingEnabled === false || now < follow.until || drag) { follow.on = false; if (was) tell(); return }
@@ -245,7 +270,7 @@ export function stage({ simple = false, onmenu } = {}) {
     const end = Math.max(engine('api')?.$p.totalTime ?? 0, 30)
     want.zoom = clamp(want.zoom, Math.max(.001, (W - PAD) / Math.max(240, end * 2.5)), 6e6)
     want.start = clamp(want.start, 0, Math.max(0, end * 1.05 + 60, view.start))
-    want.y = clamp(want.y, 0, Math.max(0, total + 90 - (H - RULER)))
+    want.y = simple && total < H ? Math.round((total - H) / 2) : clamp(want.y, 0, Math.max(0, total + (simple ? 0 : 90) - (H - RULER)))
   }
 
   function scrollTo({ start = want.start, y = want.y }, follow = 55) {
@@ -255,11 +280,37 @@ export function stage({ simple = false, onmenu } = {}) {
 
   let toldY = 0
   function tellY() {
-    const y = Math.round(want.y)
+    const y = Math.max(0, Math.round(want.y))
     if (y !== toldY) { toldY = y; engine('tracksView')?.$do('changeTracksVerticalOffset', y) }
   }
 
+  // the whole thing on one screen
+  function fit(pace = 170) {
+    const end = engine('api')?.$p.totalTime ?? 0
+    if (!(end > 0) || !W) return
+    want.zoom = (W - PAD * 2 - 8) / Math.max(end, 1.5)
+    want.start = 0
+    fitted = true
+    anchor = null; quick = pace
+    limits()
+    if (!pace) Object.assign(view, { zoom: want.zoom, start: want.start })
+    tell(); stale = true; request()
+  }
+
+  // heights of the first wave in columns across the page, for the drop animation
+  function shape(pitch, n, left) {
+    if (stale) build()
+    const l = scene.find(l => !l.labels && l.clips.length), c = l?.clips[0]
+    if (!l || !known) return null
+    const rec = clipInfo(l.id, c, engine('api')?.$p.audioVersion ?? 0), last = asked.get(l.id)
+    if (!rec.ready || last && last.tall !== l.goal && performance.now() - last.at < 200) return null
+    const { known: got, values } = outline(rec, 0, -left, pitch, n, view, PAD)
+    const p = parts(l, rec.channels, l.y - want.y + 3, l.goal - 6)[0], x0 = X(c.start), x1 = X(c.end)
+    return got ? { values: values.map((v, i) => { const x = (i + .5) * pitch - left; return x < x0 || x > x1 || x > W ? -1 : v }), y: p.y + p.h / 2, half: (p.h - 4) / 2 } : null
+  }
+
   function zoomBy(factor, x) {
+    fitted = false
     const t = anchor && Math.abs(anchor.x - x) < 2 ? anchor.t : T(x)
     want.zoom *= factor
     limits()
@@ -475,6 +526,9 @@ export function stage({ simple = false, onmenu } = {}) {
       if (x1 < -20 || x0 > W + 20) continue
       paintClip(l, c, x0, x1, y0, h1, k)
     }
+    // the track that would take the held files
+    const drop = softly('drop' + l.id, 'hover', into === l.id ? 1 : 0, k)
+    if (drop) { g.fillStyle = fade(theme.signal, .26 * drop); g.beginPath(); g.roundRect(PAD - 6 * drop, y0 - 3 * drop, W - PAD + 30, h1 + 6 * drop, simple ? 21 : 15); g.fill() }
   }
 
   function paintClip(l, c, x0, x1, y0, h1, k) {
@@ -533,6 +587,8 @@ export function stage({ simple = false, onmenu } = {}) {
         for (let i = 0; i < 3; ++i) { g.beginPath(); g.arc(Math.min(b, W) - 20 + i * 5, y0 + TITLE / 2 + 1, 1.3, 0, 7); g.fill() }
       }
     }
+    // here it can be picked up
+    if (simple && over && w > 70) { g.fillStyle = fade(wave, .4 * over); g.beginPath(); g.roundRect((Math.max(a, 0) + Math.min(b, W)) / 2 - 18, y0 + 9, 36, 4, 2); g.fill() }
     // the edge that would be grabbed
     if (hover.clip?.id === c.id && hover.edge || drag?.edge && drag.clip.id === c.id) {
       const left = (drag?.edge ?? hover.edge) === 'left'
@@ -810,6 +866,7 @@ export function stage({ simple = false, onmenu } = {}) {
   // ---- what is under the pointer
   function hit(x, y) {
     const t = tl()?.$p ?? {}
+    if (simple && y < 24 && Math.abs(x - pos.x) < 9) return { zone: 'playhead', x, y }
     if (y < RULER) {
       if (Math.abs(x - pos.x) < 9 && y > 21) return { zone: 'playhead', x, y }
       return { zone: y < 21 ? 'loop' : 'ruler', x, y }
@@ -818,7 +875,7 @@ export function stage({ simple = false, onmenu } = {}) {
     const lane = scene.find(l => ly >= l.y && ly < l.y + l.h)
     if (!lane) return { zone: 'below', x, y }
     const top = lane.y, inY = ly - top
-    if (inY > lane.h - 5) return { zone: 'resize', lane, x, y }
+    if (!simple && inY > lane.h - 5) return { zone: 'resize', lane, x, y }
     if (S && x > W - S && !lane.labels) return { zone: 'scale', lane, x, y }
     let band = null
     if (lane.selected && x > X(t.selectionStartTime) && x < X(t.selectionEndTime)) frequencyBand(lane, 0, 0, (p, a, b) => { if (Math.abs(y - a) < 5) band = 'top'; else if (Math.abs(y - b) < 5) band = 'low' })
@@ -857,7 +914,7 @@ export function stage({ simple = false, onmenu } = {}) {
         if (Math.abs(inY - 3 - strip - inner * lane.ratio) < 4) return { zone: 'channels', lane, clip: c, strip, inner, x, y }
       }
     }
-    return { zone: 'clip', lane, clip: c, edge, title, menu: title && x > Math.min(x1, W) - 26 && x1 - x0 > 80, x, y }
+    return { zone: 'clip', lane, clip: c, edge, title, menu: !simple && title && x > Math.min(x1, W) - 26 && x1 - x0 > 80, x, y }
   }
 
   function cursor(z, e) {
@@ -879,7 +936,8 @@ export function stage({ simple = false, onmenu } = {}) {
   // ---- pointer work, the engine does the editing
   const at = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
   const gx = x => x - PAD
-  const gy = y => y - RULER
+  // short projects sit in the middle, the engine counts from the first track
+  const gy = y => y - RULER + Math.min(0, view.y)
   let later = null
   const eachFrame = fn => { if (!later) requestAnimationFrame(() => { const f = later; later = null; f?.() }); later = fn }
 
@@ -1011,7 +1069,7 @@ export function stage({ simple = false, onmenu } = {}) {
     const [x, y] = at(e)
     const z = hit(x, y)
     if (z.zone === 'gain') { if (z.gain.index >= 0) engine('gain')?.$do('removePoint', z.gain.index, true); return }
-    if (z.zone === 'clip' && z.title) return rename(z.lane, z.clip)
+    if (z.zone === 'clip' && z.title && (!simple || z.lane.labels)) return rename(z.lane, z.clip)
     if (z.zone === 'lane' && z.lane.labels) return
     if (z.zone === 'clip' || z.zone === 'lane') engine('gestures')?.$do('doubleClick', gx(x), gy(y), z.clip?.key ?? null)
   })
@@ -1022,6 +1080,7 @@ export function stage({ simple = false, onmenu } = {}) {
     const z = hit(x, y)
     const p = { x: e.clientX, y: e.clientY }
     if (y < RULER) return engineMenu('timelineMenu', p)
+    if (onmenu && !z.lane?.labels) return onmenu(z, p, Math.max(0, T(x)))
     const t = tl().$p
     const inside = z.lane?.selected && t.selectionEndTime > t.selectionStartTime && T(x) >= t.selectionStartTime && T(x) <= t.selectionEndTime
     if (z.zone === 'scale') return scaleMenu(z.lane, p)
@@ -1036,6 +1095,7 @@ export function stage({ simple = false, onmenu } = {}) {
     const p = e.clientX === undefined ? e : { x: e.clientX, y: e.clientY }
     if (z.lane.labels) return engineMenu('labelMenu', p, m => { z.lane.host.items.$do('selectLabel', z.clip.key); m.$put('labelKey', z.clip.key) })
     const many = z.clip.selected && scene.reduce((n, l) => n + l.clips.filter(c => c.selected).length, 0) > 1
+    if (onmenu) return onmenu({ lane: z.lane, clip: z.clip, title: true }, p, z.clip.start)
     if (many) return engineMenu('multiClipMenu', p)
     if (!z.clip.selected) z.lane.host.items.$do('selectClip', z.clip.key)
     engineMenu('clipMenu', p, m => m.$put('clipKey', z.clip.key))
@@ -1086,17 +1146,19 @@ export function stage({ simple = false, onmenu } = {}) {
     area.classList.add('dropping')
     const [x, y] = at(e)
     hover = hit(x, y)
+    into = hover.lane && !hover.lane.labels ? hover.lane.id : null
+    area.classList.toggle('into', into !== null)
     guide = Math.max(0, T(x))
     request()
   })
-  area.addEventListener('dragleave', e => { if (!area.contains(e.relatedTarget)) { area.classList.remove('dropping'); guide = null; request() } })
+  area.addEventListener('dragleave', e => { if (!area.contains(e.relatedTarget)) { area.classList.remove('dropping'); guide = into = null; request() } })
   area.addEventListener('drop', e => {
     if (!files(e)) return
     e.preventDefault()
     area.classList.remove('dropping')
     const [x, y] = at(e)
     const z = hit(x, y)
-    guide = null
+    guide = into = null
     emitPage('files.drop', { trackId: z.lane?.id ?? -1, time: scene.length ? Math.max(0, T(x)) : 0 }, [...e.dataTransfer.files])
   })
 
@@ -1131,7 +1193,7 @@ export function stage({ simple = false, onmenu } = {}) {
   effect(() => {
     const v = engine('tracksView')
     const y = v?.tracksVerticalOffset
-    if (v && Math.abs(y - want.y) > 1.5 && y !== toldY) { toldY = y; want.y = Math.max(0, y); quick = 90; request() }
+    if (v && !(simple && total < H) && Math.abs(y - want.y) > 1.5 && y !== toldY) { toldY = y; want.y = Math.max(0, y); quick = 90; request() }
   })
   effect(() => {
     // the engine opens title fields and menus from the keyboard
@@ -1171,7 +1233,8 @@ export function stage({ simple = false, onmenu } = {}) {
   })
 
   function size(force) {
-    const r = area.getBoundingClientRect()
+    // the box itself, a page that is still sliding in measures smaller
+    const c = getComputedStyle(area), r = { width: parseFloat(c.width), height: parseFloat(c.height) }
     if (!r.width || !r.height) return
     const d = devicePixelRatio || 1
     if (!force && r.width === W && r.height === H && d === dpr) return
@@ -1185,14 +1248,15 @@ export function stage({ simple = false, onmenu } = {}) {
       if (!known) adopt(true)
     }
     stale = true
+    if (simple && fitted) fit(0)
     cancelAnimationFrame(frame)
     paint(performance.now())
   }
   const watch = new ResizeObserver(() => size(false))
   watch.observe(area)
-  onCleanup(() => { watch.disconnect(); cancelAnimationFrame(frame); frame = -1; onTile(() => {}); live.runs = false })
+  onCleanup(() => { watch.disconnect(); cancelAnimationFrame(frame); frame = -1; onTile(() => {}); live.runs = false; for (const [id, height] of kept) { const v = engine('track:' + id)?.view; v?.$do('changeTrackHeight', height - v.$p.trackHeight) } })
 
-  return { area, head: headPanel({ heads, headList, tracks, resize: id => { resizing = id; request() }, request, sceneOf: () => scene, viewY: () => view.y }), rename, focus: () => canvas.focus({ preventScroll: true }) }
+  return { area, fit, shape, end: () => X(engine('api')?.$p.totalTime ?? 0) <= W + 1, head: headPanel({ simple, onmenu, heads, headList, tracks, resize: id => { resizing = id; request() }, request, sceneOf: () => scene, viewY: () => view.y }), rename, focus: () => canvas.focus({ preventScroll: true }) }
 }
 
 // ---- nothing recorded yet
@@ -1225,7 +1289,21 @@ export function levelBar(value, hot) {
   return h('i', { style: () => ({ '--l': clamp((value() + 60) / 60, 0, 1) }), class: () => hot?.() ? 'hot' : '' })
 }
 
-function headPanel({ heads, headList, tracks, resize, request, sceneOf, viewY }) {
+// a round button that swaps its picture w/ a small turn
+function quick(name, off, on, get, set, other = name, when = () => true) {
+  const b = h('button.btn.icon-only.quiet', { 'data-tip': () => get() ? on : off, 'aria-label': off, 'aria-pressed': () => String(!!get()), class: () => get() ? 'on' : '', style: () => ({ display: when() ? '' : 'none' }), onclick: () => set(!untracked(get)) })
+  let had = null
+  effect(() => {
+    const is = !!get()
+    if (is === had) return
+    b.replaceChildren(icon(is ? other : name, 20))
+    if (had !== null) animate(b.firstChild, [{ transform: 'scale(.5) rotate(-24deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], motion.slow)
+    had = is
+  })
+  return b
+}
+
+function headPanel({ simple, onmenu, heads, headList, tracks, resize, request, sceneOf, viewY }) {
   const model = () => engine('trackHeaders')
   const add = button('plus', 'Add track', e => menu([
     { title: 'Mono track', enabled: true, run: () => model().$do('addTrack', TYPE.mono) },
@@ -1257,11 +1335,14 @@ function headPanel({ heads, headList, tracks, resize, request, sceneOf, viewY })
     const options = at => engineMenu('trackMenu', at, m => m.$put('trackId', id), { side: 'end' })
 
     const el = h('div.head', {
-      role: 'group', 'aria-label': () => t.title, class: () => t.isSelected ? 'chosen' : '',
+      role: 'group', 'aria-label': () => simple ? 'Track ' + (index() + 1) : t.title, class: () => t.isSelected ? 'chosen' : '',
       onpointerdown(e) { if (e.button === 0 && !e.target.closest('button,input,.slider,.grip')) grab(e) },
-      oncontextmenu(e) { e.preventDefault(); if (!untracked(() => t.isSelected)) model().$do('selectRow', index.peek(), true); options({ x: e.clientX, y: e.clientY }) },
+      oncontextmenu(e) { e.preventDefault(); if (!untracked(() => t.isSelected)) model().$do('selectRow', index.peek(), true); if (onmenu) return onmenu({ track: id }, { x: e.clientX, y: e.clientY }); options({ x: e.clientX, y: e.clientY }) },
       ondblclick(e) { if (!e.target.closest('button,input,.slider')) model().$do('selectAudioData', index.peek()) }
     },
+    simple ? wave && h('div.flags',
+      quick('sound', 'Mute', 'Sound on', () => t.muted, v => t.$put('muted', v), 'muted'),
+      quick('ears', 'Hear only this', 'Hear everything', () => t.solo, v => t.$put('solo', v), 'ears', () => (tracks()?.$rows.length ?? 0) > 1 || t.solo)) : [
     h('div.index.num', () => String(index() + 1).padStart(2, '0')),
     name,
     wave ? [
@@ -1280,7 +1361,7 @@ function headPanel({ heads, headList, tracks, resize, request, sceneOf, viewY })
       onpointerdown(e) { e.stopPropagation(); e.target.setPointerCapture(e.pointerId); e.target.$y = e.clientY; resize(id) },
       onpointermove(e) { if (e.target.$y === undefined) return; const d = Math.round(e.clientY - e.target.$y); if (d) { e.target.$y += d; host()?.view.$do('changeTrackHeight', d) } },
       onpointerup(e) { e.target.$y = undefined; resize(null) }, onpointercancel(e) { e.target.$y = undefined; resize(null) }
-    }))
+    })])
     heads.set(id, el)
     onCleanup(() => { if (heads.get(id) === el) heads.delete(id) })
     request()
@@ -1327,7 +1408,7 @@ function headPanel({ heads, headList, tracks, resize, request, sceneOf, viewY })
   return h('div.heads', {
     onwheel(e) { e.preventDefault(); this.nextElementSibling?.dispatchEvent(new WheelEvent('wheel', e)) },
     onpointerdown(e) { if (e.target === this) model()?.$do('clearSelection') }
-  }, h('div.top', h('span.num', () => { const n = tracks()?.$rows.length ?? 0; return n === 1 ? '1 track' : n + ' tracks' }), add), headList)
+  }, simple ? null : h('div.top', h('span.num', () => { const n = tracks()?.$rows.length ?? 0; return n === 1 ? '1 track' : n + ' tracks' }), add), headList)
 }
 
 export function openEffects() {

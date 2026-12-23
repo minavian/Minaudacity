@@ -40,7 +40,13 @@ const plain = t => h('div.rich', String(t ?? '').split('\n').flatMap((l, i) => i
 
 // ---- one maker per dialog the engine asks for
 
+// the same questions in words anybody knows
+const PLAIN = { 'Mix down to mono': ['Fit it into this track?', 'Left and right become one sound, the same in both ears.'],
+  'Validate audio plugins': ['Set up your extra effects?', 'Some effects on this PC need a quick check before you can use them.'] }
+
 function message({ params: p, answer }) {
+  const easy = untracked(() => engine('api')?.simple) && PLAIN[p.contentTitle || p.dialogTitle]
+  if (easy) p = { ...p, contentTitle: easy[0], text: easy[1], textFormat: 0 }
   const again = signal(true)
   const say = id => answer({ buttonId: id, showAgain: again.peek() })
   const custom = p.customButtons ?? []
@@ -235,6 +241,17 @@ function exporting({ model, reject }) {
       return o.type === 1 ? switchRow(o.title, () => !!o.value, v => set(v)) : row(o.title, c)
     }))
   })
+  const sound = () => part('Sound',
+    row('Channels', segments('Channels', CHANNELS, () => m()?.exportChannelsType, v => m().$do('setExportChannelsType', v), { enabled: v => { const n = m()?.maxExportChannels ?? 0; return v === 3 ? n > 2 && !split() : n >= v } })),
+    row('Channel mapping', h('button.btn.line', { onclick: () => m().$do('openCustomMappingDialog') }, 'Edit mapping'), { when: () => m()?.exportChannelsType === 3 }),
+    row('Sample rate', pick('Sample rate', () => m()?.exportSampleRateList, () => m()?.exportSampleRate, v => m().$do('setExportSampleRate', v))),
+    h('div', { style: () => ({ display: m()?.customFFmpegOptionsVisible ? 'none' : '' }) }, options),
+    row('FFmpeg format', h('div.both', h('span.sample', () => [model.ffmpeg?.ffmpegFormat, model.ffmpeg?.ffmpegCodec].filter(Boolean).join(', ')), h('button.btn.line', { onclick: () => m().$do('openCustomFFmpegDialog') }, 'Edit options')), { when: () => m()?.customFFmpegOptionsVisible }),
+    row('', h('span.sample', 'The real bit rate may vary'), { when: () => m()?.oggFormatOptionsVisible }))
+  const edges = () => part('Edges',
+    switchRow('Trim blank space before the first clip', () => m()?.trimBlankSpace, v => m().$put('trimBlankSpace', v), { when: () => m()?.trimBlankSpaceEnabled }),
+    switchRow('Include audio before the first label', () => m()?.includeAudioBeforeFirstLabel, v => m().$put('includeAudioBeforeFirstLabel', v), { when: () => m()?.separateFilesByLabels }))
+  if (untracked(() => engine('api')?.simple)) return brief({ model, m, go, stop, split, sound, edges })
   const el = page({
     title: 'Export', cls: '.export',
     side: h('div.summary', h('strong', () => split() ? m()?.fileNamePreview : m()?.filename), h('span', () => m()?.currentFormat ?? '')),
@@ -248,20 +265,52 @@ function exporting({ model, reject }) {
         switchRow('Number the files', () => m()?.includeNumbers, v => m().$put('includeNumbers', v), { when: split }),
         row('Folder', path('Folder', () => m()?.directoryPath, v => m().$do('setFilePickerPath', v), async () => { const f = await model.files.$call('selectAny'); if (f) m().$do('setFileDialogPath', f) })),
         row('Format', pick('Format', () => m()?.formatsList, () => m()?.currentFormat, v => m().$do('setCurrentFormat', v)))),
-      part('Sound',
-        row('Channels', segments('Channels', CHANNELS, () => m()?.exportChannelsType, v => m().$do('setExportChannelsType', v), { enabled: v => { const n = m()?.maxExportChannels ?? 0; return v === 3 ? n > 2 && !split() : n >= v } })),
-        row('Channel mapping', h('button.btn.line', { onclick: () => m().$do('openCustomMappingDialog') }, 'Edit mapping'), { when: () => m()?.exportChannelsType === 3 }),
-        row('Sample rate', pick('Sample rate', () => m()?.exportSampleRateList, () => m()?.exportSampleRate, v => m().$do('setExportSampleRate', v))),
-        h('div', { style: () => ({ display: m()?.customFFmpegOptionsVisible ? 'none' : '' }) }, options),
-        row('FFmpeg format', h('div.both', h('span.sample', () => [model.ffmpeg?.ffmpegFormat, model.ffmpeg?.ffmpegCodec].filter(Boolean).join(', ')), h('button.btn.line', { onclick: () => m().$do('openCustomFFmpegDialog') }, 'Edit options')), { when: () => m()?.customFFmpegOptionsVisible }),
-        row('', h('span.sample', 'The real bit rate may vary'), { when: () => m()?.oggFormatOptionsVisible })),
-      part('Edges',
-        switchRow('Trim blank space before the first clip', () => m()?.trimBlankSpace, v => m().$put('trimBlankSpace', v), { when: () => m()?.trimBlankSpaceEnabled }),
-        switchRow('Include audio before the first label', () => m()?.includeAudioBeforeFirstLabel, v => m().$put('includeAudioBeforeFirstLabel', v), { when: () => m()?.separateFilesByLabels }))
+      sound(), edges()
     ]
   })
   el.$cancel = stop
   return el
+}
+
+// a name, a format and a folder, the rest slides up from behind Advanced
+const SHORT = [['WAV', /^wav\b(?!pack)/i], ['MP3', /mp3/i], ['FLAC', /flac/i], ['OGG', /ogg/i], ['M4A', /m4a|aac/i]]
+function brief({ model, m, go, stop, split, sound, edges }) {
+  const all = untracked(() => m()?.formatsList) ?? []
+  const formats = SHORT.map(([title, is]) => ({ title, value: all.find(f => is.test(f)) })).filter(f => f.value)
+  const now = () => formats.find(f => f.value === m()?.currentFormat)
+  const more = signal(false)
+  const folder = () => { const p = (m()?.directoryPath ?? '').split(/[\\/]/).filter(Boolean); return p.at(-1) ?? 'Choose a folder' }
+  const choose = async () => { const f = await model.files.$call('selectAny'); if (f) m().$do('setFileDialogPath', f) }
+  const name = text('Name', () => split() ? m()?.fileNamePrefix : m()?.filename, v => split() ? m().$put('fileNamePrefix', v) : m().$do('setFilename', v), { hint: 'Name', live: true })
+  const el = h('section.ask.take', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Export', tabindex: -1 },
+    h('div.reveal', { class: () => more() ? 'open' : '', inert: () => !more() }, h('div', h('div.deep',
+      part('What', row('Export', pick('What to export', () => m()?.processList, () => m()?.currentProcess, v => m().$do('setCurrentProcess', v))),
+        switchRow('Number the files', () => m()?.includeNumbers, v => m().$put('includeNumbers', v), { when: split }),
+        row('Format', pick('Format', () => m()?.formatsList, () => m()?.currentFormat, v => m().$do('setCurrentFormat', v))),
+        row('Song details', h('button.btn.line', { onclick: () => m().$do('openMetadataDialog') }, 'Edit'), { when: () => m()?.hasMetadata })),
+      sound(), edges()))),
+    h('div.name', name, h('span.ext', { 'aria-hidden': 'true' }, () => now() ? '.' + now().title.toLowerCase() : '')),
+    h('div.pickers', segments('Format', formats, () => m()?.currentFormat, v => m().$do('setCurrentFormat', v)),
+      h('button.btn.line.folder', { 'data-tip': () => m()?.directoryPath, 'aria-label': () => 'Folder: ' + (m()?.directoryPath ?? ''), onclick: choose }, icon('folder', 18), h('span', folder))),
+    h('div.acts', h('button.btn.quiet.more', { 'aria-expanded': () => String(more()), onclick: () => more(!more.peek()) }, h('span', 'Advanced'), icon('down', 16)), act('Export', go, { main: true })),
+    button('close', 'Close', stop, { cls: '.quiet.shut', size: 18 }))
+  el.$cancel = stop
+  return el
+}
+
+// what simple mode answers by itself, nobody has to know about it
+const SETTLED = {
+  'audacity://firstLaunchSetup': o => { o.model.setup.$do('finish'); o.$do('accept') },
+  'audacity://project/asklocationtype': o => o.$do('answer', { askAgain: true, locationType: 1 })
+}
+const settled = new Set()
+// a short wait needs no card, the page is moving already
+const patience = new Map(), waited = signal(0)
+function early(o) {
+  if (!untracked(() => engine('api')?.simple && o.uri === 'muse://interactive/progress')) return false
+  const now = performance.now()
+  if (!patience.has(o.$id)) { patience.set(o.$id, now); setTimeout(() => waited(waited.peek() + 1), 1500) }
+  return now - patience.get(o.$id) < 1480
 }
 function segmentsOrPick(o, set, on) {
   return pick(o.title, () => o.names, () => o.values?.findIndex(v => v === o.value) >= 0 ? o.values.findIndex(v => v === o.value) : o.value, i => set(o.values?.[i] ?? i), { byIndex: true, enabled: on })
@@ -428,7 +477,14 @@ export function sheets(behind) {
   }
 
   effect(() => {
-    const list = (engine('sheets')?.open ?? []).filter(Boolean)
+    waited()
+    const list = (engine('sheets')?.open ?? []).filter(Boolean).filter(o => {
+      if (early(o)) return false
+      if (settled.has(o.$id)) return false
+      const settle = untracked(() => engine('api')?.simple) && SETTLED[untracked(() => o.uri)]
+      if (settle) { settled.add(o.$id); untracked(() => settle(o)) }
+      return !settle
+    })
     untracked(() => {
       const before = live.size
       for (const [id, s] of live) if (!list.some(o => o.$id === id)) { live.delete(id); leave(s) }

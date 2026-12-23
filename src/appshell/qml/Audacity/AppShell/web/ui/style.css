@@ -290,7 +290,8 @@ input:focus-visible { outline: none }
 .field em { font-style: normal; color: var(--ink3); margin-right: 6px }
 .edit { width: 128px; height: 28px; padding: 0 10px; border-radius: 9px; background: var(--hover); transition: box-shadow var(--fast) }
 .edit:focus { box-shadow: 0 0 0 1.5px var(--ink) }
-.dropping::after { content: ''; position: absolute; inset: 6px; border-radius: 17px; box-shadow: inset 0 0 0 1.5px var(--ink); pointer-events: none; z-index: 9 }
+.dropping.into::after { opacity: 0 }
+.dropping::after { content: ''; position: absolute; inset: 6px; border-radius: 17px; box-shadow: inset 0 0 0 2px var(--signal); pointer-events: none; z-index: 9 }
 
 /* ---- questions and forms */
 .sheets { position: fixed; inset: 46px 0 0; z-index: 50; overflow: hidden; pointer-events: none }
@@ -299,6 +300,98 @@ input:focus-visible { outline: none }
 .sheets.busy .veil { opacity: 1 }
 .bar .left > *, .bar .right > * { transition: opacity var(--slow) }
 .asked .bar [inert] { opacity: .3 }
+
+/* ---- simple mode, one button and then only the tracks */
+.bar.plain .left > *, .bar.plain .right > :not(.keep):not(.dots):not(.sep):not(:last-child), .bar:not(.plain) .dots { display: none !important }
+.simple { overflow: hidden; --dock: 128px }
+.simple > .stage { position: absolute; inset: 0 10px var(--dock); opacity: 0; transition: opacity var(--base) }
+.simple.up > .stage { opacity: 1 }
+.simple .heads { width: 74px }
+.simple .heads .list { top: 0 }
+.simple .head { padding: 0; display: grid; place-items: center }
+.simple .head::after, .simple .grip { display: none }
+.simple .head .flags { position: static; flex-direction: column; gap: 6px }
+.simple .head .flags .btn { width: 40px; height: 40px }
+.simple .playhead { width: 2px; margin-left: -1px }
+.simple .playhead::before { top: 8px }
+.simple .side > div { border: 0; padding: 6px 16px 16px 24px }
+.simple .side h3 { visibility: hidden }
+.rain { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3 }
+
+.start { position: absolute; inset: 0; z-index: 2; pointer-events: none }
+.say { position: absolute; left: clamp(28px, 6.4vw, 170px); top: 47%; translate: 0 -50%; font: 300 clamp(58px, 11.6vw, 290px)/1.04 var(--display); letter-spacing: calc(-.055em * var(--snug)); white-space: nowrap; margin-left: -.06em }
+.say .row { display: block }
+.say .word { display: inline-block; transition: transform 460ms cubic-bezier(.5, 0, .75, .2), opacity 340ms ease-in; transition-delay: calc(var(--i) * 28ms) }
+.say .slot { display: inline-block; width: .7em; height: .7em; margin-left: .2em; vertical-align: -.09em }
+.simple.up .say .word, .simple.held .say:not(.go) .word, .simple.taken .say .word { transform: translateY(-.7em); opacity: 0 }
+.say.go { top: 25% }
+.say.go .word { transform: translateY(.7em); opacity: 0; transition: transform 420ms var(--ease), opacity 260ms }
+.simple.held .say.go .word { transform: none; opacity: 1 }
+.simple.taken .say.go .word { transform: translateY(-.7em) }
+
+.orb, .fall, .spin { position: absolute; left: 0; top: 0; width: 0; height: 0 }
+.orb { z-index: 5; transition: opacity var(--base) }
+.simple.held .orb, .simple.taken:not(.up) .orb { opacity: 0; pointer-events: none }
+.disc { position: absolute; left: -100px; top: -100px; width: 200px; height: 200px; border-radius: 100px; background: var(--pastel); display: grid; place-items: center; transition: transform 420ms var(--ease) }
+.disc:hover { transform: scale(1.07) }
+.disc:active { transform: scale(.92); transition-duration: 120ms }
+.disc:focus-visible { outline-width: 6px; outline-offset: 10px }
+.up .disc:focus-visible { outline-width: 5px; outline-offset: 9px }
+.core { width: 62px; height: 62px; border-radius: 31px; background: var(--on-pastel); transform: scale(0); transition: transform 420ms var(--ease), border-radius 420ms var(--ease) }
+.up .core { transform: none }
+.live .core { border-radius: 14px; transform: scale(1.04) }
+.halo { position: absolute; left: -100px; top: -100px; width: 200px; height: 200px; border-radius: 100px; background: var(--pastel); opacity: .34 }
+.simple:not(.up) .halo { animation: breathe 2.6s ease-in-out infinite }
+.simple:not(.up) .orb.flies .halo { animation: none }
+@keyframes breathe { 50% { transform: scale(1.13) } }
+
+.dock { position: absolute; left: 0; right: 0; bottom: 0; height: var(--dock); padding: 0 26px 0 30px; display: flex; align-items: center; justify-content: space-between }
+.simple:not(.up) .dock > * { opacity: 0 }
+.home-of-orb { position: absolute; left: calc(50% - 36px); top: calc(50% - 36px); width: 72px; height: 72px; pointer-events: none }
+.dock .play { position: absolute; left: calc(50% + 54px); top: calc(50% - 26px); width: 52px; height: 52px; margin: 0; background: var(--press); color: var(--ink) }
+.dock .play.going { border-radius: 18px }
+.time { display: flex; align-items: baseline; font: 300 clamp(40px, 4.6vw, 68px)/1 var(--display); letter-spacing: calc(-.05em * var(--snug)) }
+.time b { font-weight: 300; min-width: .56em; text-align: center }
+.time s { text-decoration: none }
+.time .small { font-size: .5em; color: var(--ink3); letter-spacing: calc(-.02em * var(--snug)) }
+.dock .ends { display: flex; align-items: center; gap: 6px }
+.dock .ends .btn { height: 44px; padding: 0 18px; font-size: 14px }
+.loud .meter { width: 54px; height: auto; pointer-events: none }
+.loud .meter i { height: 6px; border-radius: 3px }
+.loud .meter i::before, .ears .meter i::before { background: var(--signal) }
+.pop.ears { width: 344px; padding: 22px }
+.ears .line { display: flex; align-items: center; gap: 12px; color: var(--ink2) }
+.ears .pick { flex: 1; min-width: 0; height: 40px; color: var(--ink) }
+.ears .how { display: grid; gap: 6px; margin: 14px 0 0 34px }
+.ears .how + .line { margin-top: 26px }
+.ears .meter { width: 100%; height: 10px }
+.ears .meter i { height: 10px; border-radius: 5px }
+.ears .meter i::before { border-radius: 5px }
+.menu .colors { display: flex; align-items: center; justify-content: space-between; padding: 6px 4px 6px 6px }
+
+/* a name, a format, a folder */
+.ask.take { left: 50%; right: auto; width: min(820px, 100% - 20px); margin-left: calc(min(820px, 100% - 20px) / -2); grid-template-columns: minmax(0, 1fr) auto; row-gap: 22px; padding: 26px 28px 26px 34px }
+.take > .reveal { grid-column: 1 / -1; margin-bottom: -22px }
+.take > .reveal.open { margin-bottom: 0 }
+.take .deep { max-height: min(46vh, 460px, max(110px, 100vh - 370px)); overflow: hidden auto; scrollbar-width: none; padding-right: 44px }
+.take .deep .part:first-child { padding-top: 6px }
+.take .name { grid-column: 1 / -1; display: flex; align-items: baseline; margin-right: 44px; border-bottom: 1.5px solid var(--line); transition: border-color var(--base) }
+.take .name:focus-within { border-color: var(--ink) }
+.ask.take input.text { height: 68px; font-size: clamp(32px, 4.4vw, 50px); border: 0; field-sizing: content; width: auto; max-width: calc(100% - 3.2em); min-width: 2em }
+.take .ext { font: 300 clamp(32px, 4.4vw, 50px)/1 var(--display); letter-spacing: calc(-.025em * var(--snug)); color: var(--ink3) }
+.take .pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
+.take .segments button { height: 38px; padding: 0 17px }
+.take .segments { border-radius: 22px }
+.take .folder { height: 44px; max-width: 220px }
+.take .folder span { overflow: hidden; text-overflow: ellipsis }
+.take .acts .more .icon { transform: rotate(180deg) }
+.take .acts .more[aria-expanded=true] .icon { transform: none }
+.take .shut { position: absolute; right: 18px; top: 18px }
+@media (max-width: 860px) {
+  .dock .ends .btn { padding: 0 12px }
+  .dock .ends .btn .icon, .loud .meter { display: none }
+}
+:root.still .simple .halo { animation: none }
 
 /* a question is the deck turned over, ink and paper swap */
 .ask {

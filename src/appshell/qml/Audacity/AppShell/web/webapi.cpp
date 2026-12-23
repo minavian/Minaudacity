@@ -17,6 +17,8 @@
 
 using namespace au::appshell;
 
+static const muse::Settings::Key SIMPLE_KEY("appshell", "application/simpleMode");
+
 WebApi::WebApi(QObject* parent)
     : QObject(parent), muse::Contextable(muse::iocCtxForQmlObject(this))
 {
@@ -42,6 +44,8 @@ void WebApi::init()
     projectSceneConfiguration()->clipStyleChanged().onReceive(this, [this](auto) { emit themeChanged(); });
 
     muse::settings()->valueChanged(muse::ui::SIGNAL_COLOR_KEY).onReceive(this, [this](const muse::Val&) { emit themeChanged(); });
+    muse::settings()->setDefaultValue(SIMPLE_KEY, muse::Val(true));
+    muse::settings()->valueChanged(SIMPLE_KEY).onReceive(this, [this](const muse::Val&) { emit simpleChanged(); });
     recordController()->isRecordingChanged().onNotify(this, [this]() { emit recordingChanged(); });
 
     thumbnailCreator()->captureThumbnailRequested().onNotify(this, [this]() { emit pictureRequested(); });
@@ -51,6 +55,7 @@ void WebApi::init()
     emit shortcutsChanged();
     emit themeChanged();
     emit fontChanged();
+    emit simpleChanged();
 }
 
 void WebApi::onProjectChanged()
@@ -199,6 +204,16 @@ QVariantList WebApi::signalColors() const
         result << QVariantMap { { "name", color.name }, { "pastel", color.pastel }, { "deep", color.deep } };
     }
     return result;
+}
+
+bool WebApi::simple() const
+{
+    return muse::settings()->value(SIMPLE_KEY).toBool();
+}
+
+void WebApi::setSimple(bool simple)
+{
+    muse::settings()->setSharedValue(SIMPLE_KEY, muse::Val(simple));
 }
 
 bool WebApi::recordingPaused() const

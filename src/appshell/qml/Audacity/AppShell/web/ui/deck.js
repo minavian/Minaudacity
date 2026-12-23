@@ -4,12 +4,12 @@ import { action, dispatch } from './actions.js'
 import { live } from './stage.js'
 import { scope } from './core.js'
 
-const item = id => engine('transport')?.$rows.map(r => r.item ?? r.itemRole).find(i => i?.id === id)
+export const item = id => engine('transport')?.$rows.map(r => r.item ?? r.itemRole).find(i => i?.id === id)
 
-const PLAY = 'action://playback/toggle-play-pause', STOP = 'action://playback/stop', RECORD = 'action://record/start'
+export const PLAY = 'action://playback/toggle-play-pause', STOP = 'action://playback/stop', RECORD = 'action://record/start'
 const START = 'action://playback/rewind-start', END = 'action://playback/rewind-end'
 
-const isRecording = () => !!engine('playback')?.isRecording
+export const isRecording = () => !!engine('playback')?.isRecording
 const isPlaying = () => { const p = engine('playback'); return !!p?.isPlaying && !p.isPaused }
 
 function control(id, name, fallback, extra = {}) {
@@ -77,9 +77,8 @@ function clock() {
   const kind = h('button.field.sub', { 'data-tip': 'Time format', onclick: () => menu(formats(format, i => time()?.$put('currentFormat', i)), kind) }, () => TIME_FORMATS[format()]?.name ?? '')
   box.append(kind)
   effect(() => { engine('api')?.playPosition; format(); time()?.tempo; draw() })
-  const tick = () => live.runs && draw()
-  live.fns.add(tick)
-  onCleanup(() => live.fns.delete(tick))
+  live.fns.add(draw)
+  onCleanup(() => live.fns.delete(draw))
   return box
 }
 
@@ -90,18 +89,19 @@ const SHAPES = {
   play: ['M6.500 4.200 L11 7 L11 13 L6.500 15.800 Z', 'M11 7 L15.800 10 L15.800 10 L11 13 Z'],
   pause: ['M5.500 4.500 L8.500 4.500 L8.500 15.500 L5.500 15.500 Z', 'M11.500 4.500 L14.500 4.500 L14.500 15.500 L11.500 15.500 Z']
 }
-function playButton() {
+export function playButton(extra = {}) {
+  const goes = () => isPlaying() || isRecording() && !engine('api')?.recordingPaused
   const glyph = icon('dot', 26)
   glyph.innerHTML = '<path/><path/>'
   glyph.style.cssText = 'fill:currentColor;stroke-width:1.300'
   effect(() => {
-    const going = isPlaying() || isRecording()
+    const going = goes()
     SHAPES[going ? 'pause' : 'play'].forEach((d, i) => { glyph.children[i].style.d = `path("${d}")` })
   })
   return h('button.play', {
-    'data-tip': () => isPlaying() || isRecording() ? 'Pause' : 'Play', 'data-keys': () => prettyKeys(item(PLAY)?.shortcuts) || 'Space', 'aria-label': 'Play or pause',
-    class: () => isPlaying() || isRecording() ? 'going' : '', disabled: () => item(PLAY)?.enabled === false,
-    onclick: () => dispatch(isRecording() ? 'action://record/pause' : PLAY)
+    'data-tip': () => goes() ? 'Pause' : isRecording() ? 'Keep recording' : 'Play', 'data-keys': () => prettyKeys(item(PLAY)?.shortcuts) || 'Space', 'aria-label': 'Play or pause',
+    class: () => goes() ? 'going' : '', disabled: () => item(PLAY)?.enabled === false,
+    onclick: () => dispatch(isRecording() ? 'action://record/pause' : PLAY), ...extra
   }, glyph)
 }
 
@@ -120,7 +120,7 @@ function snap() {
 }
 
 // ---- record level and input
-const db = v => v <= -60 ? '−∞' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + ' dB'
+export const db = v => v <= -60 ? '−∞' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + ' dB'
 function input() {
   const it = () => item('action://record/level')
   const b = button('mic', 'Record level', () => {
@@ -139,7 +139,7 @@ function input() {
 }
 
 const unit = v => clamp(((v ?? -60) + 60) / 60, 0, 1)
-function bar(level, peak) {
+export function bar(level, peak) {
   return h('i', { style: () => { const p = peak?.(); return { '--l': unit(level()), '--p': unit(p), '--po': p > -59 && p < 0 ? .9 : 0 } }, class: () => level() >= -.1 ? 'hot' : '' })
 }
 

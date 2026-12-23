@@ -50,6 +50,8 @@ class WebApi : public QObject, public muse::Contextable, public muse::async::Asy
     Q_PROPERTY(bool plainClips READ plainClips NOTIFY themeChanged)
     Q_PROPERTY(QString signalColor READ signalColor WRITE setSignalColor NOTIFY themeChanged)
     Q_PROPERTY(QVariantList signalColors READ signalColors CONSTANT)
+
+    Q_PROPERTY(bool simple READ simple WRITE setSimple NOTIFY simpleChanged)
     Q_PROPERTY(bool recordingPaused READ recordingPaused NOTIFY recordingChanged)
 
     muse::GlobalInject<muse::ui::IUiConfiguration> uiConfiguration;
@@ -92,6 +94,10 @@ public:
     QString signalColor() const;
     void setSignalColor(const QString& name);
     QVariantList signalColors() const;
+
+    //! NOTE only a record button and the tracks, the rest is put away
+    bool simple() const;
+    void setSimple(bool simple);
     bool recordingPaused() const;
 
     Q_INVOKABLE void init();
@@ -122,6 +128,7 @@ signals:
     void shortcutsChanged();
     void themeChanged();
     void fontChanged();
+    void simpleChanged();
     void recordingChanged();
 
 private:

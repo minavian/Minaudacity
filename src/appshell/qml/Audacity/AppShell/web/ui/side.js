@@ -58,11 +58,17 @@ export function side() {
   // effects turned on by a shortcut take the place of history
   let had = false
   effect(() => { const on = !!fx(); if (on && !had) untracked(() => historyOpen(false)); had = on })
+  // one track needs no names, and the whole mix is the same thing then
+  const simple = () => !!engine('api')?.simple, alone = () => (engine('trackHeaders')?.$rows.length ?? 0) < 2
+  effect(() => {
+    if (!simple() || !fx() || !engine('trackEffects') || engine('trackEffects').trackName) return
+    untracked(() => engine('trackHeaders')?.$rows.length && engine('trackHeaders').$do('selectRow', 0, true))
+  })
   const effects = () => h('div',
     h('header', h('h3', 'Effects'), button('close', 'Close', () => engine('effectsSection').$put('showEffectsSection', false), { cls: '.small', size: 16 })),
     h('div.scroll', { style: { display: 'flex', flexDirection: 'column' } },
-      rack(() => engine('trackEffects')?.trackName || 'No track selected', () => engine('trackEffects'), 'addTrackEffect'),
-      rack('Whole mix', () => engine('masterEffects'), 'addMasterEffect')))
+      rack(() => simple() ? alone() ? 'Your sound' : 'This track' : engine('trackEffects')?.trackName || 'No track selected', () => engine('trackEffects'), 'addTrackEffect'),
+      h('div', { style: () => ({ display: simple() && alone() && !engine('masterEffects')?.$rows.length ? 'none' : 'contents' }) }, rack(() => simple() ? 'Everything' : 'Whole mix', () => engine('masterEffects'), 'addMasterEffect'))))
   const history = () => {
     const m = () => engine('history')
     const list = h('div.scroll')

@@ -7,10 +7,12 @@ import { sequences } from './keys.js'
 import { sheets, sheetOpen, sheetKey } from './sheets.js'
 import { side, historyOpen } from './side.js'
 import { home } from './home.js'
+import { simplePage, dots, record } from './simple.js'
 
 const PROJECT = 'audacity://project'
 const shell = () => engine('shell')
 const api = () => engine('api')
+const simple = () => !!api()?.simple
 
 // ---- title bar
 const menus = h('nav.menus', { role: 'menubar', 'aria-label': 'Menu' })
@@ -95,7 +97,9 @@ const projectTab = h('button', { class: () => shell()?.page === PROJECT ? 'here'
 const switcher = h('nav.switcher', { 'aria-label': 'Pages' }, homeTab, projectTab)
 const slide = glide(switcher)
 effect(() => { projectTitle(); api()?.needSave; api()?.hasProject; const el = shell()?.page === PROJECT ? projectTab : homeTab; requestAnimationFrame(() => slide(el)) })
-document.fonts?.ready.then(() => slide(untracked(() => shell()?.page) === PROJECT ? projectTab : homeTab))
+const reslide = () => slide(untracked(() => shell()?.page) === PROJECT ? projectTab : homeTab)
+document.fonts?.ready.then(reslide)
+new ResizeObserver(() => switcher.offsetWidth && reslide()).observe(switcher)   // it is hidden in simple mode and has no size there
 
 function go(page) { emitPage('page.open', 'audacity://' + page) }
 
@@ -116,10 +120,12 @@ const bar = h('header.bar',
     only(button('effects', 'Effects', () => { historyOpen(false); const s = engine('effectsSection'); s.$put('showEffectsSection', !s.$p.showEffectsSection) }, { cls: '.quiet', size: 18, on: () => engine('effectsSection')?.showEffectsSection && !historyOpen() })),
     only(button('history', 'History', () => historyOpen(!historyOpen.peek()), { cls: '.quiet', size: 18, on: () => historyOpen() })),
     only(button('share', 'Share audio', () => dispatch('file-share-audio'), { cls: '.quiet', size: 18 })),
-    theme, h('span.sep'),
+    button('orb', 'Simple mode', () => api().$put('simple', true), { cls: '.quiet', size: 18 }),
+    theme, dots(pickMenu), h('span.sep'),
     button('min', 'Minimise', () => emitPage('window.minimize'), { cls: '.quiet.keep', size: 18 }), max,
     button('close', 'Close', () => emitPage('window.close'), { cls: '.quiet', size: 18 })))
 new ResizeObserver(fitMenus).observe(bar.firstChild)
+effect(() => { bar.classList.toggle('plain', simple()); requestAnimationFrame(fitMenus) })
 // app-region would do this too, but it makes a native window per button and floods the engine when they move
 const empty = e => e.button === 0 && !e.target.closest('button,input,[role]')
 let grab = null
@@ -150,12 +156,23 @@ function show(name) {
   const old = shown
   const s = scope(() => {
     if (name === 'home') return home()
+    if (name === 'simple') return simplePage()
     const st = stage()
     return h('main.project', h('div.stage', st.head, st.area, side()), deck())
   })
   shown = { name, ...s }
   page.append(s.value)
   const d = name === 'home' ? -1 : 1
+  // the other mode comes up from below, or lifts off
+  if (old && [name, old.name].includes('simple')) {
+    const up = name !== 'simple'
+    old.value.style.pointerEvents = 'none'
+    old.value.inert = true
+    old.value.style.zIndex = up ? 0 : 2
+    animate(old.value, up ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(40px)' }], motion.base, { easing: motion.out, fill: 'forwards' }).finished.then(() => { old.dispose(); old.value.remove() }, () => {})
+    animate(s.value, up ? [{ opacity: 0, transform: 'translateY(56px)' }, { opacity: 1, transform: 'none' }] : [{ opacity: 0, transform: 'scale(.985)' }, { opacity: 1, transform: 'none' }], motion.slow * 1.2)
+    return
+  }
   if (old) {
     old.value.style.pointerEvents = 'none'
     old.value.inert = true
@@ -163,7 +180,13 @@ function show(name) {
   }
   if (old && name !== 'home') animate(s.value, [{ opacity: 0, transform: `translateX(${d * 36}px)` }, { opacity: 1, transform: 'none' }], motion.slow)
 }
-effect(() => { if (!connected() || !shell()) return; const p = shell().page; untracked(() => show(p === PROJECT ? 'project' : 'home')) })
+effect(() => {
+  if (!connected() || !shell() || !api()) return
+  const p = shell().page, plain = simple(), open = api().hasProject
+  // there is no home here, an open project is always on screen
+  if (plain && open && p !== PROJECT) go('project')
+  untracked(() => show(plain ? 'simple' : p === PROJECT ? 'project' : 'home'))
+})
 
 // ---- look
 const calmer = matchMedia('(prefers-reduced-motion: reduce)'), calm = signal(calmer.matches)
@@ -204,9 +227,14 @@ addEventListener('keydown', e => {
   if (sheetOpen()) return sheetKey(e)
   if (typing(e.target) && !(e.ctrlKey && e.key.toLowerCase() === 's')) return
   const list = api()?.$p.shortcuts ?? {}
-  // a button reached w/ tab keeps its own keys
-  if (e.target.matches?.('button:focus-visible,[role=button]:focus-visible') && [' ', 'Enter'].includes(e.key)) return
-  if (e.altKey && !e.ctrlKey && e.key.length === 1) {
+  // no project yet, the record key makes one like the button does
+  if (untracked(() => simple() && !api().hasProject) && e.code === 'KeyR' && !e.ctrlKey && !e.altKey && !e.shiftKey) { e.preventDefault(); if (!e.repeat) record(); return }
+  // a button reached w/ keys keeps its own keys, one that was only clicked lets them go, space plays then
+  if ([' ', 'Enter'].includes(e.key) && e.target.matches?.('button,[role=button]')) {
+    if (e.target === reached) return
+    e.target.blur()
+  }
+  if (e.altKey && !e.ctrlKey && e.key.length === 1 && !untracked(simple)) {
     const i = [...menus.querySelectorAll('button')].filter(b => b.style.display !== 'none').findIndex(b => b.$key === e.key.toLowerCase())
     if (i >= 0 && !sequences(e).some(s => s in list)) { e.preventDefault(); return openMenu(i, true) }
   }
@@ -216,11 +244,15 @@ addEventListener('keydown', e => {
   if (e.repeat && !list[s]) return
   api().$do('activateShortcut', s)
 })
+let keyed = false, reached = null
+addEventListener('keydown', () => { keyed = true }, true)
+addEventListener('pointerdown', () => { keyed = false; reached = null }, true)
+addEventListener('focusin', e => { reached = keyed ? e.target : null })
 addEventListener('keyup', e => {
   if (['Control', 'Shift', 'Alt'].includes(e.key)) mods(e)
   if (e.key === 'Alt') {
     e.preventDefault()
-    if (altAlone && !popupOpen()) menus.querySelector('button')?.focus()
+    if (altAlone && !popupOpen() && !untracked(simple)) menus.querySelector('button')?.focus()
     else menus.classList.remove('keys')
   }
   altAlone = false
