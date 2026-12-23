@@ -180,11 +180,13 @@ function show(name) {
   }
   if (old && name !== 'home') animate(s.value, [{ opacity: 0, transform: `translateX(${d * 36}px)` }, { opacity: 1, transform: 'none' }], motion.slow)
 }
+let plainly = false
 effect(() => {
   if (!connected() || !shell() || !api()) return
   const p = shell().page, plain = simple(), open = api().hasProject
-  // there is no home here, an open project is always on screen
-  if (plain && open && p !== PROJECT) go('project')
+  // there is no home here, coming over from it shows the open project, any other time the engine does that
+  if (plain && !plainly && open && p !== PROJECT) go('project')
+  plainly = plain
   untracked(() => show(plain ? 'simple' : p === PROJECT ? 'project' : 'home'))
 })
 

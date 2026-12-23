@@ -25,6 +25,7 @@ Item {
     readonly property string projectUri: "audacity://project"
 
     property string pageUri: homeUri
+    property bool started: false
 
     function minimize() {
         root.appWindow.showMinimizedWithSavePreviousState()
@@ -43,7 +44,15 @@ Item {
         onRequestedDockPage: function (uri, params) {
             root.pageUri = uri.toString()
             root.appWindow.opacity = 1.0
-            Qt.callLater(interactiveProvider.onPageOpened)
+            // the start waits for the first page to answer later, or no effects get loaded
+            if (!root.started) {
+                root.started = true
+                Qt.callLater(interactiveProvider.onPageOpened)
+                return
+            }
+            // the others at once, a dropped file opens its progress right after and that used to be taken for the page,
+            // play and record stayed off then
+            interactiveProvider.onPageOpened()
         }
     }
 
