@@ -1,5 +1,6 @@
 import { h, effect, each, engine, signal, untracked, animate, motion } from './core.js'
-import { icon, button, toggle, menu, engineMenu, also } from './kit.js'
+import { icon, button, toggle, menu, engineMenu, glide, also } from './kit.js'
+import { dispatch } from './actions.js'
 
 export const historyOpen = signal(false)
 also['toggle-history'] = () => historyOpen()
@@ -52,23 +53,52 @@ function rack(title, model, add) {
   ]
 }
 
+// ---- simple mode, the ones people look for in plain words, the engine takes the whole sound when no part is marked
+const EASY = [
+  ['Amplify', 'Louder or quieter'],
+  ['Graphic EQ', 'Shape the tone, low to high', 'EQ'],
+  ['Bass and Treble', 'More or less of each'],
+  ['Noise reduction', 'Take out hiss and hum'],
+  ['Compressor', 'Even out loud and quiet parts'],
+  ['Normalize', 'Bring it up to full volume'],
+  ['Reverb', 'Put it in a room'],
+  ['Delay', 'Add an echo'],
+  ['Change pitch', 'Higher or lower'],
+  ['Fade In', 'Start softly'],
+  ['Fade Out', 'End softly'],
+  ['Truncate silence', 'Cut out long pauses']
+]
+const groups = () => ((engine('menu')?.items ?? []).find(i => i?.id === 'menu-effect')?.subitems ?? []).filter(i => i?.subitems?.length)
+const known = name => { for (const g of groups()) for (const i of g.subitems) if (i?.id?.includes(`_${name}_`)) return i.id }
+
+function easy() {
+  const busy = () => !!engine('playback')?.isRecording
+  const list = h('div.easy')
+  const slide = glide(list, 'button')
+  each(list, () => EASY.filter(([name]) => known(name)), ([name]) => name, ([name, note, short]) => h('button', { disabled: busy, onclick: () => dispatch(untracked(() => known(name))), onfocus: e => e.currentTarget.matches(':focus-visible') && slide(e.currentTarget) },
+    h('b', short ?? name), h('span', note)), { x: 18, y: 0 })
+  const all = h('button.btn.line', { disabled: busy, 'aria-haspopup': 'menu', onclick: () => menu(untracked(() => [
+    ...groups().filter(g => !g.subitems.every(i => /spectral/i.test(i?.id ?? 'spectral'))).map(g => ({ title: g.title, enabled: true, subitems: g.subitems.filter(i => i?.id).map(i => ({ title: i.title, enabled: true, run: () => dispatch(i.id) })) })), '-',
+    { title: 'Manage plugins', enabled: true, run: () => dispatch('plugin-manager') }
+  ]), all, { side: 'end' }) }, h('span', 'All effects'), icon('right', 14))
+  // ones put on in advanced mode are heard here too, so they are shown
+  const kept = (title, name, add) => h('div.kept', { style: () => ({ display: engine(name)?.$rows.length ? '' : 'none' }) }, rack(title, () => engine(name), add))
+  return h('div',
+    h('header', h('h2', 'Effects'), button('close', 'Close', () => engine('effectsSection').$put('showEffectsSection', false), { cls: '.small', size: 16 })),
+    h('div.scroll', list, kept('Always on', 'trackEffects', 'addTrackEffect'), kept('Always on, everything', 'masterEffects', 'addMasterEffect')), all)
+}
+
 export function side() {
   const fx = () => !!engine('effectsSection')?.showEffectsSection
   const open = () => fx() || historyOpen()
   // effects turned on by a shortcut take the place of history
   let had = false
   effect(() => { const on = !!fx(); if (on && !had) untracked(() => historyOpen(false)); had = on })
-  // one track needs no names, and the whole mix is the same thing then
-  const simple = () => !!engine('api')?.simple, alone = () => (engine('trackHeaders')?.$rows.length ?? 0) < 2
-  effect(() => {
-    if (!simple() || !fx() || !engine('trackEffects') || engine('trackEffects').trackName) return
-    untracked(() => engine('trackHeaders')?.$rows.length && engine('trackHeaders').$do('selectRow', 0, true))
-  })
-  const effects = () => h('div',
+  const effects = () => untracked(() => engine('api')?.simple) ? easy() : h('div',
     h('header', h('h3', 'Effects'), button('close', 'Close', () => engine('effectsSection').$put('showEffectsSection', false), { cls: '.small', size: 16 })),
     h('div.scroll', { style: { display: 'flex', flexDirection: 'column' } },
-      rack(() => simple() ? alone() ? 'Your sound' : 'This track' : engine('trackEffects')?.trackName || 'No track selected', () => engine('trackEffects'), 'addTrackEffect'),
-      h('div', { style: () => ({ display: simple() && alone() && !engine('masterEffects')?.$rows.length ? 'none' : 'contents' }) }, rack(() => simple() ? 'Everything' : 'Whole mix', () => engine('masterEffects'), 'addMasterEffect'))))
+      rack(() => engine('trackEffects')?.trackName || 'No track selected', () => engine('trackEffects'), 'addTrackEffect'),
+      rack('Whole mix', () => engine('masterEffects'), 'addMasterEffect')))
   const history = () => {
     const m = () => engine('history')
     const list = h('div.scroll')
