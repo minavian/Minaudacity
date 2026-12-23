@@ -96,6 +96,7 @@ Item {
         anchors.fill: parent
 
         color: ui.theme.backgroundPrimaryColor
+        radius: ui.theme.radiusSmall
         border.width: 1
         border.color: ui.theme.strokeColor
     }
@@ -173,6 +174,8 @@ Item {
         anchors.right: tableView.left
 
         color: ui.theme.backgroundSecondaryColor
+        topLeftRadius: background.radius
+        bottomLeftRadius: background.radius
         border.color: ui.theme.strokeColor
 
         visible: root.showVerticalHeader

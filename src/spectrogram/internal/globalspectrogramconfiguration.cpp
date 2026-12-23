@@ -43,7 +43,7 @@ void GlobalSpectrogramConfiguration::init()
         m_someSettingChanged.notify();
     });
 
-    muse::settings()->setDefaultValue(COLOR_SCHEME, muse::Val(SpectrogramColorScheme::Roseus));
+    muse::settings()->setDefaultValue(COLOR_SCHEME, muse::Val(SpectrogramColorScheme::InverseGrayscale));
     muse::settings()->valueChanged(COLOR_SCHEME).onReceive(this, [this](const muse::Val& val) {
         m_colorSchemeChanged.send(static_cast<SpectrogramColorScheme>(val.toInt()));
         m_someSettingChanged.notify();

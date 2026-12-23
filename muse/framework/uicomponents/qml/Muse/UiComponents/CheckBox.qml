@@ -23,6 +23,7 @@ import QtQuick
 import QtQuick.Layouts
 
 import Muse.Ui
+import Muse.UiComponents
 
 FocusScope {
     id: root
@@ -72,28 +73,40 @@ FocusScope {
 
     RowLayout {
         id: contentRow
-        spacing: 6
+        spacing: 10
 
         Rectangle {
             id: box
 
+            readonly property bool isFilled: root.checked || root.isIndeterminate
+            property real fillOpacity: 0
+
             height: 20
             width: 20
 
-            opacity: ui.theme.buttonOpacityNormal
+            border.width: isFilled ? 0 : 1.5
+            border.color: Utils.colorWithAlpha(ui.theme.fontPrimaryColor, clickableArea.containsMouse ? 0.7 : 0.4)
+            color: isFilled ? ui.theme.accentColor : Utils.colorWithAlpha(ui.theme.buttonColor, fillOpacity)
 
-            border.width: ui.theme.borderWidth
-            border.color: ui.theme.strokeColor
-            color: ui.theme.buttonColor
+            radius: 7
 
-            radius: 2
+            scale: clickableArea.containsPress ? 0.88 : 1
+
+            Behavior on color { MotionColor {} }
+            Behavior on scale { MotionNumber { duration: ui.theme.motionFast } }
 
             NavigationFocusBorder { navigationCtrl: navCtrl }
 
             StyledIconLabel {
                 anchors.fill: parent
                 iconCode: root.isIndeterminate ? IconCode.MINUS : IconCode.TICK_RIGHT_ANGLE
-                visible: root.checked || root.isIndeterminate
+                color: ui.theme.accentTextColor
+
+                opacity: box.isFilled ? 1 : 0
+                scale: box.isFilled ? 1 : 0.4
+
+                Behavior on opacity { MotionNumber { duration: ui.theme.motionFast } }
+                Behavior on scale { MotionNumber {} }
             }
         }
 
@@ -136,7 +149,7 @@ FocusScope {
 
             PropertyChanges {
                 target: box
-                opacity: ui.theme.buttonOpacityHover
+                fillOpacity: ui.theme.buttonOpacityNormal
             }
         },
 
@@ -146,7 +159,7 @@ FocusScope {
 
             PropertyChanges {
                 target: box
-                opacity: ui.theme.buttonOpacityHit
+                fillOpacity: ui.theme.buttonOpacityHit
             }
         }
     ]

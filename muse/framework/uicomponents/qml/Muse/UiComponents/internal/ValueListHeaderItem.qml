@@ -82,7 +82,7 @@ Item {
             text: headerTitle
             horizontalAlignment: Text.AlignLeft
             font.capitalization: root.headerCapitalization
-            opacity: ui.theme.buttonOpacityNormal
+            opacity: 0.62
         }
 
         StyledIconLabel {
@@ -92,7 +92,7 @@ Item {
             visible: isSorterEnabled
             iconCode: sortOrder === Qt.AscendingOrder ? IconCode.SMALL_ARROW_DOWN : IconCode.SMALL_ARROW_UP
 
-            opacity: ui.theme.buttonOpacityNormal
+            opacity: 0.62
         }
     }
 
@@ -120,12 +120,12 @@ Item {
 
             PropertyChanges {
                 target: titleLabel
-                opacity: ui.theme.buttonOpacityHover
+                opacity: 1
             }
 
             PropertyChanges {
                 target: sorterIcon
-                opacity: ui.theme.buttonOpacityHover
+                opacity: 1
             }
         },
 

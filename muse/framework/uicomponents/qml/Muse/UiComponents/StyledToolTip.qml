@@ -38,8 +38,11 @@ StyledPopupView {
     x: root.parent.width / 2 - (contentWidth + padding * 2 + margins * 2) / 2
     y: root.parent.height
 
-    padding: 8
-    margins: 8
+    padding: 6
+    margins: 10
+
+    background.color: ui.theme.accentColor
+    background.radius: ui.theme.radiusSmall + 2
 
     openPolicies: PopupView.NoActivateFocus
 
@@ -55,13 +58,14 @@ StyledPopupView {
         RowLayout {
             id: row
 
-            spacing: 6
+            spacing: 12
 
             StyledTextLabel {
                 id: titleLabel
                 Layout.fillWidth: true
 
-                font: ui.theme.bodyBoldFont
+                font: ui.theme.bodyFont
+                color: ui.theme.accentTextColor
                 horizontalAlignment: Text.AlignLeft
                 wrapMode: Text.WordWrap
             }
@@ -69,9 +73,10 @@ StyledPopupView {
             StyledTextLabel {
                 id: shortcutLabel
 
-                text: "(" + root.shortcut + ")"
+                text: root.shortcut
+                color: ui.theme.accentTextColor
                 horizontalAlignment: Text.AlignRight
-                opacity: 0.8
+                opacity: 0.6
 
                 visible: Boolean(root.shortcut)
             }
@@ -80,6 +85,9 @@ StyledPopupView {
         StyledTextLabel {
             id: descriptionLabel
             Layout.fillWidth: true
+
+            color: ui.theme.accentTextColor
+            opacity: 0.72
 
             horizontalAlignment: Text.AlignLeft
             wrapMode: Text.Wrap

@@ -80,12 +80,13 @@ Rectangle {
                 height: 502
 
                 color: ui.theme.textFieldColor
+                radius: ui.theme.radiusMedium
                 border.width: 1
                 border.color: ui.theme.strokeColor
 
                 StyledListView {
                     anchors.fill: parent
-                    anchors.margins: 1
+                    anchors.margins: 6
 
                     currentIndex: ffmpegPrefModel.ffmpegFormatIndex
                     scrollBarPolicy: ScrollBar.AlwaysOn
@@ -157,12 +158,13 @@ Rectangle {
                 height: 502
 
                 color: ui.theme.textFieldColor
+                radius: ui.theme.radiusMedium
                 border.width: 1
                 border.color: ui.theme.strokeColor
 
                 StyledListView {
                     anchors.fill: parent
-                    anchors.margins: 1
+                    anchors.margins: 6
 
                     currentIndex: ffmpegPrefModel.ffmpegCodecIndex
                     scrollBarPolicy: ScrollBar.AlwaysOn

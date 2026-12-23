@@ -365,9 +365,13 @@ MenuItem* AppMenuModel::makeViewMenu()
 #endif
         << makeMenuItem("toggle-clipping-in-waveform")
         << makeMenuItem("toggle-rms-in-waveform")
-        << makeMenuItem("toggle-vertical-rulers")
-        << makeSeparator()
-        << makeMenuItem("dock-restore-default-layout");
+        << makeMenuItem("toggle-vertical-rulers");
+
+    // no docks on the web page
+#ifndef Q_OS_WIN
+    viewItems << makeSeparator()
+              << makeMenuItem("dock-restore-default-layout");
+#endif
 
     return makeMenu(TranslatableString("appshell-menu-view", "&View"), viewItems, "menu-view");
 }

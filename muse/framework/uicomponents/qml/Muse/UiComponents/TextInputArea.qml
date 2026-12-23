@@ -120,7 +120,9 @@ FocusScope {
         color: ui.theme.textFieldColor
         border.color: ui.theme.strokeColor
         border.width: Math.max(ui.theme.borderWidth, 1)
-        radius: 3
+        radius: ui.theme.radiusSmall + 2
+
+        Behavior on border.color { MotionColor {} }
     }
 
     ScrollView {
@@ -170,7 +172,7 @@ FocusScope {
                 selectByMouse: true
                 selectionColor: Utils.colorWithAlpha(ui.theme.accentColor, ui.theme.accentOpacityNormal)
                 selectedTextColor: ui.theme.fontPrimaryColor
-                placeholderTextColor: Utils.colorWithAlpha(ui.theme.fontPrimaryColor, 0.3)
+                placeholderTextColor: Utils.colorWithAlpha(ui.theme.fontPrimaryColor, 0.5)
                 visible: true
 
                 text: root.currentText === undefined ? "" : root.currentText

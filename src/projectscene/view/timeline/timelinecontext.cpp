@@ -771,6 +771,23 @@ void TimelineContext::shiftFrameTimeOnStep(int direction)
     shiftFrameTime(shift);
 }
 
+void TimelineContext::applyView(double startTime, double zoom)
+{
+    stopAnimation();
+
+    const double newZoom = std::clamp(zoom, ZOOM_MIN, ZOOM_MAX);
+    if (!muse::RealIsEqual(m_zoom, newZoom)) {
+        m_zoom = newZoom;
+        emit zoomChanged();
+    }
+
+    setFrameStartTime(std::max(startTime, 0.0));
+    updateFrameTime();
+    m_lastZoomEndTime = m_frameEndTime;
+
+    saveViewState();
+}
+
 void TimelineContext::updateFrameTime()
 {
     setFrameEndTime(positionToTime(m_frameWidth));

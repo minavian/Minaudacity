@@ -42,4 +42,32 @@ StyledListView {
     ButtonGroup {
         id: buttonGroup
     }
+
+    // one pill for the whole group, it slides to whatever gets picked
+    Rectangle {
+        id: slidingPill
+
+        readonly property Item target: buttonGroup.checkedButton
+        readonly property bool isUsed: Boolean(target) && target.parent === parent && Boolean(target.usesSlidingPill)
+        property bool ready: false
+
+        parent: root.contentItem
+        z: -1
+
+        visible: isUsed
+        color: isUsed ? target.checkedColor : "transparent"
+        radius: isUsed ? target.radius : 0
+
+        x: isUsed ? target.x : x
+        y: isUsed ? target.y : y
+        width: isUsed ? target.width : width
+        height: isUsed ? target.height : height
+
+        onIsUsedChanged: Qt.callLater(function() { slidingPill.ready = slidingPill.isUsed })
+
+        Behavior on x { enabled: slidingPill.ready; MotionNumber {} }
+        Behavior on y { enabled: slidingPill.ready; MotionNumber {} }
+        Behavior on width { enabled: slidingPill.ready; MotionNumber {} }
+        Behavior on color { enabled: slidingPill.ready; MotionColor {} }
+    }
 }

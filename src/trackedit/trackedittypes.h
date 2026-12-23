@@ -152,7 +152,9 @@ enum class SelectionMode {
 // 0 means "no custom color" (clip inherits from track).
 using ClipColorIndex = int;
 static constexpr ClipColorIndex CLIP_COLOR_INDEX_NONE = 0;
-static constexpr int CLIP_COLOR_COUNT = 9;
+static constexpr int CLIP_COLOR_COUNT = 10;
+// what new tracks start with, the other colors are picked by hand
+static constexpr ClipColorIndex CLIP_COLOR_INDEX_NEUTRAL = 10;
 }
 
 inline muse::logger::Stream& operator<<(muse::logger::Stream& s, const au::trackedit::TrackItemKey& k)

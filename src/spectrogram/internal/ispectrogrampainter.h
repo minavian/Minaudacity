@@ -3,7 +3,7 @@
  */
 #pragma once
 
-#include "spectrogramtypes.h"
+#include "../spectrogramtypes.h"
 
 #include "framework/global/modularity/imoduleinterface.h"
 

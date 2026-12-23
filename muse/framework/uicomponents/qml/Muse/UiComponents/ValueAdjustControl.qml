@@ -47,6 +47,9 @@ Column {
 
         color: "transparent"
         topRightRadius: root.radius
+        bottomRightRadius: 6
+        topLeftRadius: 6
+        bottomLeftRadius: 6
 
         StyledIconLabel {
             anchors.centerIn: parent
@@ -113,6 +116,9 @@ Column {
 
         color: "transparent"
         bottomRightRadius: root.radius
+        topRightRadius: 6
+        topLeftRadius: 6
+        bottomLeftRadius: 6
 
         StyledIconLabel {
             anchors.centerIn: parent

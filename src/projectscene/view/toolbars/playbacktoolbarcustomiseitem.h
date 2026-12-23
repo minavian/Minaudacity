@@ -18,6 +18,7 @@ class PlaybackToolBarCustomiseItem : public muse::uicomponents::SelectableItemLi
     Q_PROPERTY(QString title READ title WRITE setTitle NOTIFY titleChanged)
     Q_PROPERTY(int icon READ icon NOTIFY iconChanged)
     Q_PROPERTY(QColor iconColor READ iconColor WRITE setIconColor NOTIFY iconColorChanged)
+    Q_PROPERTY(QString code READ id CONSTANT)
     Q_PROPERTY(bool checked READ checked WRITE setChecked NOTIFY checkedChanged)
 
 public:

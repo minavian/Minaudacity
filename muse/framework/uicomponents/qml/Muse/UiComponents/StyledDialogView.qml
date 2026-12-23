@@ -91,17 +91,11 @@ DialogView {
             }
         }
 
-        StyledRectangularShadow {
-            anchors.fill: contentBackground
-            visible: root.frameless
-            radius: contentBackground.radius
-        }
-
         Rectangle {
             id: contentBackground
             anchors.fill: parent
             color: ui.theme.backgroundPrimaryColor
-            radius: root.frameless ? 4 : 0
+            radius: root.frameless ? ui.theme.radiusLarge : 0
             border.width: root.frameless ? 1 : 0
             border.color: ui.theme.strokeColor
         }
@@ -113,6 +107,14 @@ DialogView {
 
             implicitWidth: root.contentWidth
             implicitHeight: root.contentHeight
+
+            // content rises in a bit when the dialog shows
+            property real rise: root.isOpened ? 0 : 10
+            opacity: root.isOpened ? 1 : 0
+            transform: Translate { y: contentBody.rise }
+
+            Behavior on rise { MotionNumber { duration: ui.theme.motionSlow } }
+            Behavior on opacity { MotionNumber { duration: ui.theme.motionBase } }
         }
     }
 }

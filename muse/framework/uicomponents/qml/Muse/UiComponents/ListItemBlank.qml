@@ -31,8 +31,7 @@ FocusableControl {
     property bool isSelected: false
     // HACK: Workaround debug assert failure "coreIndex >= 0" (https://bugreports.qt.io/browse/QTBUG-124476)
     //property alias radius: background.radius
-    property double radius: 0
-    background.radius: radius
+    property double radius: ui.theme.radiusSmall
 
     property color normalColor: "transparent"
     property color hoverHitColor: ui.theme.buttonColor
@@ -59,6 +58,7 @@ FocusableControl {
     navigation.accessible.selected: isSelected
 
     background.color: normalColor
+    background.radius: radius
     background.opacity: root.enabled ? 1 : ui.theme.itemOpacityDisabled
 
     focusBorder.drawOutsideParent: false

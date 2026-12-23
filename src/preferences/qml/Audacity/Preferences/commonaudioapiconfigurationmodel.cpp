@@ -102,6 +102,8 @@ CommonAudioApiConfigurationModel::CommonAudioApiConfigurationModel(QObject* pare
 void CommonAudioApiConfigurationModel::load()
 {
     clearPendingValues();
+    // names are looked up from this list, it said other until something asked for it
+    defaultSampleRateList();
     setOtherSampleRate(!muse::contains(audioDriverController()->sampleRates(), defaultSampleRateValue()));
     audioDriverController()->configurationChanged().onReceive(this, [this](const audio::AudioConfigurationDelta& delta) {
         if (delta.contains(audio::AudioConfigurationField::Api)

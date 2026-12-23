@@ -70,22 +70,27 @@ FocusScope {
     property bool toolTipShowLocked: false
 
     property font iconFont: ui.theme.iconsFont
-    property color iconColor: ui.theme.fontPrimaryColor
+    property color iconColor: contentColor
     property font textFont: ui.theme.bodyFont
 
     property bool transparent: false
     property bool accentButton: false
 
+    // accent buttons are solid, so what sits on them flips
+    // not when disabled, faded text on a faded fill can't be read
+    readonly property bool isSolid: accentButton && enabled && (!transparent || mouseArea.containsMouse || mouseArea.pressed)
+    readonly property color contentColor: isSolid ? ui.theme.contrastColor(accentColor) : ui.theme.fontPrimaryColor
+
     property color normalColor:
-        transparent ? "transparent" : accentButton ? accentColor : ui.theme.buttonColor
+        transparent ? "transparent" : accentButton && enabled ? accentColor : ui.theme.buttonColor
     property color hoverHitColor: accentButton ? accentColor : ui.theme.buttonColor
     property color accentColor: ui.theme.accentColor
 
     property bool isNarrow: buttonType === FlatButton.Horizontal
-    property real margins: isNarrow ? 12 : 16
-    property real minWidth: isNarrow ? 24 : 132
+    property real margins: isNarrow ? 14 : 18
+    property real minWidth: isNarrow ? 24 : 96
 
-    property real backgroundRadius: 3
+    property real backgroundRadius: Math.min(height / 2, isVertical && buttonType === FlatButton.Vertical ? ui.theme.radiusMedium : height / 2)
 
     property bool drawFocusBorderInsideRect: false
 
@@ -167,8 +172,14 @@ FocusScope {
         }
     }
 
+    // about 4px on any size, so wide buttons don't jump
+    readonly property real pressScale: mouseArea.pressed ? 1 - Math.min(0.08, 4 / Math.max(1, width)) : 1
+
     Loader {
         anchors.fill: parent
+
+        scale: root.pressScale
+        Behavior on scale { MotionNumber { duration: ui.theme.motionFast } }
 
         sourceComponent: root.backgroundItem
     }
@@ -180,7 +191,10 @@ FocusScope {
             id: background
 
             color: root.normalColor
-            opacity: ui.theme.buttonOpacityNormal
+            opacity: root.isSolid ? 1 : ui.theme.buttonOpacityNormal
+
+            Behavior on color { MotionColor {} }
+            Behavior on opacity { MotionNumber { duration: ui.theme.motionFast } }
 
             radius: root.backgroundRadius
             border.width: ui.theme.borderWidth
@@ -199,7 +213,7 @@ FocusScope {
                     PropertyChanges {
                         target: background
                         color: root.hoverHitColor
-                        opacity: ui.theme.buttonOpacityHit
+                        opacity: root.isSolid ? 0.76 : ui.theme.buttonOpacityHit
                     }
                 },
 
@@ -210,7 +224,7 @@ FocusScope {
                     PropertyChanges {
                         target: background
                         color: root.hoverHitColor
-                        opacity: ui.theme.buttonOpacityHover
+                        opacity: root.isSolid ? 0.88 : ui.theme.buttonOpacityHover
                     }
                 }
             ]
@@ -222,6 +236,9 @@ FocusScope {
 
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
         anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
+
+        scale: root.pressScale
+        Behavior on scale { MotionNumber { duration: ui.theme.motionFast } }
 
         readonly property real itemImplicitWidth: (item as Item)?.implicitWidth ?? 0
         readonly property real itemImplicitHeight: (item as Item)?.implicitHeight ?? 0
@@ -250,6 +267,7 @@ FocusScope {
                 Layout.alignment: Qt.AlignHCenter
                 text: root.text
                 font: root.textFont
+                color: root.contentColor
                 textFormat: root.textFormat
                 wrapMode: Text.Wrap
                 maximumLineCount: root.maximumLineCount
@@ -278,6 +296,7 @@ FocusScope {
                 Layout.alignment: Qt.AlignVCenter
                 text: root.text
                 font: root.textFont
+                color: root.contentColor
                 textFormat: root.textFormat
                 wrapMode: Text.Wrap
                 maximumLineCount: root.maximumLineCount

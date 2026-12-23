@@ -1,0 +1,444 @@
+import { h, effect, scope, engine, signal, untracked, animate, motion, emitPage } from './core.js'
+import { icon, button, slider, timeText, readTime, closePopups, clamp } from './kit.js'
+import { row, switchRow, number, text, choices, cards, pick, part, path, segments, leaving } from './form.js'
+import { preferences, themes, CLIPS } from './prefs.js'
+
+// short questions take the place of the deck, long forms come in as a page
+
+const BUTTONS = {
+  1: ['OK', 1], 2: ['Continue', 1], 3: ['Restore defaults'], 4: ['Reset'], 5: ['Apply', 1], 6: ['Help'], 7: ['Discard'], 8: ['Cancel', -1], 9: ['Close', -1], 10: ['Ignore'], 11: ['Retry', 1],
+  12: ['Abort', -1], 13: ['No to all'], 14: ['No', -1], 15: ['Yes to all'], 16: ['Yes', 1], 17: ['Open', 1], 18: ['Don’t save'], 19: ['Save all'], 20: ['Save', 1], 21: ['Next', 1], 22: ['Back'], 23: ['Select', 1], 24: ['Clear'], 25: ['Done', 1]
+}
+
+const act = (label, run, { main = false, enabled, side = false } = {}) => h('button.btn' + (main ? '.solid' : '.line') + (side ? '.aside' : ''), { onclick: run, disabled: () => enabled ? !enabled() : false, 'data-main': main || null }, h('span', label))
+
+function ask({ title, about, body, actions, role = 'dialog', wide = false }) {
+  return h('section.ask' + (wide ? '.wide' : ''), { role, 'aria-modal': 'true', 'aria-label': title || 'Question', tabindex: -1 },
+    h('div.words', title ? h('h2', title) : null, about ?? null), body ? h('div.body', body) : null, h('div.acts', actions))
+}
+
+export function page({ title, side, body, actions, cls = '' }) {
+  return h('section.sheet' + cls, { role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabindex: -1 },
+    h('div.aside', h('h1', title), side ?? null, h('div.acts', actions)), h('div.body', body))
+}
+
+// text from the engine can carry simple tags, only these get through
+const ALLOWED = new Set(['B', 'I', 'EM', 'STRONG', 'BR', 'P', 'UL', 'OL', 'LI', 'A', 'SPAN', 'H1', 'H2', 'H3', 'H4', 'DIV', 'CODE'])
+export function rich(source, onlink) {
+  const doc = new DOMParser().parseFromString(String(source ?? '').replace(/\n(?![^<]*>)/g, '<br>'), 'text/html')
+  const copy = node => {
+    if (node.nodeType === 3) return document.createTextNode(node.data)
+    if (node.nodeType !== 1 || ['SCRIPT', 'STYLE'].includes(node.tagName)) return null
+    const el = ALLOWED.has(node.tagName) ? document.createElement(node.tagName === 'A' ? 'button' : node.tagName) : document.createElement('span')
+    if (node.tagName === 'A') { const to = node.getAttribute('href') ?? ''; el.className = 'link'; el.onclick = () => (onlink ?? (u => emitPage('url.open', u)))(to) }
+    for (const c of node.childNodes) { const x = copy(c); if (x) el.append(x) }
+    return el
+  }
+  return h('div.rich', [...doc.body.childNodes].map(copy).filter(Boolean))
+}
+const plain = t => h('div.rich', String(t ?? '').split('\n').flatMap((l, i) => i ? [h('br'), l] : [l]))
+
+// ---- one maker per dialog the engine asks for
+
+function message({ params: p, answer }) {
+  const again = signal(true)
+  const say = id => answer({ buttonId: id, showAgain: again.peek() })
+  const custom = p.customButtons ?? []
+  const list = custom.length
+    ? custom.map(b => ({ id: b.buttonId, label: b.text, main: b.buttonId === p.defaultButtonId || (!p.defaultButtonId && b.isAccent), side: b.isLeftSide }))
+    : (p.buttons ?? [1]).map(id => ({ id, label: BUTTONS[id]?.[0] ?? 'OK', main: id === p.defaultButtonId || (!p.defaultButtonId && BUTTONS[id]?.[1] > 0) }))
+  if (!list.some(b => b.main)) list.at(-1).main = true
+  // the answer you most likely want is always the last one
+  list.sort((a, b) => a.main - b.main)
+  const more = signal(false)
+  const el = ask({
+    title: p.contentTitle || p.dialogTitle, role: 'alertdialog', wide: String(p.text ?? '').length > 260,
+    about: [p.text ? (p.textFormat === 0 ? plain(p.text) : rich(p.text)) : null,
+      p.withDontShowAgainCheckBox ? h('button.tick', { role: 'checkbox', 'aria-checked': () => String(!again()), onclick: () => again(!again.peek()) }, icon('check', 14), h('span', 'Don’t show this message again')) : null,
+      p.detailedText ? h('pre.details', { style: () => ({ display: more() ? '' : 'none' }) }, p.detailedText) : null],
+    actions: [p.detailedText ? h('button.btn.line.aside', { onclick: () => more(!more.peek()) }, h('span', () => more() ? 'Hide details' : 'Show details')) : null,
+      ...list.map(b => act(b.label, () => say(b.id), { main: b.main, side: b.side }))]
+  })
+  el.classList.toggle('bad', p.type === 'ERROR')
+  const no = list.find(b => [8, 9, 12, 14].includes(b.id)) ?? (list.length === 1 ? list[0] : null)
+  el.$cancel = () => no && say(no.id)
+  return el
+}
+
+function progress({ params: p, model, reject }) {
+  const m = () => model.progress
+  const part = () => { const to = m()?.to || 0; return to ? clamp((m().value - m().from) / (to - m().from), 0, 1) : 0 }
+  const el = ask({
+    title: p.title || 'Working', role: 'status',
+    about: h('div.rich', () => m()?.statusMessage || ''),
+    body: [h('strong.big.num', () => Math.round(part() * 100) + '%')],
+    actions: [act('Cancel', () => { m().$do('cancel'); reject() })]
+  })
+  el.append(h('div.run', { style: () => ({ '--p': part() }) }))
+  el.$cancel = () => {}
+  return el
+}
+
+const units = () => engine('selectionStatus')?.$p ?? { sampleRate: 44100, tempo: 120, upperTimeSignature: 4, lowerTimeSignature: 4 }
+const format = () => engine('selectionStatus')?.currentFormat ?? 5
+function timeField(label, value, onset) {
+  const show = () => timeText(value(), format(), units())
+  const input = h('input.text.num', {
+    'aria-label': label, spellcheck: false,
+    onfocus() { input.select() },
+    onblur() { if (leaving(input)) return; const t = readTime(input.value, untracked(format), untracked(units)); if (t !== null) { value(Math.max(0, t)); onset?.(value.peek()) } input.value = untracked(show) },
+    onkeydown(e) { if (e.key === 'Enter') input.blur() }
+  })
+  effect(() => { const s = show(); if (document.activeElement !== input) input.value = s })
+  return h('label.stack', h('span', label), input)
+}
+
+function rate({ params: p, answer, reject }) {
+  const v = signal(p.rate || 44100)
+  return ask({
+    title: 'Sample rate',
+    body: h('label.stack', h('span', 'Samples per second'), h('div.both', number('Sample rate', v, v, { min: 1, max: 768000, step: 100, unit: 'Hz' }),
+      p.availableRates?.length ? pick('Common rates', () => p.availableRates.map(r => ({ title: r.toLocaleString('en-US'), value: r })), v, v) : null)),
+    actions: [act('Cancel', reject), act('Set rate', () => answer(v.peek()), { main: true })]
+  })
+}
+
+function moment({ answer, reject }) {
+  const v = signal(engine('api')?.$p.playPosition ?? 0)
+  return ask({ title: 'Go to', body: timeField('Position', v), actions: [act('Cancel', reject), act('Go', () => answer(v.peek()), { main: true })] })
+}
+
+function looping({ params: p, answer, reject }) {
+  const play = () => engine('playRegionController')
+  const from = signal(p.start ?? 0), to = signal(p.end ?? 0)
+  play()?.$do('beginPreview')
+  effect(() => play()?.$do('setPreviewStartTime', from()))
+  effect(() => play()?.$do('setPreviewEndTime', to()))
+  const over = then => () => { play()?.$do('endPreview'); then() }
+  const el = ask({
+    title: 'Loop region', body: h('div.both', timeField('In', from), timeField('Out', to)),
+    actions: [act('Cancel', over(reject)), act('Set loop', over(() => answer({ start: from.peek(), end: to.peek() })), { main: true })]
+  })
+  el.$cancel = over(reject)
+  return el
+}
+
+function presetName({ answer, reject }) {
+  const v = signal('')
+  const wrong = () => /[/\\]/.test(v())
+  const good = () => v().trim() && !wrong()
+  const done = () => untracked(good) && answer(v.peek().trim())
+  return ask({
+    title: 'Save preset', about: h('p.warn', { style: () => ({ visibility: wrong() ? 'visible' : 'hidden' }) }, 'A preset name can’t have / or \\ in it.'),
+    body: text('Preset name', v, v, { hint: 'Preset name', live: true, onenter: done }),
+    actions: [act('Cancel', reject), act('Save preset', done, { main: true, enabled: good })]
+  })
+}
+
+function newLabels({ model, answer, reject }) {
+  const v = signal('')
+  const done = async () => { if (!v.peek().trim()) return; const id = await model.labels.$call('createLabelTrack', v.peek().trim()); answer(id) }
+  return ask({
+    title: 'New label track', body: text('Label track name', v, v, { hint: 'Name', live: true, onenter: done }),
+    actions: [act('Cancel', reject), act('Add track', done, { main: true, enabled: () => v().trim() })]
+  })
+}
+
+function newWorkspace({ params: p, answer, reject }) {
+  const taken = String(p.workspaceNames ?? '').split(',')
+  const v = signal('New')
+  const wrong = () => taken.includes(v().trim()) || /[\\/:*?"<>|]/.test(v())
+  const done = () => { const n = v.peek().trim(); if (n && !untracked(wrong)) answer({ name: n }) }
+  return ask({
+    title: 'New workspace', about: h('p.warn', { style: () => ({ visibility: wrong() ? 'visible' : 'hidden' }) }, 'That name is taken, or has signs a file name can’t have.'),
+    body: text('Workspace name', v, v, { hint: 'Name', live: true, onenter: done }),
+    actions: [act('Cancel', reject), act('Create', done, { main: true, enabled: () => v().trim() && !wrong() })]
+  })
+}
+
+export const DELETE = [{ title: 'Leave a gap', value: 1, picture: 'leave' }, { title: 'Close the gap', value: 0, picture: 'close' }]
+export const CLOSE_GAP = [{ title: 'Only the selected clip moves back', value: 0 }, { title: 'All clips on the same track move back', value: 1 }, { title: 'All clips on all tracks move back', value: 2 }]
+
+function deleting({ params: p, answer }) {
+  const how = signal(p.deleteBehavior ?? 1), gap = signal(p.closeGapBehavior ?? 0)
+  const el = ask({
+    title: 'When you delete part of a clip', wide: true,
+    about: h('div.rich', 'You can change this later in Preferences, under Editing.'),
+    body: [cards('Delete behavior', DELETE, how, how), h('div.reveal', { class: () => how() === 0 ? 'open' : '' }, h('div', choices('Closing the gap', CLOSE_GAP, gap, gap)))],
+    actions: [act('Use this', () => answer({ deleteBehavior: how.peek(), closeGapBehavior: gap.peek() }), { main: true })]
+  })
+  el.$cancel = null
+  return el
+}
+
+function deletingDone({ answer, close }) {
+  return ask({
+    title: 'Delete is set up',
+    about: h('div.rich', 'Change it any time in ', h('button.link', { onclick: () => answer('editing-preferences') }, 'Preferences'), '. Other ways to delete have their own keys, see ', h('button.link', { onclick: () => answer('shortcuts-preferences') }, 'Shortcuts'), '.'),
+    actions: [act('OK', close, { main: true })]
+  })
+}
+
+function missing({ params: p, accept }) {
+  return ask({
+    title: 'Some plugins are missing', wide: true, about: h('div.rich', 'This project uses plugins that weren’t found on this computer.'),
+    body: h('ul.found', (p.missingPlugins ?? []).map(x => h('li', h('strong', x.name), h('span', x.vendor || 'Unknown vendor'), h('small.pickable', x.path)))),
+    actions: [act('OK', accept, { main: true })]
+  })
+}
+
+function where({ params: p, answer, reject }) {
+  const out = p.purpose === 'export'
+  const again = signal(p.askAgain !== false)
+  const go = to => () => answer({ askAgain: again.peek(), locationType: to })
+  return ask({
+    title: out ? 'Where should it go?' : 'Where should it be kept?',
+    about: [h('div.rich', out ? 'Sharing uploads the audio to audio.com and gives you a link.' : 'The cloud keeps a private copy on audio.com that you can open from any device.'),
+      h('button.tick', { role: 'checkbox', 'aria-checked': () => String(!again()), onclick: () => again(!again.peek()) }, icon('check', 14), h('span', 'Remember my choice'))],
+    actions: [act('Cancel', reject), act(out ? 'Share to audio.com' : 'Save to the cloud', go(2)), act('This computer', go(1), { main: true })]
+  })
+}
+
+function pitch({ model, accept }) {
+  const c = () => model.clip
+  const set = v => c().$put('pitch', clamp(Math.round(v), -1200, 1200))
+  return ask({
+    title: 'Pitch and speed', wide: true, about: h('div.rich', () => c()?.clipTitle ?? ''),
+    body: h('div.both',
+      h('label.stack', h('span', 'Semitones'), number('Semitones', () => Math.trunc((c()?.pitch ?? 0) / 100), v => set(v * 100 + c().$p.pitch % 100), { min: -12, max: 12 })),
+      h('label.stack', h('span', 'Cents'), number('Cents', () => (c()?.pitch ?? 0) % 100, v => set(Math.trunc(c().$p.pitch / 100) * 100 + v), { min: -100, max: 100 })),
+      h('label.stack', h('span', 'Speed'), number('Speed', () => c()?.speedPercentage ?? 100, v => c().$put('speedPercentage', v), { min: 1, max: 1000, digits: 3, unit: '%', enabled: () => c()?.canChangeSpeed !== false })),
+      h('button.tick', { role: 'checkbox', 'aria-checked': () => String(!!c()?.optimizeForVoice), onclick: () => c().$put('optimizeForVoice', !c().$p.optimizeForVoice) }, icon('check', 14), h('span', 'Optimize for voice'))),
+    actions: [act('Done', accept, { main: true })]
+  })
+}
+
+// ---- export
+const CHANNELS = [{ title: 'Mono', value: 1 }, { title: 'Stereo', value: 2 }, { title: 'Custom', value: 3 }]
+function exporting({ model, reject }) {
+  const m = () => model.main
+  const go = async () => { if (await m().$call('verifyExportPossible')) { m().$do('apply'); m().$do('exportData') } }
+  const stop = () => { m().$do('cancel'); m().$do('setExportSampleRate', ''); reject() }
+  const split = () => m()?.separateFilesExport
+  const options = h('div.dynamic')
+  effect(() => {
+    const rows = model.options?.$rows ?? []
+    options.replaceChildren(...rows.map((o, i) => {
+      if (o.hidden) return ''
+      const set = v => engine('api').$do('setRow', model.options, i, 'value', v)
+      const get = () => o.value
+      const on = () => !o.readOnly
+      const c = o.type === 0 ? segmentsOrPick(o, set, on)
+        : o.type === 1 ? null
+          : o.type === 2 ? (o.max - o.min < 20 ? h('div.both.slide', slider({ label: o.title, min: o.min, max: o.max, get, set, done: set }), h('span.num', String(o.value))) : number(o.title, get, set, { min: o.min, max: o.max, enabled: on }))
+            : h('span', String(o.value ?? ''))
+      return o.type === 1 ? switchRow(o.title, () => !!o.value, v => set(v)) : row(o.title, c)
+    }))
+  })
+  const el = page({
+    title: 'Export', cls: '.export',
+    side: h('div.summary', h('strong', () => split() ? m()?.fileNamePreview : m()?.filename), h('span', () => m()?.currentFormat ?? '')),
+    actions: [act('Export', go, { main: true }), act('Cancel', stop), act('Edit metadata', () => m().$do('openMetadataDialog'), { enabled: () => m()?.hasMetadata })],
+    body: [
+      part('What', row('Export', pick('What to export', () => m()?.processList, () => m()?.currentProcess, v => m().$do('setCurrentProcess', v)))),
+      part('File',
+        row('Files will be named', h('span.sample', () => m()?.fileNamePreview ?? ''), { when: split }),
+        h('div', { style: () => ({ display: split() ? 'none' : '' }) }, row('Name', text('File name', () => m()?.filename, v => m().$do('setFilename', v), { live: true }))),
+        h('div', { style: () => ({ display: split() ? '' : 'none' }) }, row('Start of the name', text('File name prefix', () => m()?.fileNamePrefix, v => m().$put('fileNamePrefix', v), { live: true }))),
+        switchRow('Number the files', () => m()?.includeNumbers, v => m().$put('includeNumbers', v), { when: split }),
+        row('Folder', path('Folder', () => m()?.directoryPath, v => m().$do('setFilePickerPath', v), async () => { const f = await model.files.$call('selectAny'); if (f) m().$do('setFileDialogPath', f) })),
+        row('Format', pick('Format', () => m()?.formatsList, () => m()?.currentFormat, v => m().$do('setCurrentFormat', v)))),
+      part('Sound',
+        row('Channels', segments('Channels', CHANNELS, () => m()?.exportChannelsType, v => m().$do('setExportChannelsType', v), { enabled: v => { const n = m()?.maxExportChannels ?? 0; return v === 3 ? n > 2 && !split() : n >= v } })),
+        row('Channel mapping', h('button.btn.line', { onclick: () => m().$do('openCustomMappingDialog') }, 'Edit mapping'), { when: () => m()?.exportChannelsType === 3 }),
+        row('Sample rate', pick('Sample rate', () => m()?.exportSampleRateList, () => m()?.exportSampleRate, v => m().$do('setExportSampleRate', v))),
+        h('div', { style: () => ({ display: m()?.customFFmpegOptionsVisible ? 'none' : '' }) }, options),
+        row('FFmpeg format', h('div.both', h('span.sample', () => [model.ffmpeg?.ffmpegFormat, model.ffmpeg?.ffmpegCodec].filter(Boolean).join(', ')), h('button.btn.line', { onclick: () => m().$do('openCustomFFmpegDialog') }, 'Edit options')), { when: () => m()?.customFFmpegOptionsVisible }),
+        row('', h('span.sample', 'The real bit rate may vary'), { when: () => m()?.oggFormatOptionsVisible })),
+      part('Edges',
+        switchRow('Trim blank space before the first clip', () => m()?.trimBlankSpace, v => m().$put('trimBlankSpace', v), { when: () => m()?.trimBlankSpaceEnabled }),
+        switchRow('Include audio before the first label', () => m()?.includeAudioBeforeFirstLabel, v => m().$put('includeAudioBeforeFirstLabel', v), { when: () => m()?.separateFilesByLabels }))
+    ]
+  })
+  el.$cancel = stop
+  return el
+}
+function segmentsOrPick(o, set, on) {
+  return pick(o.title, () => o.names, () => o.values?.findIndex(v => v === o.value) >= 0 ? o.values.findIndex(v => v === o.value) : o.value, i => set(o.values?.[i] ?? i), { byIndex: true, enabled: on })
+}
+
+function exportingLabels({ model, reject, accept }) {
+  const m = () => model.main
+  const ready = () => m()?.selectedTracks?.length && m().fileName?.trim() && m().directoryPath?.trim()
+  return page({
+    title: 'Labels', cls: '.export',
+    actions: [act('Export', () => { m().$do('exportData'); accept() }, { main: true, enabled: ready }), act('Cancel', reject)],
+    body: [
+      part('File',
+        row('Name', text('File name', () => m()?.fileName, v => m().$put('fileName', v), { live: true })),
+        row('Type', pick('File type', () => m()?.fileTypes?.map(t => ({ title: t.title, value: t.type })), () => m()?.currentFileType, v => m().$put('currentFileType', v))),
+        row('Folder', path('Folder', () => m()?.directoryPath, v => m().$put('directoryPath', v), () => model.files.$call('selectDirectory')))),
+      part('Label tracks', tracksOf(m))
+    ]
+  })
+}
+function tracksOf(m) {
+  const host = h('div')
+  effect(() => host.replaceChildren(...(m()?.labelTracks ?? []).map(t => switchRow(t.title, () => (m()?.selectedTracks ?? []).includes(t.itemId), on => m().$do('changeSelectionForTrack', t.itemId, on)))))
+  return host
+}
+
+function tags({ model, reject, accept }) {
+  const m = () => model.tags
+  const list = h('div.table')
+  effect(() => {
+    const rows = m()?.$rows ?? []
+    list.replaceChildren(...rows.map((r, i) => {
+      const fixed = signal(true)
+      m().$call('isStandardTag', i).then(v => fixed(!!v))
+      return h('div.tr', h('div', { style: () => ({ display: fixed() ? '' : 'none' }) }, h('span', r.tag)),
+        h('div', { style: () => ({ display: fixed() ? 'none' : '' }) }, text('Tag', () => r.tag, v => v !== r.tag && m().$do('renameTag', i, v))),
+        text(r.tag, () => r.value, v => v !== r.value && m().$do('setTagValue', i, v), { hint: '—' }),
+        button('close', 'Remove tag', () => m().$do('deleteTag', i), { cls: '.small.quiet', size: 14, style: () => ({ visibility: fixed() ? 'hidden' : '' }) }))
+    }))
+  })
+  return page({
+    title: 'Metadata',
+    side: h('div.links', [['Add a tag', 'addTag'], ['Load a template', 'loadTemplate'], ['Save as template', 'saveTemplate'], ['Set as default', 'setAsDefault']].map(([t, f]) => h('button.btn.quiet.flush', { onclick: () => m().$do(f) }, t))),
+    actions: [act('Apply', () => { document.activeElement?.blur(); m().$do('apply'); accept() }, { main: true }), act('Cancel', reject)], body: list
+  })
+}
+
+function about({ model, close }) {
+  const m = () => model.about
+  const tab = signal(0)
+  const words = h('div.credits')
+  const body = h('div', segments('About', [{ title: 'Credits', value: 0 }, { title: 'License', value: 1 }], tab, tab), words)
+  const version = signal('')
+  m().$call('appVersion').then(v => version(v || ''))
+  const all = Promise.all([m().$call('creditList'), m().$call('gplText'), m().$call('appUrl')])
+  effect(() => {
+    const t = tab()
+    all.then(([credits, gpl, url]) => {
+      words.replaceChildren(...(t ? [rich(gpl)] : [
+        ...(credits ?? []).map(g => h('section', h('h3', g.title), g.subtitle ? h('p', g.subtitle) : null, h('div.names', (g.credits ?? []).map(c => c.raw ? rich(c.raw) : c.url ? h('button.link', { onclick: () => emitPage('url.open', c.url) }, c.name) : h('span', c.name, c.role ? h('small', c.role) : null))))),
+        h('section', h('p', 'Audacity® software is copyright © 1999–' + new Date().getFullYear() + ' Audacity Team. The name Audacity is a registered trademark. Audacity website: ', h('button.link', { onclick: () => emitPage('url.open', url.url) }, url.displayName), '.'),
+          h('p', 'Changes in Minaudacity are copyright © 2026 Mina Vian, under the GNU GPL version 3. There is no warranty. You may share and change it under the same license.'))]))
+      animate(words, [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], motion.slow)
+    })
+  })
+  return page({
+    title: 'Minaudacity', cls: '.about',
+    side: h('div.summary', h('strong', version), h('span', 'A modified version of Audacity 4.0.2, the free, open source software for recording and editing sounds. It is not made, reviewed or endorsed by the Audacity team.')),
+    actions: [act('Close', close, { main: true })], body
+  })
+}
+
+function hello({ model, accept }) {
+  const l = () => model.look, a = () => model.account
+  const done = () => { model.setup.$do('finish'); accept() }
+  const el = page({
+    title: 'Hello', cls: '.hello',
+    side: h('div.summary', h('strong', 'Pick how it looks'), h('span', 'All of this can be changed later in Preferences.')),
+    actions: [act('Start', done, { main: true })],
+    body: [
+      part('Theme', themes(l), switchRow('Same as Windows', () => l()?.isFollowSystemTheme, v => l().$put('isFollowSystemTheme', v), { when: () => l()?.isFollowSystemThemeAvailable }),
+        switchRow('High contrast', () => l()?.highContrastEnabled, v => l().$put('highContrastEnabled', v))),
+      part('Clips', cards('Clip style', CLIPS, () => l()?.clipStyle, v => l().$do('setClipStyle', v))),
+      part('Cloud', row('audio.com', h('div.both', h('span.sample', () => a()?.isAuthorized ? a().displayName : ''), h('button.btn.line', { onclick: () => a().$do('openSignInDialog'), style: () => ({ display: a()?.isAuthorized ? 'none' : '' }) }, 'Sign in')), { note: 'Only needed to keep projects online or share a link. Everything else works without an account.' }))
+    ]
+  })
+  el.$cancel = done
+  return el
+}
+
+const KINDS = {
+  'audacity://firstLaunchSetup': hello,
+  'muse://interactive/standard': message, 'muse://interactive/progress': progress,
+  'audacity://trackedit/custom_rate': rate, 'audacity://trackedit/custom_time': moment,
+  'audacity://trackedit/delete_behavior': deleting, 'audacity://trackedit/delete_behavior_followup': deletingDone,
+  'audacity://playback/loop_region_in_out': looping, 'audacity://effects/presets/input_name': presetName,
+  'audacity://effects/missing_plugins': missing, 'audacity://project/asklocationtype': where,
+  'audacity://projectscene/addnewlabeltrack': newLabels, 'audacity://projectscene/editpitchandspeed': pitch,
+  'audacity://project/export': exporting, 'audacity://project/export/metadata': tags, 'audacity://project/export/labels': exportingLabels,
+  'audacity://about/audacity': about, 'audacity://preferences': preferences, 'muse://workspace/create': newWorkspace
+}
+
+// ---- the stack
+const live = new Map()
+export const sheetOpen = () => live.size > 0
+const focusable = 'button:not(:disabled):not([tabindex="-1"]),input:not(:disabled),[tabindex="0"]'
+
+// keys that reach the page while something is open
+export function sheetKey(e) {
+  const el = [...live.values()].at(-1).el
+  const on = document.activeElement
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    if (on?.matches('input') && el.classList.contains('sheet')) el.focus({ preventScroll: true })
+    else el.$cancel?.()
+  } else if (e.key === 'Enter' && !on?.closest?.('button') && el.classList.contains('ask')) {
+    e.preventDefault()
+    on?.blur()
+    // the field hands its value over first
+    queueMicrotask(() => el.querySelector('[data-main]:not(:disabled)')?.click())
+  } else if (e.key === 'Tab') {
+    const all = [...el.querySelectorAll(focusable)].filter(x => x.offsetParent && getComputedStyle(x).visibility !== 'hidden')
+    const i = all.indexOf(on), n = i + (e.shiftKey ? -1 : 1)
+    if (i < 0 || n < 0 || n >= all.length) { e.preventDefault(); all.at(e.shiftKey ? -1 : 0)?.focus() }
+  }
+}
+
+export function sheets(behind) {
+  const veil = h('div.veil', { onpointerdown: e => { e.preventDefault(); nudge() } })
+  const host = h('div.sheets', veil)
+
+  function nudge() {
+    const el = [...live.values()].at(-1)?.el
+    if (el) animate(el, [{ transform: 'none' }, { transform: 'scale(1.008)' }, { transform: 'none' }], motion.base)
+  }
+
+  function enter(o) {
+    const s = scope(() => {
+      const el = KINDS[o.uri]({
+        params: o.params ?? {}, model: o.model,
+        answer: v => o.$do('answer', v ?? null), accept: () => o.$do('accept'), reject: () => o.$do('reject'), close: () => o.$do('hide')
+      })
+      if (el.$cancel === undefined) el.$cancel = () => o.$do('reject')
+      return el
+    })
+    const el = s.value
+    const back = document.activeElement
+    host.append(el)
+    const long = el.classList.contains('sheet')
+    animate(el, [{ opacity: long ? 0 : 1, transform: long ? 'translateX(56px)' : 'translateY(calc(100% + 12px))' }, { opacity: 1, transform: 'none' }], motion.slow)
+    if (long) [...el.querySelectorAll('.aside > *, .body > .part')].slice(0, 14).forEach((x, i) => animate(x, [{ opacity: 0, transform: 'translateX(26px)' }, { opacity: 1, transform: 'none' }], motion.slow, { delay: 30 + i * 24, fill: 'backwards' }))
+    ;(el.$focus?.() ?? (long ? null : el.querySelector('input.text, input.num')) ?? el.querySelector('[data-main]:not(:disabled)') ?? el).focus({ preventScroll: true })
+    if (document.activeElement?.matches('input')) document.activeElement.select()
+    return { el, dispose: s.dispose, back }
+  }
+
+  function leave({ el, dispose, back }) {
+    dispose()
+    el.dataset.gone = ''
+    el.inert = true
+    const long = el.classList.contains('sheet')
+    animate(el, [{ opacity: 1, transform: 'none' }, { opacity: long ? 0 : 1, transform: long ? 'translateX(36px)' : 'translateY(calc(100% + 12px))' }], long ? motion.base : 260, { easing: motion.out, fill: 'forwards' }).finished.then(() => el.remove(), () => el.remove())
+    back?.focus?.({ preventScroll: true })
+  }
+
+  effect(() => {
+    const list = (engine('sheets')?.open ?? []).filter(Boolean)
+    untracked(() => {
+      const before = live.size
+      for (const [id, s] of live) if (!list.some(o => o.$id === id)) { live.delete(id); leave(s) }
+      if (list.length && !before) closePopups()
+      behind(list.length > 0)
+      for (const o of list) if (!live.has(o.$id)) live.set(o.$id, enter(o))
+      host.classList.toggle('busy', live.size > 0)
+      const all = [...live.values()]
+      all.forEach((s, i) => { s.el.inert = i < all.length - 1 })
+    })
+  })
+  return host
+}

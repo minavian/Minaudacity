@@ -28,10 +28,30 @@ import Muse.UiComponents
 TabBar {
     id: root
 
-    spacing: 36
+    spacing: 28
+
+    // one line for the whole bar, slides to the current tab
+    // kept in a property, a plain child would count as a tab
+    property Rectangle currentLine: Rectangle {
+        readonly property Item target: root.currentItem
+
+        parent: root.contentItem.contentItem ?? root.contentItem
+        visible: Boolean(target)
+
+        x: target ? target.x : 0
+        y: parent.height - height
+        width: target ? target.width : 0
+        height: 2
+        radius: 1
+
+        color: ui.theme.accentColor
+
+        Behavior on x { MotionNumber {} }
+        Behavior on width { MotionNumber {} }
+    }
 
     background: Item {
-        implicitHeight: 32
+        implicitHeight: 36
     }
 
     function focusOnTab(index) {

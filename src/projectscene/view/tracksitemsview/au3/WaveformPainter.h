@@ -19,6 +19,12 @@ public:
 
     WaveformPainter& EnsureClip(const au::au3::Au3WaveClip& clip);
     void Draw(size_t channelIndex, QPainter& painter, const WavePaintParameters& params, const au::projectscene::WaveMetrics& metrics);
+
+    // raw peaks for the web interface
+    WaveDataCache* DataCache(size_t channelIndex) const;
+    // goes up when the audio of the clip changed
+    int Version() const;
+
     void MarkChanged() noexcept override;
     void Invalidate() override;
     std::unique_ptr<WaveClipListener> Clone() const override;
@@ -34,5 +40,6 @@ private:
 
     std::vector<ChannelCaches> mChannelCaches;
     std::atomic<bool> mChanged = false;
+    std::atomic<int> mVersion = 0;
 };
 }

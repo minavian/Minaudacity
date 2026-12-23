@@ -253,6 +253,25 @@ class ThemeApi : public api::ApiObject, public async::Asyncable
 
     Q_PROPERTY(int tooltipDelay READ tooltipDelay CONSTANT)
 
+    // text or icon that sits on a solid accent fill
+    Q_PROPERTY(QColor accentTextColor READ accentTextColor NOTIFY themeChanged)
+    // the one loud color, only for recording, the playhead and errors
+    Q_PROPERTY(QColor signalColor READ signalColor NOTIFY themeChanged)
+    // the big rounded area the content sits on
+    Q_PROPERTY(QColor stageColor READ stageColor NOTIFY themeChanged)
+
+    // shared corner sizes
+    Q_PROPERTY(qreal radiusSmall READ radiusSmall CONSTANT)
+    Q_PROPERTY(qreal radiusMedium READ radiusMedium CONSTANT)
+    Q_PROPERTY(qreal radiusLarge READ radiusLarge CONSTANT)
+
+    // shared animation times in ms, all 0 when the system asks for less motion
+    Q_PROPERTY(int motionFast READ motionFast NOTIFY themeChanged)
+    Q_PROPERTY(int motionBase READ motionBase NOTIFY themeChanged)
+    Q_PROPERTY(int motionSlow READ motionSlow NOTIFY themeChanged)
+
+    Q_PROPERTY(QFont displayFont READ displayFont NOTIFY themeChanged)
+
 public:
 
     GlobalInject<ui::IUiConfiguration> configuration;
@@ -310,6 +329,23 @@ public:
 
     int tooltipDelay() const;
 
+    QColor accentTextColor() const;
+    QColor signalColor() const;
+    QColor stageColor() const;
+
+    // ink or paper, whichever reads better on the given color
+    Q_INVOKABLE QColor contrastColor(const QColor& background) const;
+
+    qreal radiusSmall() const;
+    qreal radiusMedium() const;
+    qreal radiusLarge() const;
+
+    int motionFast() const;
+    int motionBase() const;
+    int motionSlow() const;
+
+    QFont displayFont() const;
+
     QVariantMap extra() const;
 
 signals:
@@ -343,6 +379,7 @@ private:
     QFont m_headerFont;
     QFont m_headerBoldFont;
     QFont m_titleBoldFont;
+    QFont m_displayFont;
     QFont m_iconsFont;
     QFont m_toolbarIconsFont;
     QFont m_musicalFont;
@@ -374,5 +411,7 @@ private:
     qreal m_buttonOpacityHover = 0;
     qreal m_buttonOpacityHit = 0;
     qreal m_itemOpacityDisabled = 0;
+
+    bool m_reducedMotion = false;
 };
 }

@@ -161,7 +161,7 @@ MenuView {
         popupPosition: root.popupPosition
         isOpened: root.isOpened
 
-        animationEnabled: false //! NOTE disabled - because trouble with simultaneous opening of submenu
+        scaleEnabled: false //! NOTE scale off, submenus measure this while it opens
         closeOnEscape: false
 
         navigationSection.onNavigationEvent: function(event) {

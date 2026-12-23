@@ -61,6 +61,7 @@ FocusScope {
             property alias yScale: scalingFactor.yScale
 
             height: root.isExpanded ? implicitHeight : 0
+            Behavior on height { enabled: root.width > 0; MotionNumber {} }
             width: root.width
 
             enabled: root.isExpanded
@@ -94,7 +95,7 @@ FocusScope {
     transitions: Transition {
         NumberAnimation {
             properties: "opacity"
-            duration: 100
+            duration: ui.theme.motionBase
         }
     }
 }

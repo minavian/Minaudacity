@@ -216,6 +216,11 @@ bool ApplicationActionController::canReceiveAction(const ActionCode& code) const
 bool ApplicationActionController::eventFilter(QObject* watched, QEvent* event)
 {
     if (event->type() == QEvent::Close && watched == mainWindow()->qWindow()) {
+        // a question is open in the page, it needs its answer first
+        if (watched->property("asking").toBool()) {
+            event->ignore();
+            return true;
+        }
         if (multiwindowsProvider()->windowCount() > 1) {
             if (!projectFilesController()->closeOpenedProject()) {
                 event->ignore();

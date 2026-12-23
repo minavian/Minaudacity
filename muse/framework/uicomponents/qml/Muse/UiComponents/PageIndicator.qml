@@ -31,18 +31,15 @@ Controls.PageIndicator {
     spacing: 6
 
     delegate: Rectangle {
-        implicitWidth: root.indicatorSize
-        implicitHeight: implicitWidth
+        implicitWidth: index === root.currentIndex ? root.indicatorSize * 3 : root.indicatorSize
+        implicitHeight: root.indicatorSize
 
-        radius: width / 2
+        radius: height / 2
 
         color: ui.theme.fontPrimaryColor
         opacity: index === root.currentIndex ? 0.7 : 0.2
 
-        Behavior on opacity {
-            OpacityAnimator {
-                duration: 50
-            }
-        }
+        Behavior on opacity { MotionNumber {} }
+        Behavior on implicitWidth { MotionNumber {} }
     }
 }

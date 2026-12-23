@@ -22,6 +22,7 @@
 import QtQuick
 
 import Muse.Ui
+import Muse.UiComponents
 import Muse.GraphicalEffects
 
 FocusScope {
@@ -78,13 +79,13 @@ FocusScope {
 
         anchors.fill: parent
 
-        color: ui.theme.backgroundSecondaryColor
+        color: Utils.colorWithAlpha(ui.theme.fontPrimaryColor, 0.08)
 
         NavigationFocusBorder { navigationCtrl: navCtrl }
 
-        radius: 3
+        radius: height / 2
         border.color: ui.theme.strokeColor
-        border.width: Math.max(ui.theme.borderWidth, 1)
+        border.width: ui.theme.borderWidth
 
         Item {
             anchors.fill: parent
@@ -104,7 +105,9 @@ FocusScope {
 
                 width: parent.width * Math.min(root.value / root.to, 1)
 
-                color: ui.theme.accentColor
+                color: Utils.colorWithAlpha(ui.theme.accentColor, progressStatusLabel.isEmpty ? 1 : 0.24)
+
+                Behavior on width { MotionNumber {} }
             }
         }
 

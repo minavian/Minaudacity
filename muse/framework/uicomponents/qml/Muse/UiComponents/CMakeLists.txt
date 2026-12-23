@@ -121,6 +121,8 @@ qt_add_qml_module(muse_uicomponents_qml
         InfoPanel.qml
         ListItemBlank.qml
         MenuButton.qml
+        MotionColor.qml
+        MotionNumber.qml
         NavigationFocusBorder.qml
         NumberInputField.qml
         PageIndicator.qml

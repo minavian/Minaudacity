@@ -157,6 +157,9 @@ FocusScope {
             id: textFieldBackground
 
             color: "transparent"
+            radius: ui.theme.radiusSmall
+
+            Behavior on color { MotionColor {} }
         }
 
         selectByMouse: false

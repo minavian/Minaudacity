@@ -1,0 +1,173 @@
+/*
+ * Audacity: A Digital Audio Editor
+ */
+import QtQuick
+import QtQuick.Window
+
+import Muse.Interactive
+import Muse.Ui
+import Muse.UiComponents
+
+import Audacity.AppShell
+import Audacity.Cloud
+import Audacity.Project
+import Audacity.ProjectScene
+
+// no visuals here, the interface is the web page in web/ui
+// this only starts the c++ models the page works with, and keeps qml dialogs opening
+Item {
+    id: root
+
+    readonly property bool asking: sheets.stack.open.length > 0
+    required property var appWindow
+
+    readonly property string homeUri: "audacity://home"
+    readonly property string projectUri: "audacity://project"
+
+    property string pageUri: homeUri
+
+    function minimize() {
+        root.appWindow.showMinimizedWithSavePreviousState()
+    }
+
+    function toggleMaximized() {
+        webView.toggleMaximized()
+    }
+
+    InteractiveProvider {
+        id: interactiveProvider
+
+        topParent: root
+        openElsewhere: sheets.make
+
+        onRequestedDockPage: function (uri, params) {
+            root.pageUri = uri.toString()
+            root.appWindow.opacity = 1.0
+            Qt.callLater(interactiveProvider.onPageOpened)
+        }
+    }
+
+    WebApi {
+        id: webApi
+    }
+
+    AppMenuModel {
+        id: appMenuModel
+    }
+
+    WavePeaks {
+        id: wavePeaks
+    }
+
+    ProjectsPageModel {
+        id: projectsPageModel
+    }
+
+    RecentProjectsModel {
+        id: recentProjectsModel
+    }
+
+    WebSheets {
+        id: sheets
+
+        anchors.fill: parent
+        bridge: webBridge
+        failed: webView.error !== ""
+    }
+
+    QtObject {
+        id: shell
+
+        readonly property string page: root.pageUri
+        readonly property bool maximized: root.appWindow.visibility === Window.Maximized
+        readonly property bool fullScreen: root.appWindow.visibility === Window.FullScreen
+        readonly property bool active: root.appWindow.active
+    }
+
+    WebBridge {
+        id: webBridge
+
+        onPageEvent: function (name, data) {
+            switch (name) {
+            case "window.drag":
+                root.appWindow.startSystemMove()
+                break
+            case "window.minimize":
+                root.minimize()
+                break
+            case "window.maximize":
+                root.toggleMaximized()
+                break
+            case "window.close":
+                root.appWindow.close()
+                break
+            case "url.open":
+                api.launcher.openUrl(data)
+                break
+            case "page.open":
+                api.launcher.open(data)
+                break
+            case "page.canvasFocus":
+                if (projectLoader.item) {
+                    projectLoader.item.focusTracks()
+                }
+                break
+            case "files.open":
+                webApi.openFiles(data.paths)
+                break
+            case "files.drop":
+                if (projectLoader.item) {
+                    projectLoader.item.dropFiles(data)
+                }
+                break
+            }
+        }
+
+        Component.onCompleted: {
+            webApi.init()
+            wavePeaks.init()
+            appMenuModel.load()
+            recentProjectsModel.load()
+
+            webBridge.publish("shell", shell)
+            webBridge.publish("api", webApi)
+            webBridge.publish("menu", appMenuModel)
+            webBridge.publish("waves", wavePeaks)
+            webBridge.publish("projects", projectsPageModel)
+            webBridge.publish("recent", recentProjectsModel)
+            webBridge.publish("sheets", sheets.stack)
+        }
+    }
+
+    Loader {
+        id: projectLoader
+
+        // home page keeps nothing of the project alive, same as before
+        active: root.pageUri === root.projectUri
+        sourceComponent: WebProject {
+            bridge: webBridge
+        }
+    }
+
+    WebView {
+        id: webView
+
+        anchors.fill: parent
+        // thin rim stays with the window, that's where it is resized from
+        anchors.margins: shell.maximized || shell.fullScreen ? 0 : 5
+
+        bridge: webBridge
+        waves: wavePeaks
+        background: ui.theme.backgroundPrimaryColor
+        zoom: webApi.textScale
+    }
+
+    StyledTextLabel {
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 80, 460)
+
+        visible: webView.error !== ""
+        wrapMode: Text.WordWrap
+        text: qsTrc("appshell", "The interface needs the Microsoft Edge WebView2 Runtime.") + "\n" + webView.error
+    }
+}

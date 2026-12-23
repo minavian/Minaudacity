@@ -1,0 +1,283 @@
+/*
+ * Audacity: A Digital Audio Editor
+ */
+#include "webapi.h"
+
+#include <QAbstractItemModel>
+#include <QColor>
+#include <QDropEvent>
+#include <QGuiApplication>
+#include <QMimeData>
+#include <QQuickWindow>
+#include <qpa/qwindowsysteminterface.h>
+
+#include "trackedit/trackedittypes.h"
+
+using namespace au::appshell;
+
+WebApi::WebApi(QObject* parent)
+    : QObject(parent), muse::Contextable(muse::iocCtxForQmlObject(this))
+{
+}
+
+void WebApi::init()
+{
+    globalContext()->currentProjectChanged().onNotify(this, [this]() { onProjectChanged(); });
+    onProjectChanged();
+
+    globalContext()->playbackState()->playbackPositionChanged().onReceive(this, [this](muse::secs_t) {
+        emit playPositionChanged();
+    });
+
+    projectHistory()->historyChanged().onReceive(this, [this](auto) {
+        ++m_audioVersion;
+        emit audioChanged();
+    });
+
+    shortcutsRegister()->shortcutsChanged().onNotify(this, [this]() { emit shortcutsChanged(); });
+    uiConfiguration()->currentThemeChanged().onNotify(this, [this]() { emit themeChanged(); });
+    uiConfiguration()->fontChanged().onNotify(this, [this]() { emit fontChanged(); });
+    projectSceneConfiguration()->clipStyleChanged().onReceive(this, [this](auto) { emit themeChanged(); });
+
+    thumbnailCreator()->captureThumbnailRequested().onNotify(this, [this]() { emit pictureRequested(); });
+
+    dispatcher()->reg(this, "toggle-history", [this]() { emit historyRequested(); });
+
+    emit shortcutsChanged();
+    emit themeChanged();
+    emit fontChanged();
+}
+
+void WebApi::onProjectChanged()
+{
+    if (const auto project = globalContext()->currentProject()) {
+        project->displayNameChanged().onNotify(this, [this]() { emit projectChanged(); }, Asyncable::Mode::SetReplace);
+        project->needSave().notification.onNotify(this, [this]() { emit projectChanged(); }, Asyncable::Mode::SetReplace);
+        if (const auto trackeditProject = project->trackeditProject()) {
+            trackeditProject->timeSignatureChanged().onReceive(this, [this](const trackedit::TimeSignature&) {
+                emit timeSignatureChanged();
+            }, Asyncable::Mode::SetReplace);
+        }
+    }
+
+    ++m_audioVersion;
+    emit projectChanged();
+    emit audioChanged();
+    emit timeSignatureChanged();
+}
+
+bool WebApi::hasProject() const
+{
+    return globalContext()->currentProject() != nullptr;
+}
+
+QString WebApi::projectName() const
+{
+    const auto project = globalContext()->currentProject();
+    return project ? project->title().toQString() : QString();
+}
+
+bool WebApi::needSave() const
+{
+    const auto project = globalContext()->currentProject();
+    return project && project->needSave().val;
+}
+
+double WebApi::totalTime() const
+{
+    const auto project = globalContext()->currentTrackeditProject();
+    return project ? double(project->totalTime()) : 0.0;
+}
+
+int WebApi::audioVersion() const
+{
+    return m_audioVersion;
+}
+
+double WebApi::playPosition() const
+{
+    return double(globalContext()->playbackState()->playbackPosition());
+}
+
+double WebApi::tempo() const
+{
+    const auto project = globalContext()->currentTrackeditProject();
+    return project ? project->timeSignature().tempo : 120.0;
+}
+
+int WebApi::beatsUpper() const
+{
+    const auto project = globalContext()->currentTrackeditProject();
+    return project ? project->timeSignature().upper : 4;
+}
+
+int WebApi::beatsLower() const
+{
+    const auto project = globalContext()->currentTrackeditProject();
+    return project ? project->timeSignature().lower : 4;
+}
+
+QVariantMap WebApi::shortcuts() const
+{
+    // sequence -> does it repeat while the key is held
+    QVariantMap result;
+    for (const muse::shortcuts::Shortcut& shortcut : shortcutsRegister()->shortcuts()) {
+        for (const std::string& sequence : shortcut.sequences) {
+            const QString key = QString::fromStdString(sequence);
+            result[key] = result.value(key, true).toBool() && shortcut.autoRepeat;
+        }
+    }
+    return result;
+}
+
+bool WebApi::dark() const
+{
+    return uiConfiguration()->isDarkMode();
+}
+
+void WebApi::setDark(bool dark)
+{
+    uiConfiguration()->setIsDarkMode(dark);
+}
+
+bool WebApi::highContrast() const
+{
+    return uiConfiguration()->isHighContrast();
+}
+
+bool WebApi::reducedMotion() const
+{
+    return uiConfiguration()->isReducedMotion();
+}
+
+QString WebApi::fontFamily() const
+{
+    return QString::fromStdString(uiConfiguration()->fontFamily());
+}
+
+double WebApi::textScale() const
+{
+    // the page is drawn for the default size
+    static constexpr double DEFAULT_SIZE = 12.0;
+    return uiConfiguration()->fontSize() / DEFAULT_SIZE;
+}
+
+bool WebApi::plainClips() const
+{
+    return projectSceneConfiguration()->clipStyle() == projectscene::ClipStyles::Style::CLASSIC;
+}
+
+QVariantList WebApi::clipColors() const
+{
+    QVariantList result;
+    const auto& extra = uiConfiguration()->currentTheme().extra;
+    for (int i = 1; i <= trackedit::CLIP_COLOR_COUNT; ++i) {
+        result << extra.value(QString("clip_color_%1").arg(i));
+    }
+    return result;
+}
+
+void WebApi::openFiles(const QStringList& paths)
+{
+    QList<QUrl> urls;
+    for (const QString& path : paths) {
+        urls << QUrl::fromLocalFile(path);
+    }
+
+    QMimeData mime;
+    mime.setUrls(urls);
+    QDropEvent event(QPointF(), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    applicationActionController()->onDropEvent(&event);
+}
+
+void WebApi::setPicture(const QString& png)
+{
+    const QByteArray data = QByteArray::fromBase64(png.toLatin1());
+    thumbnailCreator()->onThumbnailCreated(std::vector<uint8_t>(data.begin(), data.end()));
+}
+
+void WebApi::dispatch(const QString& action)
+{
+    if (action.contains("://")) {
+        dispatcher()->dispatch(muse::actions::ActionQuery(action.toStdString()));
+    } else {
+        dispatcher()->dispatch(action.toStdString());
+    }
+}
+
+bool WebApi::actionEnabled(const QString& action) const
+{
+    return actionsRegister()->actionState(action.toStdString()).enabled;
+}
+
+void WebApi::setTempo(double tempo)
+{
+    if (const auto project = globalContext()->currentTrackeditProject()) {
+        trackedit::TimeSignature signature = project->timeSignature();
+        signature.tempo = tempo;
+        project->setTimeSignature(signature);
+    }
+}
+
+void WebApi::setTimeSignature(int upper, int lower)
+{
+    if (const auto project = globalContext()->currentTrackeditProject()) {
+        trackedit::TimeSignature signature = project->timeSignature();
+        signature.upper = upper;
+        signature.lower = lower;
+        project->setTimeSignature(signature);
+    }
+}
+
+bool WebApi::setRow(QObject* model, int row, const QString& role, const QVariant& value)
+{
+    const auto list = qobject_cast<QAbstractItemModel*>(model);
+    if (!list) {
+        return false;
+    }
+
+    const int number = list->roleNames().key(role.toLatin1(), -1);
+    return number >= 0 && list->setData(list->index(row, 0), value, number);
+}
+
+void WebApi::activateShortcut(const QString& sequence)
+{
+    shortcutsController()->activate(sequence.toStdString());
+}
+
+void WebApi::setModifiers(bool ctrl, bool shift, bool alt)
+{
+    Qt::KeyboardModifiers modifiers;
+    modifiers.setFlag(Qt::ControlModifier, ctrl);
+    modifiers.setFlag(Qt::ShiftModifier, shift);
+    modifiers.setFlag(Qt::AltModifier, alt);
+
+    if (modifiers == m_modifiers) {
+        return;
+    }
+
+    const auto windows = QGuiApplication::topLevelWindows();
+    QWindow* window = nullptr;
+    for (QWindow* candidate : windows) {
+        if (candidate->objectName() == "ApplicationWindow") {
+            window = candidate;
+            break;
+        }
+    }
+
+    const Qt::KeyboardModifiers before = m_modifiers;
+    m_modifiers = modifiers;
+    if (!window) {
+        return;
+    }
+
+    static const std::pair<Qt::KeyboardModifier, Qt::Key> KEYS[] {
+        { Qt::ControlModifier, Qt::Key_Control }, { Qt::ShiftModifier, Qt::Key_Shift }, { Qt::AltModifier, Qt::Key_Alt }
+    };
+    for (const auto& [modifier, key] : KEYS) {
+        if (modifiers.testFlag(modifier) != before.testFlag(modifier)) {
+            QWindowSystemInterface::handleKeyEvent<QWindowSystemInterface::SynchronousDelivery>(
+                window, modifiers.testFlag(modifier) ? QEvent::KeyPress : QEvent::KeyRelease, key, modifiers);
+        }
+    }
+}

@@ -37,7 +37,7 @@ RadioDelegate {
     implicitWidth: leftPadding + implicitIndicatorWidth + (implicitIndicatorWidth > 0 && implicitContentWidth > 0 ? spacing : 0) + implicitContentWidth + rightPadding
     implicitHeight: topPadding + Math.max(implicitIndicatorHeight, implicitContentHeight) + bottomPadding
 
-    spacing: 6
+    spacing: 10
     padding: 0
 
     font: ui.theme.bodyFont
@@ -111,13 +111,18 @@ RadioDelegate {
             height: width
             radius: 10
 
-            property real borderColorOpacity: ui.theme.buttonOpacityNormal
+            property real borderColorOpacity: 0.4
 
             NavigationFocusBorder { navigationCtrl: keynavCtrl }
 
-            color: ui.theme.textFieldColor
+            color: root.checked ? ui.theme.accentColor : "transparent"
             border.color: Utils.colorWithAlpha(ui.theme.fontPrimaryColor, borderColorOpacity)
-            border.width: 1
+            border.width: root.checked ? 0 : 1.5
+
+            scale: root.pressed ? 0.88 : 1
+
+            Behavior on color { MotionColor {} }
+            Behavior on scale { MotionNumber { duration: ui.theme.motionFast } }
         }
 
         Rectangle {
@@ -125,10 +130,14 @@ RadioDelegate {
             anchors.centerIn: parent
             width: 2 * radius
             height: width
-            radius: 5
+            radius: 4
 
-            color: ui.theme.accentColor
-            visible: root.checked
+            color: ui.theme.accentTextColor
+            opacity: root.checked ? 1 : 0
+            scale: root.checked ? 1 : 0.2
+
+            Behavior on opacity { MotionNumber { duration: ui.theme.motionFast } }
+            Behavior on scale { MotionNumber {} }
         }
     }
 
@@ -136,57 +145,12 @@ RadioDelegate {
 
     states: [
         State {
-            name: "PRESSED"
-            when: root.pressed
-
-            PropertyChanges {
-                target: backgroundRect
-                borderColorOpacity: ui.theme.buttonOpacityHit
-            }
-
-            PropertyChanges {
-                target: highlightRect
-                visible: true
-            }
-        },
-
-        State {
-            name: "SELECTED"
-            when: root.checked && !root.hovered
-
-            PropertyChanges {
-                target: backgroundRect
-                borderColorOpacity: ui.theme.buttonOpacityNormal
-            }
-
-            PropertyChanges {
-                target: highlightRect
-                visible: true
-            }
-        },
-
-        State {
             name: "HOVERED"
-            when: root.hovered && !root.checked && !root.pressed
+            when: root.hovered
 
             PropertyChanges {
                 target: backgroundRect
-                borderColorOpacity: ui.theme.buttonOpacityHover
-            }
-        },
-
-        State {
-            name: "SELECTED_HOVERED"
-            when: root.hovered && root.checked
-
-            PropertyChanges {
-                target: backgroundRect
-                borderColorOpacity: ui.theme.buttonOpacityHover
-            }
-
-            PropertyChanges {
-                target: highlightRect
-                visible: true
+                borderColorOpacity: 0.7
             }
         }
     ]

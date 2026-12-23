@@ -321,6 +321,7 @@ add_dependencies(audacity builtin-workspaces)
 if (OS_IS_WIN)
 
     install(TARGETS ${EXECUTABLE_NAME} RUNTIME DESTINATION bin )
+    install(FILES ${PROJECT_SOURCE_DIR}/LICENSE.txt ${PROJECT_SOURCE_DIR}/NOTICE.md DESTINATION .)
 
     include(GetCompilerInfo)
 

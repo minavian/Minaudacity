@@ -31,6 +31,9 @@ Item {
     property var topParent: null
     property var objects: ({})
 
+    // lets the app show a dialog some other way, null means the usual window
+    property var openElsewhere: function(uri, params) { return null }
+
     signal requestedDockPage(var uri, var params)
 
     anchors.fill: parent
@@ -68,7 +71,11 @@ Item {
             if (page.type === ContainerType.QmlDialog) {
                 var dialogPath = page.module ? page.path : "qrc:/qml/" + page.path
 
-                var dialogObj = root.createDialog(page.module, dialogPath, page.params)
+                // a dialog opened from another window stays a window, or it would end up behind it
+                var elsewhere = interactiveProviderModel.topWindow() === root.Window.window
+                        ? root.openElsewhere(uri, page.params) : null
+
+                var dialogObj = elsewhere ? root.track(elsewhere) : root.createDialog(page.module, dialogPath, page.params)
                 data.setValue("ret", dialogObj.ret)
 
                 if (dialogObj.ret.errcode > 0) {
@@ -107,7 +114,10 @@ Item {
         //! NOTE: set the top-level window as a parent,
         // because we want to ensure correct interaction between nested dialogs
         // (when opening one dialog from another)
-        var obj = comp.createObject(interactiveProviderModel.topWindow(), params)
+        return root.track(comp.createObject(interactiveProviderModel.topWindow(), params))
+    }
+
+    function track(obj) {
         obj.objectId = interactiveProviderModel.objectId(obj)
         root.objects[obj.objectId] = obj
 

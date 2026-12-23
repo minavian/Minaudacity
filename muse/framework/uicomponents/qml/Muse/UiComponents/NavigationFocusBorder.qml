@@ -34,7 +34,7 @@ Rectangle {
     //! border might be very low, for example when the item is an image.
     //! Therefore, we sometimes add some padding between the item and the border,
     //! to keep the border easily distinguishable.
-    property real padding: 0
+    property real padding: drawOutsideParent ? 1 : 0
 
     anchors.fill: parent
     anchors.margins: drawOutsideParent ? -border.width - padding : 0
@@ -45,7 +45,7 @@ Rectangle {
 
     border.color: ui.theme.fontPrimaryColor
     border.width: ui.theme.navCtrlBorderWidth
-    radius: Number(parent.radius) > 0
+    radius: Number(parent?.radius) > 0
             ? parent.radius - anchors.margins
-            : 0
+            : ui.theme.radiusSmall
 }

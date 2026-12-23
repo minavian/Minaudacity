@@ -73,6 +73,8 @@ FocusScope {
         color: ui.theme.backgroundPrimaryColor
         opacity: 1
 
+        Behavior on opacity { MotionNumber { duration: ui.theme.motionFast } }
+
         NavigationFocusBorder {
             id: focusBorderItem
             navigationCtrl: navCtrl

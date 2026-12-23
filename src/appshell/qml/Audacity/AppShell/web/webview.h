@@ -1,0 +1,87 @@
+/*
+ * Audacity: A Digital Audio Editor
+ */
+#pragma once
+
+#include <QPointer>
+#include <QQuickItem>
+#include <QUrl>
+#include <qqmlintegration.h>
+
+#include <memory>
+
+#include "framework/global/modularity/ioc.h"
+#include "framework/global/iglobalconfiguration.h"
+
+namespace au::appshell {
+class WebBridge;
+
+//! NOTE webview2 as a child window over the main window, the whole interface lives in it
+//! page + waveform data are served from memory, nothing goes to the network
+class WebView : public QQuickItem
+{
+    Q_OBJECT
+    QML_ELEMENT
+
+    Q_PROPERTY(au::appshell::WebBridge * bridge READ bridge WRITE setBridge NOTIFY bridgeChanged)
+    Q_PROPERTY(QObject * waves READ waves WRITE setWaves NOTIFY wavesChanged)
+    Q_PROPERTY(QColor background READ background WRITE setBackground NOTIFY backgroundChanged)
+    Q_PROPERTY(double zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
+    Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+
+    muse::GlobalInject<muse::IGlobalConfiguration> globalConfiguration;
+
+public:
+    explicit WebView(QQuickItem* parent = nullptr);
+    ~WebView() override;
+
+    WebBridge* bridge() const;
+    void setBridge(WebBridge* bridge);
+
+    QObject* waves() const;
+    void setWaves(QObject* waves);
+
+    QColor background() const;
+    void setBackground(const QColor& color);
+
+    double zoom() const;
+    void setZoom(double zoom);
+
+    QString error() const;
+
+    Q_INVOKABLE void focusPage();
+
+    Q_INVOKABLE void toggleMaximized();
+
+signals:
+    void bridgeChanged();
+    void wavesChanged();
+    void backgroundChanged();
+    void zoomChanged();
+    void errorChanged();
+
+protected:
+    void componentComplete() override;
+    void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
+    void itemChange(ItemChange change, const ItemChangeData& data) override;
+
+private:
+    struct Impl;
+
+    void createWhenReady();
+    void keepNormalPlace();
+    void updateBounds();
+    void setError(const QString& error);
+
+    QByteArray resource(const QUrl& url, QByteArray& contentType, int& status) const;
+
+    std::unique_ptr<Impl> m_impl;
+    QPointer<WebBridge> m_bridge;
+    QPointer<QObject> m_waves;
+    QPointer<QQuickWindow> m_watchedWindow;
+    QColor m_background = Qt::black;
+    double m_zoom = 1.0;
+    QString m_error;
+    bool m_started = false;
+};
+}

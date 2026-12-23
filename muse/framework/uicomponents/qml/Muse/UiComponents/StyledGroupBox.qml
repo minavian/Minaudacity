@@ -31,8 +31,8 @@ import Muse.UiComponents
 GroupBox {
     id: root
 
-    padding: 12
-    spacing: 4
+    padding: 16
+    spacing: 8
 
     background: Rectangle {
         y: root.label && root.label.visible
@@ -43,7 +43,7 @@ GroupBox {
 
         color: ui.theme.backgroundPrimaryColor
         border.color: ui.theme.strokeColor
-        radius: 3
+        radius: ui.theme.radiusMedium
     }
 
     label: StyledTextLabel {

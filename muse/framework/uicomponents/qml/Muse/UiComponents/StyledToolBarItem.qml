@@ -112,30 +112,9 @@ FlatButton {
         root.toggleMenuOpened()
     }
 
-    Canvas {
+    FlatButtonMenuIndicatorTriangle {
         visible: root.isMenuSecondary
-
-        property color fillColor: ui.theme.fontPrimaryColor
-        onFillColorChanged: {
-            requestPaint()
-        }
-
-        width: 4
-        height: 4
-
-        anchors.margins: 2
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-
-        onPaint: {
-            const ctx = getContext("2d");
-            ctx.fillStyle = fillColor;
-            ctx.moveTo(width, 0);
-            ctx.lineTo(width, height);
-            ctx.lineTo(0, height);
-            ctx.closePath();
-            ctx.fill();
-        }
+        fillColor: root.contentColor
     }
 
     StyledMenuLoader {

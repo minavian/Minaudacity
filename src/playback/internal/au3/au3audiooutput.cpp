@@ -32,6 +32,9 @@ Au3AudioOutput::Au3AudioOutput(const muse::modularity::ContextPtr& ctx)
         initMeter();
         notifyAboutSampleRateChanged();
     });
+
+    // made after the project when the page loads late, the meter stayed silent then
+    initMeter();
 }
 
 void Au3AudioOutput::initMeter()

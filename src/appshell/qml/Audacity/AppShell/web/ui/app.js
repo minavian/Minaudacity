@@ -1,0 +1,252 @@
+import { h, effect, engine, scope, signal, untracked, connect, connected, emitPage, animate, motion, still, onPage } from './core.js'
+import { icon, button, menu, glide, closePopups, popupOpen, prettyKeys } from './kit.js'
+import { action, dispatch } from './actions.js'
+import { stage, openEffects } from './stage.js'
+import { deck } from './deck.js'
+import { sequences } from './keys.js'
+import { sheets, sheetOpen, sheetKey } from './sheets.js'
+import { side, historyOpen } from './side.js'
+import { home } from './home.js'
+
+const PROJECT = 'audacity://project'
+const shell = () => engine('shell')
+const api = () => engine('api')
+
+// ---- title bar
+const menus = h('nav.menus', { role: 'menubar', 'aria-label': 'Menu' })
+const glideMenus = glide(menus, 'button')
+let openAt = -1
+
+function openMenu(i, focusFirst = false) {
+  const b = [...menus.querySelectorAll('button')].filter(x => x.style.display !== 'none')
+  const n = (i + b.length) % b.length
+  const el = b[n], item = el.$item
+  if (openAt === n) return
+  openAt = n
+  glideMenus(el)
+  menu(item.subitems ?? [], el, {
+    focusFirst, arrows: d => { openAt = -1; openMenu(n + d, true) },
+    pick: x => pickMenu(x),
+    onclose: () => { el.classList.remove('open'); el.setAttribute('aria-expanded', 'false'); if (openAt === n) openAt = -1 }
+  })
+  openAt = n
+  el.classList.add('open')
+  el.setAttribute('aria-expanded', 'true')
+}
+
+// a few entries turn page parts on and off, the rest belongs to the engine
+function pickMenu(x) {
+  const id = x.$p.id
+  if (id === 'toggle-effects') { const s = engine('effectsSection'); if (s) { historyOpen(false); return s.$put('showEffectsSection', !s.$p.showEffectsSection) } }
+  engine('menu').$do('handleMenuItem', id)
+}
+
+effect(() => {
+  const items = (engine('menu')?.items ?? []).filter(i => i?.id)
+  menus.querySelectorAll('button').forEach(b => b.remove())
+  for (const [i, item] of items.entries()) {
+    const b = h('button', { role: 'menuitem', tabindex: i ? -1 : 0, 'aria-haspopup': 'menu', innerHTML: '' })
+    // letter to press w/ alt comes underlined from the engine
+    const [, a, k, z] = (item.$p.titleWithMnemonicUnderline || '').match(/^(.*)<u>(.)<\/u>(.*)$/) ?? [null, item.$p.title, '', '']
+    b.append(a, k ? h('u', k) : '', z)
+    b.$item = item
+    b.$key = k.toLowerCase()
+    b.addEventListener('pointerdown', e => { if (e.button === 0 && openAt !== i) { e.preventDefault(); openMenu(i) } })
+    b.addEventListener('pointerenter', () => { if (openAt >= 0 && openAt !== i) openMenu(i) })
+    b.addEventListener('keydown', e => {
+      const all = [...menus.querySelectorAll('button')].filter(x => x.style.display !== 'none')
+      if (e.key === 'ArrowRight') all[(i + 1) % all.length].focus()
+      else if (e.key === 'ArrowLeft') all[(i + all.length - 1) % all.length].focus()
+      else if (['ArrowDown', 'Enter', ' '].includes(e.key)) openMenu(i, true)
+      else if (e.key === 'Escape') { b.blur(); menus.classList.remove('keys') }
+      else return
+      e.preventDefault(); e.stopPropagation()
+    })
+    menus.append(b)
+  }
+  requestAnimationFrame(fitMenus)
+})
+
+// menus that don't fit go behind the dots
+const others = h('button.others', { role: 'menuitem', tabindex: -1, 'aria-haspopup': 'menu', 'aria-label': 'More menus' }, icon('more', 18))
+others.addEventListener('pointerdown', e => { if (e.button === 0) { e.preventDefault(); openMenu(-1) } })
+others.addEventListener('pointerenter', () => { if (openAt >= 0) openMenu(-1) })
+function fitMenus() {
+  const all = [...menus.querySelectorAll('button:not(.others)')]
+  others.remove()
+  for (const b of all) b.style.display = ''
+  let room = menus.parentElement.clientWidth - menus.offsetLeft - 6
+  if (all.reduce((w, b) => w + b.offsetWidth, 0) <= room) return
+  room -= 38
+  const rest = all.filter(b => (room -= b.offsetWidth) < 0)
+  for (const b of rest) b.style.display = 'none'
+  others.$item = { subitems: rest.map(b => ({ title: b.$item.$p.title, enabled: true, subitems: untracked(() => b.$item.subitems) })) }
+  menus.append(others)
+}
+
+function projectTitle() {
+  const name = api()?.projectName ?? ''
+  return /[\\/]/.test(name) || /unsaved$/.test(name) ? 'Untitled' : name || 'Untitled'
+}
+
+const homeTab = h('button', { class: () => shell()?.page !== PROJECT ? 'here' : '', 'aria-current': () => shell()?.page !== PROJECT ? 'page' : null, onclick: () => go('home') }, 'Home')
+const projectTab = h('button', { class: () => shell()?.page === PROJECT ? 'here' : '', 'aria-current': () => shell()?.page === PROJECT ? 'page' : null, disabled: () => !api()?.hasProject, onclick: () => go('project') },
+  () => projectTitle(), h('i.unsaved', { style: () => ({ display: api()?.needSave && api()?.hasProject ? '' : 'none' }), role: 'img', 'aria-label': 'Unsaved changes' }))
+const switcher = h('nav.switcher', { 'aria-label': 'Pages' }, homeTab, projectTab)
+const slide = glide(switcher)
+effect(() => { projectTitle(); api()?.needSave; api()?.hasProject; const el = shell()?.page === PROJECT ? projectTab : homeTab; requestAnimationFrame(() => slide(el)) })
+document.fonts?.ready.then(() => slide(untracked(() => shell()?.page) === PROJECT ? projectTab : homeTab))
+
+function go(page) { emitPage('page.open', 'audacity://' + page) }
+
+const inProject = () => shell()?.page === PROJECT
+const theme = button('sun', 'Light or dark', () => api().$put('dark', !api().$p.dark), { cls: '.quiet', size: 18 })
+effect(() => { theme.replaceChildren(icon(api()?.dark ? 'sun' : 'moon', 18)); animate(theme.firstChild, [{ transform: 'rotate(-70deg) scale(.5)', opacity: 0 }, { transform: 'none', opacity: 1 }], motion.slow) })
+const undoRow = n => engine('undoRedo')?.$rows.map(r => r.item ?? r.itemRole)[n]
+const undo = (n, name, label) => button(name, label, () => untracked(() => undoRow(n))?.$do('activate'), { cls: '.quiet', size: 18, enabled: () => undoRow(n)?.enabled, 'data-keys': () => prettyKeys(undoRow(n)?.shortcuts) })
+const only = el => { effect(() => { el.style.display = inProject() ? '' : 'none' }); return el }
+
+const max = button('max', 'Maximise', () => emitPage('window.maximize'), { cls: '.quiet.keep', size: 18 })
+effect(() => max.replaceChildren(icon(shell()?.maximized ? 'restore' : 'max', 18)))
+
+const bar = h('header.bar',
+  h('div.left', icon('mark', 22), switcher, menus),
+  h('div.right',
+    only(undo(0, 'undo', 'Undo')), only(undo(1, 'redo', 'Redo')),
+    only(button('effects', 'Effects', () => { historyOpen(false); const s = engine('effectsSection'); s.$put('showEffectsSection', !s.$p.showEffectsSection) }, { cls: '.quiet', size: 18, on: () => engine('effectsSection')?.showEffectsSection && !historyOpen() })),
+    only(button('history', 'History', () => historyOpen(!historyOpen.peek()), { cls: '.quiet', size: 18, on: () => historyOpen() })),
+    only(button('share', 'Share audio', () => dispatch('file-share-audio'), { cls: '.quiet', size: 18 })),
+    theme, h('span.sep'),
+    button('min', 'Minimise', () => emitPage('window.minimize'), { cls: '.quiet.keep', size: 18 }), max,
+    button('close', 'Close', () => emitPage('window.close'), { cls: '.quiet', size: 18 })))
+new ResizeObserver(fitMenus).observe(bar.firstChild)
+// app-region would do this too, but it makes a native window per button and floods the engine when they move
+const empty = e => e.button === 0 && !e.target.closest('button,input,[role]')
+let grab = null
+bar.addEventListener('pointerdown', e => { if (empty(e)) { grab = [e.clientX, e.clientY]; bar.setPointerCapture(e.pointerId) } })
+bar.addEventListener('pointermove', e => {
+  if (!grab || !(e.buttons & 1) || Math.hypot(e.clientX - grab[0], e.clientY - grab[1]) < 4) return
+  grab = null
+  bar.releasePointerCapture(e.pointerId)
+  emitPage('window.drag')
+})
+bar.addEventListener('pointerup', () => { grab = null })
+bar.addEventListener('dblclick', e => { if (empty(e)) emitPage('window.maximize') })
+
+// ---- pages, the old one leaves while the new one comes in
+const page = h('div.page')
+document.getElementById('app').append(bar, page)
+document.getElementById('app').after(sheets(busy => {
+  // the window buttons stay usable, the rest waits
+  page.inert = busy
+  for (const el of [...bar.firstChild.children, ...bar.lastChild.children]) el.inert = busy && !el.matches('.keep')
+  document.documentElement.classList.toggle('asked', busy)
+}))
+
+let shown = null
+function show(name) {
+  if (shown?.name === name) return
+  closePopups()
+  const old = shown
+  const s = scope(() => {
+    if (name === 'home') return home()
+    const st = stage()
+    return h('main.project', h('div.stage', st.head, st.area, side()), deck())
+  })
+  shown = { name, ...s }
+  page.append(s.value)
+  const d = name === 'home' ? -1 : 1
+  if (old) {
+    old.value.style.pointerEvents = 'none'
+    old.value.inert = true
+    animate(old.value, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-d * 28}px)` }], motion.base, { easing: motion.out }).finished.then(() => { old.dispose(); old.value.remove() }, () => {})
+  }
+  if (old && name !== 'home') animate(s.value, [{ opacity: 0, transform: `translateX(${d * 36}px)` }, { opacity: 1, transform: 'none' }], motion.slow)
+}
+effect(() => { if (!connected() || !shell()) return; const p = shell().page; untracked(() => show(p === PROJECT ? 'project' : 'home')) })
+
+// ---- look
+const calmer = matchMedia('(prefers-reduced-motion: reduce)'), calm = signal(calmer.matches)
+calmer.addEventListener('change', () => calm(calmer.matches))
+effect(() => {
+  const a = api()
+  if (!a) return
+  const c = document.documentElement.classList
+  c.toggle('light', !a.dark)
+  c.toggle('contrast', !!a.highContrast)
+  // windows default looks better in its newer cut
+  const own = a.fontFamily && !/^Segoe UI( Variable.*)?$/.test(a.fontFamily) ? JSON.stringify(a.fontFamily) + ', ' : ''
+  document.documentElement.style.setProperty('--snug', own ? .6 : 1)
+  for (const cut of ['Text', 'Display']) document.documentElement.style.setProperty('--' + cut.toLowerCase(), `${own}"Segoe UI Variable ${cut}", "Segoe UI", system-ui, sans-serif`)
+  const quiet = !!a.reducedMotion || calm()
+  c.toggle('still', quiet)
+  still(quiet)
+})
+
+// ---- keys, matched w/ the engine's own list
+const typing = el => el?.matches?.('input,textarea,[contenteditable]')
+const OURS = new Set(['Tab', 'Shift+Tab', 'Ctrl+Tab', 'Ctrl+Shift+Tab'])
+let altAlone = false
+
+function mods(e) { api()?.$do('setModifiers', e.ctrlKey, e.shiftKey, e.altKey) }
+
+addEventListener('keydown', e => {
+  if (['Control', 'Shift', 'Alt'].includes(e.key)) {
+    if (!e.repeat) mods(e)
+    altAlone = e.key === 'Alt' && !e.ctrlKey && !e.shiftKey
+    if (e.key === 'Alt') { e.preventDefault(); menus.classList.add('keys') }
+    return
+  }
+  altAlone = false
+  if (popupOpen()) return
+  if (sheetOpen()) return sheetKey(e)
+  if (typing(e.target) && !(e.ctrlKey && e.key.toLowerCase() === 's')) return
+  const list = api()?.$p.shortcuts ?? {}
+  // a button reached w/ tab keeps its own keys
+  if (e.target.matches?.('button:focus-visible,[role=button]:focus-visible') && [' ', 'Enter'].includes(e.key)) return
+  if (e.altKey && !e.ctrlKey && e.key.length === 1) {
+    const i = [...menus.querySelectorAll('button')].filter(b => b.style.display !== 'none').findIndex(b => b.$key === e.key.toLowerCase())
+    if (i >= 0 && !sequences(e).some(s => s in list)) { e.preventDefault(); return openMenu(i, true) }
+  }
+  const s = sequences(e).find(s => s in list && !OURS.has(s))
+  if (!s) return
+  e.preventDefault()
+  if (e.repeat && !list[s]) return
+  api().$do('activateShortcut', s)
+})
+addEventListener('keyup', e => {
+  if (['Control', 'Shift', 'Alt'].includes(e.key)) mods(e)
+  if (e.key === 'Alt') {
+    e.preventDefault()
+    if (altAlone && !popupOpen()) menus.querySelector('button')?.focus()
+    else menus.classList.remove('keys')
+  }
+  altAlone = false
+})
+addEventListener('blur', () => { api()?.$do('setModifiers', false, false, false); menus.classList.remove('keys') })
+addEventListener('pointerdown', () => { altAlone = false; menus.classList.remove('keys') })
+addEventListener('contextmenu', e => { if (!typing(e.target)) e.preventDefault() })
+for (const n of ['dragover', 'drop']) addEventListener(n, e => e.preventDefault())
+document.addEventListener('dragstart', e => e.preventDefault())
+
+effect(() => { engine('api')?.$on('historyRequested', () => historyOpen(!historyOpen.peek())) })
+
+// the project file keeps a small picture of the tracks
+effect(() => {
+  engine('api')?.$on('pictureRequested', () => {
+    let png = ''
+    try {
+      const from = document.querySelector('.canvas canvas')
+      if (from?.width) {
+        const to = document.createElement('canvas'), k = Math.min(1, 960 / from.width)
+        to.width = from.width * k; to.height = from.height * k
+        const g = to.getContext('2d')
+        g.imageSmoothingQuality = 'high'
+        g.drawImage(from, 0, 0, to.width, to.height)
+        png = to.toDataURL('image/png').split(',')[1]
+      }
+    } finally { api().$do('setPicture', png) }
+  })
+})
+
+connect()

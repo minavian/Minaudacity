@@ -1,0 +1,1251 @@
+import { h, effect, each, engine, onPage, onBatch, onCleanup, emitPage, signal, untracked, motion, still, animate } from './core.js'
+import { icon, button, slider, menu, engineMenu, textField, clamp, closePopups, popupOpen } from './kit.js'
+import { action, dispatch } from './actions.js'
+import { clipInfo, drawWave, drawSpectrogram, onTile } from './waves.js'
+
+const PAD = 14        // time zero starts a little inside, so its edge can be grabbed
+const RULER = 44
+const TITLE = 22      // clip title strip, clips are moved by it
+const EDGE = 7
+const LABEL_ROW = 26
+const SCALE = 46      // vertical ruler, when it is on
+export const TYPE = { mono: 1, stereo: 2, label: 3 }
+
+// ---- colour math for the canvas
+const parsed = new Map()
+function rgb(c) {
+  let v = parsed.get(c)
+  if (!v) {
+    if (c[0] === '#') v = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))
+    else if (c.startsWith('color(srgb')) v = c.match(/[\d.]+/g).slice(0, 3).map(n => n * 255)
+    else v = c.match(/[\d.]+/g).slice(0, 3).map(Number)
+    if (parsed.size > 800) parsed.clear()
+    parsed.set(c, v)
+  }
+  return v
+}
+const mix = (a, b, t) => { const p = rgb(a), q = rgb(b); return `rgb(${p.map((v, i) => Math.round(v + (q[i] - v) * t)).join(',')})` }
+const fade = (c, a) => { const [r, g, b] = rgb(c); return `rgba(${r | 0},${g | 0},${b | 0},${a})` }
+
+export function stage() {
+  const canvas = h('canvas', { tabindex: 0, role: 'application', 'aria-label': 'Tracks' })
+  const g = canvas.getContext('2d', { alpha: false })
+  const playhead = h('div.playhead')
+  const barH = h('div.scrollbar.h'), barV = h('div.scrollbar.v')
+  const area = h('div.canvas', canvas, playhead, barH, barV, empty())
+  const heads = new Map()
+  const headList = h('div.list')
+
+  let W = 0, H = 0, dpr = 1, S = 0
+  let scene = []
+  let stale = true
+  let total = 0
+  let frame = 0
+  let before = 0
+  let guide = null
+  let theme = null
+  const face = () => theme?.text || 'sans-serif'
+  let themeUntil = 0
+
+  // shown view runs after the wanted one
+  const view = { start: 0, zoom: 60, y: 0 }
+  const want = { start: 0, zoom: 60, y: 0 }
+  let anchor = null
+  let quick = 55        // how fast it follows, ms
+  let known = false
+  const sent = []
+  const soft = new Map() // per clip: hover, selection and entrance, eased
+  const laneH = new Map()
+  let resizing = null
+  let hover = { zone: 'none' }
+  let drag = null
+  let editing = null
+  let changes = new WeakMap()
+
+  const tl = () => engine('timeline')
+  const tracks = () => engine('tracks')
+  const request = () => { if (!frame) frame = requestAnimationFrame(paint) }
+  const X = t => PAD + (t - view.start) * view.zoom
+  const T = x => (x - PAD) / view.zoom + view.start
+  onTile(request)
+
+  // ---- what is on the stage, rebuilt when the engine sent something
+  function build() {
+    stale = false
+    const timeline = tl()
+    scene = []
+    let y = 0
+    for (const row of tracks()?.$rows ?? []) {
+      const host = engine('track:' + row.trackId)
+      const state = host?.view
+      const goal = state?.trackHeight || 144
+      let now = laneH.get(row.trackId)
+      if (now === undefined) now = known ? goal * .6 : goal
+      const lane = {
+        id: row.trackId, type: row.trackType, host, state, y, goal, h: now, row,
+        labels: row.trackType === TYPE.label, stereo: row.isStereo ?? row.trackType === TYPE.stereo,
+        automation: !!row.isAutomationEnabled, waves: row.isWaveformViewVisible !== false, spectral: !!row.isSpectrogramViewVisible, freq: row.frequencySelection, db: row.dbRange || -60,
+        linear: state?.isLinear !== false, selected: !!row.isDataSelected, audible: row.isTrackAudible !== false, ratio: state?.channelHeightRatio > .02 && state.channelHeightRatio < .98 ? state.channelHeightRatio : .5, clips: []
+      }
+      laneH.set(row.trackId, now)
+      for (const r of host?.items?.$rows ?? []) {
+        const it = r.item
+        if (!it) continue
+        if (!changes.has(it)) {
+          changes.set(it, 0)
+          it.$on('contentChanged', () => { changes.set(it, changes.get(it) + 1); stale = true; request() })
+        }
+        const time = it.time ?? {}
+        lane.clips.push({
+          item: it, key: it.$p.key, id: it.$p.key.$k[1], start: time.start ?? 0, end: time.end ?? 0, title: it.title || '', color: it.color,
+          selected: !!it.selected, focused: !!it.focused, ghost: !!it.isDragGhost, dragged: !!it.dragged, grouped: !!it.isGrouped,
+          pitch: it.isPitchModified ? it.pitch : 0, speed: it.isSpeedModified ? it.speedPercentage : 0, point: !!it.isPoint, changes: changes.get(it)
+        })
+      }
+      if (lane.labels) layoutLabels(lane)
+      scene.push(lane)
+      y += now
+    }
+    total = scene.reduce((s, l) => s + l.goal, 0)
+    for (const id of laneH.keys()) if (!scene.some(l => l.id === id)) laneH.delete(id)
+    if (timeline && !known && W) adopt(true)
+    const wide = tracks()?.$p.isVerticalRulersVisible ? SCALE : 0
+    if (wide !== S) { S = wide; tl()?.$do('onResizeFrameWidth', W - PAD - S) }
+    if (scene.some(l => l.automation)) wantGain(hover.clip && !hover.lane?.labels ? hover.clip : gainClip ?? scene.find(l => l.automation && l.clips.length)?.clips[0])
+  }
+
+  function layoutLabels(lane) {
+    g.font = '400 12px ' + face()
+    const ends = []
+    for (const c of [...lane.clips].sort((a, b) => a.start - b.start)) {
+      c.text = Math.min(260, g.measureText(c.title || ' ').width + 20)
+      const x0 = c.start * want.zoom
+      const x1 = Math.max(x0 + c.text, c.end * want.zoom) + 6
+      let level = ends.findIndex(e => e <= x0)
+      if (level < 0) level = ends.length
+      ends[level] = x1
+      c.level = level
+    }
+  }
+
+  // ---- view, the page moves it and tells the engine, the engine can move it too
+  function adopt(now) {
+    const t = tl()
+    if (!t || !(t.zoom > 0)) return
+    known = true
+    want.start = t.$p.frameStartTime
+    want.zoom = t.$p.zoom
+    anchor = null
+    quick = now ? 0 : 90
+    if (now) { view.start = want.start; view.zoom = want.zoom }
+    request()
+  }
+
+  function tell() {
+    const t = tl()
+    if (!t || !known) return
+    const at = sent.at(-1)
+    if (at && at[0] === want.start && at[1] === want.zoom) return
+    sent.push([want.start, want.zoom])
+    if (sent.length > 40) sent.shift()
+    t.$do('applyView', want.start, want.zoom)
+  }
+
+  const near = (a, b) => Math.abs(a - b) <= 1e-7 * Math.max(1, Math.abs(a), Math.abs(b))
+
+  function limits() {
+    const end = Math.max(engine('api')?.$p.totalTime ?? 0, 30)
+    want.zoom = clamp(want.zoom, Math.max(.001, (W - PAD) / Math.max(240, end * 2.5)), 6e6)
+    want.start = clamp(want.start, 0, Math.max(0, end * 1.05 + 60, view.start))
+    want.y = clamp(want.y, 0, Math.max(0, total + 90 - (H - RULER)))
+  }
+
+  function scrollTo({ start = want.start, y = want.y }, follow = 55) {
+    want.start = start; want.y = y; anchor = null; quick = follow
+    limits(); tell(); tellY(); request()
+  }
+
+  let toldY = 0
+  function tellY() {
+    const y = Math.round(want.y)
+    if (y !== toldY) { toldY = y; engine('tracksView')?.$do('changeTracksVerticalOffset', y) }
+  }
+
+  function zoomBy(factor, x) {
+    const t = anchor && Math.abs(anchor.x - x) < 2 ? anchor.t : T(x)
+    want.zoom *= factor
+    limits()
+    want.start = Math.max(0, t - (x - PAD) / want.zoom)
+    anchor = want.start > 0 ? { x, t } : null
+    quick = 70
+    tell(); stale = true; request()
+  }
+
+  // ---- painting
+  function colours() {
+    const s = getComputedStyle(document.documentElement)
+    const c = n => s.getPropertyValue(n).trim()
+    theme = { stage: c('--stage'), raise: c('--raise'), ink: c('--ink'), ink2: c('--ink2'), ink3: c('--ink3'), signal: c('--signal'), text: getComputedStyle(document.body).fontFamily, dark: !document.documentElement.classList.contains('light'), plain: !!untracked(() => engine('api')?.plainClips) }
+  }
+
+  const ease = (now, to, k) => Math.abs(to - now) < .002 ? to : now + (to - now) * k
+
+  function paint(time) {
+    frame = 0
+    if (!W || !H) return
+    const dt = Math.min(50, time - (before || time - 16))
+    before = time
+    if (!theme || time < themeUntil) {
+      colours()
+      // the fade ends later than planned when the page is busy, stay with it till it's done
+      if (document.documentElement.getAnimations().length) themeUntil = time + 60
+      if (time < themeUntil) request()
+    }
+    if (stale) build()
+
+    const k = still.peek() || !quick ? 1 : 1 - Math.exp(-dt / quick)
+    let moving = false
+    if (view.zoom !== want.zoom || view.start !== want.start) {
+      const z = Math.exp(Math.log(view.zoom) + (Math.log(want.zoom) - Math.log(view.zoom)) * k)
+      view.zoom = Math.abs(z / want.zoom - 1) < .0005 ? want.zoom : z
+      if (anchor) view.start = view.zoom === want.zoom ? want.start : anchor.t - (anchor.x - PAD) / view.zoom
+      else {
+        view.start += (want.start - view.start) * k
+        if (Math.abs(view.start - want.start) * view.zoom < .1) view.start = want.start
+      }
+      if (view.zoom === want.zoom && view.start === want.start) anchor = null
+      moving = true
+    }
+    if (view.y !== want.y) { view.y += (want.y - view.y) * k; if (Math.abs(view.y - want.y) < .2) view.y = want.y; moving = true }
+
+    let y = 0
+    for (const l of scene) {
+      const h = resizing === l.id ? l.goal : ease(l.h, l.goal, 1 - Math.exp(-dt / 70))
+      if (h !== l.h) { l.h = Math.abs(h - l.goal) < .4 ? l.goal : h; laneH.set(l.id, l.h); moving = true }
+      l.y = y
+      y += l.h
+      const el = heads.get(l.id)
+      if (el && el.$h !== l.h) { el.$h = l.h; el.style.height = l.h + 'px'; el.classList.toggle('low', l.h < 92) }
+    }
+    headList.style.transform = `translateY(${-view.y}px)`
+
+    g.setTransform(dpr, 0, 0, dpr, 0, 0)
+    g.globalAlpha = 1
+    g.fillStyle = theme.stage
+    // one more, or half a pixel at the edge stays black
+    g.fillRect(0, 0, W + 1, H + 1)
+    const marks = ticks()
+    grid(marks)
+
+    g.save()
+    g.beginPath(); g.rect(0, RULER, W, H - RULER); g.clip()
+    const soften = 1 - Math.exp(-dt / 60)
+    for (const l of scene) {
+      const top = RULER + l.y - view.y
+      if (top > H || top + l.h < RULER) continue
+      l.labels ? paintLabels(l, top, soften) : paintLane(l, top, soften)
+    }
+    selection()
+    leadIn()
+    if (S) scales()
+    if (guide !== null) {
+      const x = X(guide)
+      g.strokeStyle = theme.ink
+      g.lineWidth = 1
+      g.setLineDash([2, 4])
+      g.beginPath(); g.moveTo(x, RULER); g.lineTo(x, H); g.stroke()
+      g.setLineDash([])
+    }
+    splitGuide()
+    for (const [text, x, y] of chips) {
+      g.font = '400 12px ' + face()
+      const w = g.measureText(text).width + 18, left = clamp(x - w / 2, 4, W - w - 4)
+      g.fillStyle = theme.ink
+      g.beginPath(); g.roundRect(left, Math.max(RULER + 4, y - 24), w, 24, 10); g.fill()
+      g.fillStyle = theme.stage
+      g.textBaseline = 'middle'
+      g.fillText(text, left + 9, Math.max(RULER + 4, y - 24) + 12.5)
+    }
+    chips = []
+    g.restore()
+
+    ruler(marks)
+    head(time)
+    bars()
+    if (moving || softMoving || engine('playback')?.$p.isPlaying || engine('playback')?.$p.isRecording) request()
+    softMoving = false
+    if (editing) editing()
+  }
+
+  let softMoving = false
+  function softly(id, name, to, k) {
+    let s = soft.get(id)
+    if (!s) { soft.set(id, s = { sel: 0, hover: 0, in: still.peek() || !known ? 1 : 0 }); if (soft.size > 4000) soft.delete(soft.keys().next().value) }
+    const v = still.peek() ? to : ease(s[name], to, k)
+    if (v !== s[name]) { s[name] = v; softMoving = true }
+    return v
+  }
+
+  const STEPS = [.0001, .0002, .0005, .001, .002, .005, .01, .02, .05, .1, .2, .5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 43200, 86400]
+  function ticks() {
+    const beats = (engine('timelineMenu')?.items ?? []).some(i => i?.$p.id === 'beats-measures-ruler' && i.$p.checked)
+    const api = engine('api')?.$p
+    const out = []
+    let step, name, sub = 5
+    if (beats && api) {
+      const beat = 60 / api.tempo * 4 / api.beatsLower, bar = beat * api.beatsUpper
+      let n = 1
+      if (bar * view.zoom < 70) { while (bar * n * view.zoom < 70) n *= 2; step = bar * n; sub = n > 1 ? 2 : api.beatsUpper; name = t => String(Math.round(t / bar) + 1) }
+      else {
+        step = beat * view.zoom < 70 ? bar : beat
+        sub = step === bar ? api.beatsUpper : 4
+        while (step <= beat && step / 2 * view.zoom > 90) { step /= 2; if (step < beat / 32) break }
+        name = t => { const b = Math.floor(t / bar + 1e-6), r = (t - b * bar) / beat; return r < 1e-6 ? String(b + 1) : `${b + 1}.${Math.floor(r + 1e-6) + 1}` }
+      }
+    } else {
+      step = STEPS.find(s => s * view.zoom > 84) ?? 86400
+      sub = step >= 60 && step < 900 ? 4 : step === 15 || step === 30 ? 3 : String(step).endsWith('2') ? 4 : 5
+      const digits = step < 1 ? Math.min(4, Math.ceil(-Math.log10(step) - 1e-9)) : 0
+      name = t => {
+        const s = t % 60, m = Math.floor(t / 60) % 60, hrs = Math.floor(t / 3600)
+        const sec = digits ? s.toFixed(digits).padStart(3 + digits, '0') : String(Math.round(s)).padStart(2, '0')
+        return (hrs ? hrs + ':' + String(m).padStart(2, '0') : m) + ':' + sec
+      }
+    }
+    const from = Math.max(0, Math.floor(T(0) / step)), to = T(W)
+    for (let i = from; i * step <= to && out.length < 400; ++i) out.push({ x: X(i * step), t: i * step, name })
+    out.step = step; out.sub = sub
+    return out
+  }
+
+  function grid(marks) {
+    g.fillStyle = fade(theme.ink, .045)
+    for (const m of marks) g.fillRect(Math.round(m.x), RULER, 1, H - RULER)
+  }
+
+  function ruler(marks) {
+    g.fillStyle = theme.stage
+    g.fillRect(0, 0, W + 1, RULER)
+    const r = engine('playRegion')?.$p
+    if (r && r.end > r.start) {
+      const x0 = Math.max(-20, X(r.start)), x1 = Math.min(W + 20, X(r.end))
+      if (x1 > 0 && x0 < W) {
+        const on = softly('loop', 'sel', r.active ? 1 : 0, .25), over = softly('loop', 'hover', hover.zone === 'loop' ? 1 : 0, .25)
+        g.fillStyle = mix(mix(theme.stage, theme.ink, .16 + over * .08), theme.ink, on)
+        g.beginPath(); g.roundRect(x0, 7, Math.max(4, x1 - x0), 10, 5); g.fill()
+      }
+    } else if (hover.zone === 'loop') {
+      g.fillStyle = fade(theme.ink, .06)
+      g.beginPath(); g.roundRect(PAD, 7, W - PAD * 2, 10, 5); g.fill()
+    }
+    g.font = '400 11px ' + face()
+    g.textBaseline = 'alphabetic'
+    const small = marks.step / marks.sub * view.zoom
+    for (const m of marks) {
+      g.fillStyle = theme.ink3
+      g.fillText(m.name(m.t), m.x + 5, 37)
+      g.fillRect(Math.round(m.x), 28, 1, 11)
+      if (small > 7) { g.fillStyle = fade(theme.ink, .2); for (let i = 1; i < marks.sub; ++i) g.fillRect(Math.round(m.x + i * small), 35, 1, 4) }
+    }
+  }
+
+  // where a sample value goes, on a dB scale the quiet parts get more room
+  const place = l => {
+    const b = l.state?.$p.displayBounds, lo = b?.min ?? -1, hi = b?.max ?? 1
+    const range = Math.abs(l.db)
+    const scale = l.linear ? v => v : v => { const a = Math.abs(v); return a < 1e-6 ? 0 : Math.sign(v) * Math.max(0, (20 * Math.log10(a) + range) / range) }
+    return { lo, hi, to: v => (hi - clamp(scale(v), lo, hi)) / (hi - lo) }
+  }
+
+  // the parts of a clip: channels, and wave over spectrogram when both are on
+  function parts(l, channels, y, height) {
+    const out = []
+    const views = l.spectral && l.waves ? [['spectral', 0], ['wave', .5]] : [[l.spectral ? 'spectral' : 'wave', 0]]
+    const n = l.stereo && channels > 1 ? 2 : 1
+    for (const [kind, at] of views) {
+      const vy = y + height * at, vh = height / views.length
+      for (let ch = 0; ch < n; ++ch) {
+        const hh = n === 1 ? vh : vh * (ch ? 1 - l.ratio : l.ratio)
+        out.push({ kind, ch, y: vy + (ch ? vh * l.ratio : 0), h: hh })
+      }
+    }
+    return out
+  }
+
+  function paintLane(l, top, k) {
+    const y0 = top + 3, h1 = l.h - 6
+    // an empty lane is only a quiet track to put things on
+    if (l.selected || !l.clips.length) {
+      g.fillStyle = fade(theme.ink, l.clips.length ? .025 : .035)
+      g.beginPath(); g.roundRect(PAD, y0, W - PAD + 30, h1, 12); g.fill()
+    }
+    for (const pass of [0, 1]) for (const c of l.clips) {
+      if ((c.ghost || c.selected ? 1 : 0) !== pass) continue
+      const x0 = X(c.start), x1 = Math.max(x0 + 3, X(c.end))
+      if (x1 < -20 || x0 > W + 20) continue
+      paintClip(l, c, x0, x1, y0, h1, k)
+    }
+  }
+
+  function paintClip(l, c, x0, x1, y0, h1, k) {
+    const key = l.id + ':' + c.id
+    const sel = softly(key, 'sel', c.selected || c.ghost ? 1 : 0, k * 1.2 > 1 ? 1 : k * 1.2)
+    const tone = theme.plain ? theme.ink : c.color
+    const over = softly(key, 'hover', hover.clip?.id === c.id && hover.lane?.id === l.id && !drag ? 1 : 0, k)
+    const enter = softly(key, 'in', 1, k * .7)
+    const a = Math.max(x0 + .75, -30), b = Math.min(x1 - .75, W + 30)
+    const w = Math.max(1.5, b - a)
+    const grow = (1 - enter) * 8
+    g.globalAlpha = enter * (c.dragged && !c.ghost ? .28 : 1) * (l.audible ? 1 : .45)
+    const paper = mix(theme.stage, tone, theme.plain ? .1 + over * .05 : (theme.dark ? .17 : .52) + over * (theme.dark ? .07 : .12))
+    const solid = theme.dark ? mix(tone, theme.ink, .3) : mix(tone, theme.ink, .86)
+    const back = mix(paper, solid, sel)
+    const wave = mix(theme.dark ? mix(tone, theme.ink, .22) : mix(tone, theme.ink, .7), theme.stage, sel)
+    g.save()
+    g.beginPath()
+    g.roundRect(a, y0 + grow / 2, w, h1 - grow, Math.min(10, w / 2, h1 / 2))
+    g.fillStyle = back
+    g.fill()
+    if (c.focused) { g.strokeStyle = theme.ink; g.lineWidth = 2; g.stroke() }
+    g.clip()
+
+    const strip = h1 > 46 ? TITLE : 0
+    const rec = clipInfo(l.id, c, engine('api')?.$p.audioVersion ?? 0)
+    if (rec.ready && w > 2) {
+      const from = Math.max(a, 0), to = Math.min(b, W)
+      const style = { wave, peak: mix(back, wave, .45), rms: action('toggle-rms-in-waveform')?.checked, clipping: action('toggle-clipping-in-waveform')?.checked, signal: theme.signal }
+      const inner = h1 - strip - 4
+      rec.look = l.look = looks.get(l.id) ?? 0
+      if (to > from) for (const p of parts(l, rec.channels, y0 + strip, inner)) {
+        if (p.kind === 'spectral') {
+          drawSpectrogram(g, rec, p.ch, from, to, view, PAD, p.y, p.h + (strip ? 0 : 1), dpr)
+          continue
+        }
+        const at = place(l)
+        if (p.ch) { g.fillStyle = fade(wave, .16); g.fillRect(from, Math.round(p.y), to - from, 1) }
+        drawWave(g, rec, p.ch, from, to, view, PAD, v => p.y + 2 + at.to(v) * (p.h - 4), style, dpr)
+      }
+      if (l.automation) curve(l, c, rec, a, b, y0 + strip, inner, wave, back)
+    }
+    if (strip && w > 26) {
+      g.font = '400 12px ' + face()
+      g.textBaseline = 'middle'
+      g.fillStyle = mix(mix(back, theme.ink, .72), theme.stage, sel)
+      const tx = Math.max(a, 0) + 10
+      let extra = ''
+      if (c.speed) extra += `   ${c.speed}%`
+      if (c.pitch) extra += `   ${c.pitch > 0 ? '+' : ''}${(c.pitch / 100).toFixed(c.pitch % 100 ? 2 : 0)} st`
+      if (!(editing && editing.id === c.id)) g.fillText(c.title + extra, tx, y0 + TITLE / 2 + 1.5, Math.max(20, 4000))
+      if (over > .01 && b - tx > 60) {
+        g.fillStyle = fade(rgbOf(wave), .7 * over)
+        for (let i = 0; i < 3; ++i) { g.beginPath(); g.arc(Math.min(b, W) - 20 + i * 5, y0 + TITLE / 2 + 1, 1.3, 0, 7); g.fill() }
+      }
+    }
+    // the edge that would be grabbed
+    if (hover.clip?.id === c.id && hover.edge || drag?.edge && drag.clip.id === c.id) {
+      const left = (drag?.edge ?? hover.edge) === 'left'
+      g.fillStyle = wave
+      g.beginPath(); g.roundRect(left ? a + 3.5 : b - 6, y0 + 8, 2.5, Math.min(h1 - 16, Math.max(14, h1 / 3)), 1.25); g.fill()
+    }
+    g.restore()
+    g.globalAlpha = 1
+  }
+  const rgbOf = c => c
+  const looks = new Map() // spectrogram settings of a track, counted up when they change
+
+  // ---- gain curve
+  const gain = { min: 0, max: 2, split: .5, value: 1 }
+  let gainClip = null
+  function wantGain(clip) {
+    const m = engine('gain')
+    if (!m || !clip) return
+    if (m.$p.maxValue > m.$p.minValue) Object.assign(gain, { min: m.$p.minValue, max: m.$p.maxValue, split: m.$p.ySplitNormalized, value: m.$p.ySplitValue })
+    if (gainClip?.id === clip.id || drag?.zone === 'gain') return
+    gainClip = clip
+    m.$put('clipKey', clip.key)
+  }
+  const gainY = v => {
+    const { min, max, split, value } = gain
+    const n = split > 0 && split < 1 ? v <= value ? (v - min) / (value - min) * split : split + (v - value) / (max - value) * (1 - split) : (v - min) / (max - min)
+    return 1 - clamp(n, 0, 1)
+  }
+  const gainV = y => {
+    const { min, max, split, value } = gain, n = clamp(1 - y, 0, 1)
+    return split > 0 && split < 1 ? n <= split ? min + n / split * (value - min) : value + (n - split) / (1 - split) * (max - value) : min + n * (max - min)
+  }
+  const gainBox = (l) => { const strip = l.h - 6 > 46 ? TITLE : 0; return { y: RULER + l.y - view.y + 3 + strip + 6, h: l.h - 6 - strip - 16 } }
+
+  function curve(l, c, rec, a, b, y, height, wave, back) {
+    const box = { y: y + 6, h: height - 12 }
+    const own = gainClip?.id === c.id && engine('gain')?.$p.points
+    const pts = own?.length ? own.map(p => [X(p.x) + (c.ghost ? X(c.start) - X(engine('gain').$p.clipStartTime) : 0), p.y]) : (rec.envelope ?? []).map(([t, v]) => [X(rec.origin + rec.shift + t), v])
+    g.lineWidth = 2
+    g.lineJoin = 'round'
+    g.beginPath()
+    if (!pts.length) { const yy = box.y + gainY(1) * box.h; g.moveTo(a, yy); g.lineTo(b, yy) }
+    else {
+      g.moveTo(a, box.y + gainY(pts[0][1]) * box.h)
+      for (const [x, v] of pts) g.lineTo(x, box.y + gainY(v) * box.h)
+      g.lineTo(b, box.y + gainY(pts.at(-1)[1]) * box.h)
+    }
+    g.strokeStyle = back; g.lineWidth = 5; g.stroke()
+    g.strokeStyle = wave; g.lineWidth = 1.75; g.stroke()
+    for (const [i, [x, v]] of pts.entries()) {
+      const hot = own && (drag?.zone === 'gain' ? drag.index === i : hover.gain?.index === i)
+      g.fillStyle = wave
+      g.beginPath(); g.arc(x, box.y + gainY(v) * box.h, hot ? 6.5 : 4, 0, 7); g.fill()
+      if (hot) {
+        g.fillStyle = back
+        g.beginPath(); g.arc(x, box.y + gainY(v) * box.h, 2.5, 0, 7); g.fill()
+        chip(v < .001 ? '−∞ dB' : `${(20 * Math.log10(v)).toFixed(1).replace('-', '−')} dB`, x, box.y + gainY(v) * box.h - 14)
+      }
+    }
+    if (hover.gain && hover.gain.index < 0 && hover.clip?.id === c.id && !drag) {
+      g.fillStyle = fade(wave, .6)
+      g.beginPath(); g.arc(hover.x, hover.y, 4, 0, 7); g.fill()
+    }
+  }
+
+  let chips = []
+  const chip = (text, x, y) => chips.push([text, x, y])
+
+  // point or line of the curve close to the pointer
+  function gainHit(l, c, x, y) {
+    const box = gainBox(l), pts = gainClip?.id === c.id ? engine('gain')?.$p.points ?? [] : []
+    const index = pts.findIndex(p => Math.hypot(X(p.x) - x, box.y + gainY(p.y) * box.h - y) < 10)
+    if (index >= 0) return { index }
+    let v = pts.length ? pts[0].y : 1
+    const t = T(x)
+    if (pts.length && t > pts[0].x) {
+      v = pts.at(-1).y
+      for (let i = 1; i < pts.length; ++i) if (t < pts[i].x) { const p = pts[i - 1], q = pts[i]; v = p.y + (q.y - p.y) * (t - p.x) / (q.x - p.x || 1); break }
+    }
+    return Math.abs(box.y + gainY(v) * box.h - y) < 9 ? { index: -1 } : null
+  }
+
+  // ---- picked frequencies on a spectrogram
+  const freqY = new Map()
+  function frequencyAt(id, f, h) {
+    const key = `${id}|${looks.get(id) ?? 0}|${f}|${Math.round(h)}`
+    if (!freqY.has(key)) {
+      if (freqY.size > 500) freqY.clear()
+      freqY.set(key, null)
+      engine('waves')?.$call('frequencyToY', id, f, h).then(y => { freqY.set(key, y); request() })
+    }
+    return freqY.get(key)
+  }
+  const spectralBox = (l, y) => {
+    const strip = l.h - 6 > 46 ? TITLE : 0
+    const p = parts(l, 2, RULER + l.y - view.y + 3 + strip, l.h - 6 - strip - 4).find(p => p.kind === 'spectral' && (y === undefined || (y >= p.y && y < p.y + p.h)))
+    return p && { trackId: l.id, channel: p.ch, top: p.y - RULER, height: p.h, y: p.y }
+  }
+  function frequencyBand(l, x0, x1, visit) {
+    const f = l.freq
+    if (!l.spectral || !f || !(f.endFrequency > f.startFrequency) || f.startFrequency < 0) return
+    const strip = l.h - 6 > 46 ? TITLE : 0
+    for (const p of parts(l, 2, RULER + l.y - view.y + 3 + strip, l.h - 6 - strip - 4)) {
+      if (p.kind !== 'spectral') continue
+      const top = frequencyAt(l.id, f.endFrequency, p.h), low = frequencyAt(l.id, f.startFrequency, p.h)
+      if (top !== null && low !== null) visit(p, p.y + top, p.y + low)
+    }
+  }
+
+  // ---- vertical ruler
+  function scales() {
+    g.fillStyle = theme.stage
+    g.fillRect(W - S, RULER, S, H)
+    g.font = '400 10.5px ' + face()
+    g.textBaseline = 'middle'
+    for (const l of scene) {
+      if (l.labels || !l.clips.length) continue
+      const top = RULER + l.y - view.y + 3, strip = l.h - 6 > 46 ? TITLE : 0
+      if (top > H || top + l.h < RULER) continue
+      const type = l.host?.ruler?.$p.rulerType, linear = l.linear && !(type === 1)
+      const at = place(l)
+      for (const p of parts(l, 2, top + strip, l.h - 6 - strip - 4)) {
+        const marks = []
+        if (p.kind === 'spectral') {
+          for (const f of [100, 500, 1000, 2000, 5000, 10000, 15000, 20000]) { const y = frequencyAt(l.id, f, p.h); if (y !== null && y >= 0 && y <= p.h) marks.push([p.y + y, f >= 1000 ? f / 1000 + 'k' : String(f)]) }
+        } else if (linear) {
+          const span = at.hi - at.lo, step = [1, .5, .25, .1, .05, .02, .01].find(s => span / s * 13 > p.h ? false : span / s >= 2) ?? 1
+          for (let v = Math.ceil(at.lo / step) * step; v <= at.hi + 1e-9; v += step) marks.push([p.y + 2 + (at.hi - v) / (at.hi - at.lo) * (p.h - 4), (+v.toFixed(2)).toString().replace('-', '−')])
+        } else {
+          for (const d of [0, -3, -6, -12, -18, -24, -36, -48, -60, -96]) {
+            if (d < -Math.abs(l.db)) continue
+            for (const s of [1, -1]) { const v = s * 10 ** (d / 20); marks.push([p.y + 2 + at.to(v) * (p.h - 4), String(d).replace('-', '−')]) }
+          }
+          marks.push([p.y + 2 + at.to(0) * (p.h - 4), '−∞'])
+        }
+        let last = -99
+        g.fillStyle = theme.ink3
+        for (const [y, text] of marks.sort((m, n) => m[0] - n[0])) {
+          if (y - last < 12 || y < p.y - 1 || y > p.y + p.h + 1) continue
+          last = y
+          g.fillText(text, W - S + 10, clamp(y, p.y + 6, p.y + p.h - 6))
+        }
+      }
+    }
+  }
+
+  function scaleMenu(l, at) {
+    const r = l.host?.ruler
+    if (!r) return
+    menu([
+      ...(r.availableRulerTypes ?? []).map(t => ({ title: t.label, enabled: true, checked: r.$p.rulerType === t.value, run: () => r.$put('rulerType', t.value) })), '-',
+      { title: 'Half wave', enabled: true, checked: !!r.$p.isHalfWave, run: () => r.$do('toggleHalfWave') }, '-',
+      { title: 'Zoom in', enabled: !r.$p.isMaxZoom, run: () => r.$do('zoomIn') }, { title: 'Zoom out', enabled: !r.$p.isMinZoom, run: () => r.$do('zoomOut') },
+      { title: 'Reset zoom', enabled: !r.$p.isDefaultZoom, run: () => r.$do('resetZoom') }
+    ], at)
+  }
+
+  function labelBox(l, c, top) {
+    const x0 = X(c.start), x1 = c.point ? x0 : X(c.end)
+    return { x0, x1, y: top + 7 + c.level * LABEL_ROW, w: Math.max(c.text, x1 - x0), h: 21 }
+  }
+
+  function paintLabels(l, top, k) {
+    g.fillStyle = fade(theme.ink, .03)
+    g.beginPath(); g.roundRect(PAD, top + 3, W - PAD + 30, l.h - 6, 12); g.fill()
+    g.save()
+    g.beginPath(); g.rect(0, top + 3, W, l.h - 6); g.clip()
+    for (const c of l.clips) {
+      const box = labelBox(l, c, top)
+      if (box.x0 > W || box.x0 + box.w < 0) continue
+      const key = l.id + ':' + c.id
+      const sel = softly(key, 'sel', c.selected || c.ghost ? 1 : 0, k), over = softly(key, 'hover', hover.clip?.id === c.id ? 1 : 0, k), enter = softly(key, 'in', 1, k * .7)
+      g.globalAlpha = enter * (c.dragged && !c.ghost ? .3 : 1)
+      const back = mix(mix(theme.stage, c.color, (theme.dark ? .3 : .75) + over * .12), theme.ink, sel)
+      const text = mix(theme.ink, theme.stage, sel)
+      g.fillStyle = fade(theme.ink, .28 + sel * .5)
+      g.fillRect(Math.round(box.x0), box.y + 8, 1, l.h)
+      if (!c.point) {
+        g.fillRect(Math.round(box.x1), box.y + 8, 1, l.h)
+        g.fillStyle = fade(theme.ink, .04 + sel * .05)
+        g.fillRect(box.x0, box.y + 10, box.x1 - box.x0, l.h)
+      }
+      g.fillStyle = back
+      g.beginPath(); g.roundRect(box.x0, box.y, box.w, box.h, 10.5); g.fill()
+      if (c.focused) { g.strokeStyle = theme.ink; g.lineWidth = 2; g.stroke() }
+      g.fillStyle = text
+      g.font = '400 12px ' + face()
+      g.textBaseline = 'middle'
+      if (!(editing && editing.id === c.id)) g.fillText(c.title, Math.max(box.x0, 0) + 10, box.y + box.h / 2 + .5, box.w - 16)
+    }
+    g.globalAlpha = 1
+    g.restore()
+  }
+
+  function selection() {
+    const t = tl()?.$p
+    if (!t || !(t.selectionEndTime > t.selectionStartTime)) return
+    const x0 = X(t.selectionStartTime), x1 = X(t.selectionEndTime)
+    if (x1 < 0 || x0 > W) return
+    const lanes = scene.filter(l => l.selected)
+    g.fillStyle = fade(theme.ink, theme.dark ? .13 : .09)
+    // touching lanes read as one piece
+    let run = null
+    const flush = () => {
+      if (!run) return
+      const y = RULER + run.y - view.y + 1, hh = run.h - 2
+      g.fillStyle = fade(theme.ink, theme.dark ? .13 : .09)
+      g.beginPath(); g.roundRect(x0, y, Math.max(1, x1 - x0), hh, Math.min(10, (x1 - x0) / 2)); g.fill()
+      const over = hover.zone === 'select' ? hover.edge : null
+      for (const [x, side] of [[x0, 'left'], [x1, 'right']]) {
+        g.fillStyle = over === side || drag?.zone === 'select' ? theme.ink : fade(theme.ink, .55)
+        g.beginPath(); g.roundRect(x - .75, y + 9, 1.5, Math.max(4, hh - 18), 1); g.fill()
+      }
+      run = null
+    }
+    for (const l of lanes) {
+      if (run && Math.abs(run.y + run.h - l.y) < .5) run.h += l.h
+      else { flush(); run = { y: l.y, h: l.h } }
+    }
+    flush()
+    for (const l of lanes) frequencyBand(l, x0, x1, (p, top, low) => {
+      g.strokeStyle = theme.ink
+      g.lineWidth = 1.5
+      g.beginPath(); g.roundRect(x0, top, x1 - x0, Math.max(3, low - top), Math.min(6, (x1 - x0) / 2, Math.max(1.5, (low - top) / 2))); g.stroke()
+    })
+  }
+
+  function leadIn() {
+    const p = engine('leadIn')?.$p
+    if (!p?.visible) return
+    g.fillStyle = fade(theme.signal, .1)
+    for (const l of scene) if (p.trackIds?.includes(l.id)) g.fillRect(X(p.startTime), RULER + l.y - view.y + 3, X(engine('api').$p.playPosition) - X(p.startTime), l.h - 6)
+  }
+
+  function splitGuide() {
+    const s = engine('splitTool')?.$p
+    if (!s?.active || !hover.lane || hover.lane.labels || drag) return
+    const lanes = s.singleTrack ? [hover.lane] : scene.filter(l => !l.labels)
+    const snapped = s.guidelinePosition + PAD, x = Math.abs(snapped - hover.x) < 14 ? snapped : hover.x
+    g.fillStyle = theme.ink
+    for (const l of lanes) { g.beginPath(); g.roundRect(x - .75, RULER + l.y - view.y + 1, 1.5, l.h - 2, 1); g.fill() }
+  }
+
+  // position comes in steps, in between it is carried on w/ the clock
+  const pos = { at: 0, time: 0, shown: 0, version: -1 }
+  function head(now) {
+    const api = engine('api')?.$p, play = engine('playback')?.$p
+    if (!api) return
+    if (api.playPosition !== pos.at) { pos.at = api.playPosition; pos.time = now }
+    const running = (play?.isPlaying && !play.isPaused) || play?.isRecording
+    let t = pos.at
+    if (running && !still.peek()) {
+      const ahead = pos.at + Math.min(.12, (now - pos.time) / 1000)
+      t = Math.abs(ahead - pos.shown) > .25 ? ahead : Math.max(pos.shown, pos.shown + (ahead - pos.shown) * .35)
+    }
+    pos.shown = t
+    const x = drag?.zone === 'playhead' ? drag.x : X(t)
+    playhead.style.transform = `translateX(${x}px)`
+    playhead.style.visibility = x < 4 || x > W ? 'hidden' : 'visible'
+    pos.x = x
+  }
+
+  function bars() {
+    const end = Math.max(engine('api')?.$p.totalTime ?? 0, T(W), 1)
+    const size = (W - PAD) / view.zoom / end
+    barH.style.display = size >= .995 && view.start < .001 ? 'none' : ''
+    barH.style.width = Math.max(36, size * (W - 16)) + 'px'
+    barH.style.transform = `translateX(${6 + view.start / end * (W - 16)}px)`
+    const all = total + 90, room = H - RULER
+    barV.style.display = all <= room ? 'none' : ''
+    barV.style.height = Math.max(30, room / all * (room - 16)) + 'px'
+    barV.style.transform = `translateY(${RULER + 4 + view.y / all * (room - 16)}px)`
+  }
+
+  for (const [bar, axis] of [[barH, 'x'], [barV, 'y']]) {
+    let from = null
+    bar.addEventListener('pointerdown', e => { from = { p: axis === 'x' ? e.clientX : e.clientY, start: want.start, y: want.y }; bar.setPointerCapture(e.pointerId); bar.classList.add('held'); e.stopPropagation() })
+    bar.addEventListener('pointermove', e => {
+      if (!from) return
+      if (axis === 'x') scrollTo({ start: from.start + (e.clientX - from.p) / (W - 16) * Math.max(engine('api').$p.totalTime, T(W), 1) }, 20)
+      else scrollTo({ y: from.y + (e.clientY - from.p) / (H - RULER - 16) * (total + 90) }, 20)
+    })
+    for (const n of ['pointerup', 'pointercancel']) bar.addEventListener(n, () => { from = null; bar.classList.remove('held') })
+  }
+
+  // ---- what is under the pointer
+  function hit(x, y) {
+    const t = tl()?.$p ?? {}
+    if (y < RULER) {
+      if (Math.abs(x - pos.x) < 9 && y > 21) return { zone: 'playhead', x, y }
+      return { zone: y < 21 ? 'loop' : 'ruler', x, y }
+    }
+    const ly = y - RULER + view.y
+    const lane = scene.find(l => ly >= l.y && ly < l.y + l.h)
+    if (!lane) return { zone: 'below', x, y }
+    const top = lane.y, inY = ly - top
+    if (inY > lane.h - 5) return { zone: 'resize', lane, x, y }
+    if (S && x > W - S && !lane.labels) return { zone: 'scale', lane, x, y }
+    let band = null
+    if (lane.selected && x > X(t.selectionStartTime) && x < X(t.selectionEndTime)) frequencyBand(lane, 0, 0, (p, a, b) => { if (Math.abs(y - a) < 5) band = 'top'; else if (Math.abs(y - b) < 5) band = 'low' })
+    if (band) return { zone: 'band', side: band, lane, x, y }
+    if (lane.selected && t.selectionEndTime > t.selectionStartTime) {
+      if (Math.abs(x - X(t.selectionStartTime)) < 5 && inY > lane.h * .4) return { zone: 'select', edge: 'left', lane, x, y }
+      if (Math.abs(x - X(t.selectionEndTime)) < 5 && inY > lane.h * .4) return { zone: 'select', edge: 'right', lane, x, y }
+    }
+    if (lane.labels) {
+      for (const c of [...lane.clips].reverse()) {
+        const b = labelBox(lane, c, RULER + top - view.y)
+        if (y < b.y || y > b.y + b.h || x < b.x0 - 5 || x > b.x0 + b.w + 5) continue
+        const edge = Math.abs(x - b.x0) < 5 ? 'left' : !c.point && Math.abs(x - b.x1) < 6 ? 'right' : null
+        return { zone: 'clip', lane, clip: c, title: !edge, edge, x, y }
+      }
+      return { zone: 'lane', lane, x, y }
+    }
+    let found = null
+    for (const c of lane.clips) {
+      if (c.ghost) continue
+      const x0 = X(c.start), x1 = X(c.end)
+      if (x < x0 - EDGE / 2 || x > x1 + EDGE / 2) continue
+      const inside = x >= x0 && x <= x1
+      if (!found || inside) found = { c, x0, x1 }
+      if (inside) break
+    }
+    if (!found) return { zone: 'lane', lane, x, y }
+    const { c, x0, x1 } = found
+    const reach = Math.min(EDGE, (x1 - x0) / 3)
+    const edge = inY < Math.max(TITLE + 6, lane.h / 3) ? x - x0 < reach ? 'left' : x1 - x < reach ? 'right' : null : null
+    const title = !edge && inY < TITLE + 3 && lane.h > 52 || !edge && lane.h <= 52 && inY < lane.h / 2
+    if (!edge && !title) {
+      if (lane.automation) { const near = gainHit(lane, c, x, y); if (near) return { zone: 'gain', gain: near, lane, clip: c, x, y } }
+      if (lane.stereo && lane.host?.items?.$p.asymmetricStereoHeightsPossible) {
+        const strip = lane.h - 6 > 46 ? TITLE : 0, inner = lane.h - 10 - strip
+        if (Math.abs(inY - 3 - strip - inner * lane.ratio) < 4) return { zone: 'channels', lane, clip: c, strip, inner, x, y }
+      }
+    }
+    return { zone: 'clip', lane, clip: c, edge, title, menu: title && x > Math.min(x1, W) - 26 && x1 - x0 > 80, x, y }
+  }
+
+  function cursor(z, e) {
+    if (drag?.zone === 'gain') return 'grabbing'
+    if (drag?.zone === 'band' || drag?.zone === 'channels') return 'ns-resize'
+    if (z.zone === 'gain') return z.gain.index < 0 ? 'copy' : 'grab'
+    if (z.zone === 'band' || z.zone === 'channels') return 'ns-resize'
+    if (z.zone === 'scale') return 'pointer'
+    if (drag) return drag.edge || drag.zone === 'select' ? 'ew-resize' : drag.zone === 'move' ? 'grabbing' : drag.zone === 'resize' ? 'ns-resize' : drag.zone === 'playhead' ? 'grabbing' : null
+    if (z.zone === 'resize') return 'ns-resize'
+    if (z.zone === 'select') return 'ew-resize'
+    if (z.zone === 'playhead') return 'grab'
+    if (z.zone === 'loop') return 'pointer'
+    if (z.edge) return e?.altKey ? 'col-resize' : 'ew-resize'
+    if (z.title) return z.menu ? 'pointer' : 'grab'
+    return z.zone === 'lane' || z.zone === 'clip' ? 'text' : 'default'
+  }
+
+  // ---- pointer work, the engine does the editing
+  const at = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
+  const gx = x => x - PAD
+  const gy = y => y - RULER
+  let later = null
+  const eachFrame = fn => { if (!later) requestAnimationFrame(() => { const f = later; later = null; f?.() }); later = fn }
+
+  canvas.addEventListener('pointerdown', e => {
+    const [x, y] = at(e)
+    const z = hit(x, y)
+    const G = engine('gestures')
+    if (!G) return
+    canvas.focus({ preventScroll: true })
+    emitPage('page.canvasFocus')
+    if (e.button === 1) { drag = { zone: 'pan', x, y, start: want.start, top: want.y }; canvas.setPointerCapture(e.pointerId); return }
+    if (e.button !== 0) return
+    canvas.setPointerCapture(e.pointerId)
+
+    if (z.zone === 'loop') { drag = { zone: 'loop' }; engine('playRegionController').$do('startInteraction', gx(x), e.ctrlKey) }
+    else if (z.zone === 'ruler') { drag = { zone: 'ruler', x }; G.$do('rulerSeek', gx(x)) }
+    else if (z.zone === 'playhead') { drag = { zone: 'playhead', x }; playhead.classList.add('held') }
+    else if (z.zone === 'resize') { drag = { zone: 'resize', lane: z.lane, last: e.clientY }; resizing = z.lane.id }
+    else if (z.zone === 'select') { const t = tl().$p; drag = { zone: 'select', anchor: z.edge === 'left' ? t.selectionEndTime : t.selectionStartTime } }
+    else if (z.zone === 'scale') { drag = { zone: 'none' }; scaleMenu(z.lane, { x: e.clientX, y: e.clientY }) }
+    else if (z.zone === 'band') { drag = { zone: 'band' }; G.$do('frequencyStart', spectralBox(z.lane, y), z.side === 'top') }
+    else if (z.zone === 'channels') drag = { zone: 'channels', from: z }
+    else if (z.zone === 'gain') {
+      const m = engine('gain'), box = gainBox(z.lane)
+      drag = { zone: 'gain', index: z.gain.index, box, moved: false }
+      if (z.gain.index >= 0 && e.altKey) { m.$do('removePoint', z.gain.index, true); drag = { zone: 'none' } }
+      else if (z.gain.index < 0) {
+        const d = drag, at = T(x)
+        m.$call('addPoint', at, gainV((y - box.y) / box.h), true).then(() => {
+          const pts = m.$p.points ?? []
+          d.index = pts.reduce((best, p, i) => Math.abs(p.x - at) < Math.abs((pts[best]?.x ?? 1e9) - at) ? i : best, 0)
+        })
+      }
+    }
+    else if (z.menu && e.detail === 1) { drag = { zone: 'none' }; clipMenu(z, e) }
+    else if (z.edge && !engine('splitTool')?.$p.active) {
+      drag = { zone: 'edge', edge: z.edge, clip: z.clip, lane: z.lane, stretch: e.altKey, moved: false }
+      if (z.lane.labels) z.lane.host.items.$do('selectLabelWithSharedStalk', z.clip.key, z.edge === 'right')
+      G.$do('edgeStart', z.clip.key)
+    } else {
+      drag = { zone: z.title ? 'move' : 'sweep', from: z }
+      // the mover takes what is selected, so pick the clip first
+      if (z.title && !engine('splitTool')?.$p.active) {
+        const t = tl().$p, at = T(x), items = z.lane.host.items
+        if (z.lane.labels) items.$do('selectLabel', z.clip.key)
+        else if ((!(z.lane.row.isMultiSelectionActive && z.clip.selected) || e.ctrlKey || e.shiftKey) && !(z.lane.selected && at > t.selectionStartTime && at < t.selectionEndTime)) items.$do('selectClip', z.clip.key)
+      }
+      if (engine('splitTool')?.$p.active) G.$do('hover', gx(x), gy(y), !!z.clip)
+      G.$do('press', gx(x), gy(y), z.title ? z.clip.key : null, e.ctrlKey || e.shiftKey, z.lane?.spectral && !z.title ? spectralBox(z.lane, y) ?? null : null)
+    }
+    canvas.style.cursor = cursor(z, e) ?? canvas.style.cursor
+    request()
+  })
+
+  canvas.addEventListener('pointermove', e => {
+    const [x, y] = at(e)
+    const G = engine('gestures')
+    if (!drag) {
+      hover = hit(x, y)
+      canvas.style.cursor = cursor(hover, e)
+      if (G && y > RULER) eachFrame(() => !drag && G.$do('hover', gx(x), gy(y), !!hover.clip))
+      else if (guide !== null) guide = null
+      return request()
+    }
+    if (!G) return
+    if (drag.zone === 'pan') return scrollTo({ start: drag.start - (x - drag.x) / view.zoom, y: drag.top - (y - drag.y) }, 20)
+    if (drag.zone === 'resize') {
+      const d = Math.round(e.clientY - drag.last)
+      if (d) { drag.last += d; drag.lane.host.view.$do('changeTrackHeight', d) }
+      return
+    }
+    if (drag.zone === 'playhead' || drag.zone === 'ruler') { drag.zone = 'playhead'; playhead.classList.add('held'); drag.x = Math.max(PAD - view.start * view.zoom, x); request() }
+    if (drag.zone === 'edge') { drag.moved = true; drag.stretch = e.altKey }
+    const d = drag
+    eachFrame(() => {
+      if (d !== drag) return
+      if (d.zone === 'loop') engine('playRegionController').$do('updatePosition', gx(x))
+      else if (d.zone === 'playhead') G.$do('playheadDrag', gx(d.x))
+      else if (d.zone === 'select') G.$do('selectionResize', d.anchor, gx(x), false)
+      else if (d.zone === 'band') G.$do('frequencyMove', gy(y), false)
+      else if (d.zone === 'channels') d.from.lane.host.view.$do('changeChannelHeightRatio', clamp((y - (RULER + d.from.lane.y - view.y) - 3 - d.from.strip) / d.from.inner, .05, .95))
+      else if (d.zone === 'gain' && d.index >= 0) { d.moved = true; engine('gain').$do('setPoint', d.index, T(x), gainV((y - d.box.y) / d.box.h), false) }
+      else if (d.zone === 'edge') edge(d, x, y, false)
+      else if (d.zone === 'move' || d.zone === 'sweep') G.$do('move', gx(x), gy(y))
+    })
+  })
+
+  function edge(d, x, y, done) {
+    const G = engine('gestures'), left = d.edge === 'left'
+    if (d.lane.labels) return G.$do('labelEdgeMove', d.clip.key, left, linked(d, left) ?? { $k: [-1, -1] }, false, gx(x), gy(y), done)
+    const many = d.clip.selected && scene.reduce((n, l) => n + l.clips.filter(c => c.selected).length, 0) > 1
+    G.$do('edgeMove', d.clip.key, left, d.stretch, many ? 2 : 0, gx(x), gy(y), done)
+  }
+
+  // label that shares this edge goes along
+  function linked(d, left) {
+    const t = left ? d.clip.start : d.clip.end
+    return d.lane.clips.find(c => c.id !== d.clip.id && !c.point && Math.abs((left ? c.end : c.start) - t) < 1e-9)?.key
+  }
+
+  function finish(e, cancelled) {
+    if (!drag) return
+    const [x, y] = at(e)
+    const G = engine('gestures'), d = drag
+    later = null
+    drag = null
+    resizing = null
+    playhead.classList.remove('held')
+    if (!G) return
+    if (d.zone === 'gain') { if (d.index >= 0 && d.moved) cancelled ? engine('gain').$do('cancelDrag') : engine('gain').$do('setPoint', d.index, T(x), gainV((y - d.box.y) / d.box.h), true) }
+    else if (d.zone === 'band') G.$do('frequencyMove', gy(y), true)
+    else if (cancelled) d.zone === 'edge' ? G.$do('edgeCancel', d.clip.key) : G.$do('cancel')
+    else if (d.zone === 'loop') engine('playRegionController').$do('finishInteraction', gx(x))
+    else if (d.zone === 'playhead') { pos.at = pos.shown = T(d.x); G.$do('rulerSeek', gx(d.x)) }
+    else if (d.zone === 'select') G.$do('selectionResize', d.anchor, gx(x), true)
+    else if (d.zone === 'edge') edge(d, x, y, true)
+    else if (d.zone === 'move' || d.zone === 'sweep') G.$do('release', gx(x), gy(y), hit(x, y).clip?.key ?? null)
+    hover = hit(x, y)
+    canvas.style.cursor = cursor(hover, e)
+    request()
+  }
+  canvas.addEventListener('pointerup', e => finish(e, false))
+  canvas.addEventListener('pointercancel', e => finish(e, true))
+  canvas.addEventListener('pointerleave', () => { if (!drag) { hover = { zone: 'none' }; guide = null; request() } })
+  onPage('escape', () => { if (drag) { engine('gestures')?.$do(drag.zone === 'edge' ? 'edgeCancel' : 'cancel', ...(drag.zone === 'edge' ? [drag.clip.key] : [])); drag = null; request() } })
+
+  canvas.addEventListener('dblclick', e => {
+    const [x, y] = at(e)
+    const z = hit(x, y)
+    if (z.zone === 'gain') { if (z.gain.index >= 0) engine('gain')?.$do('removePoint', z.gain.index, true); return }
+    if (z.zone === 'clip' && z.title) return rename(z.lane, z.clip)
+    if (z.zone === 'lane' && z.lane.labels) return
+    if (z.zone === 'clip' || z.zone === 'lane') engine('gestures')?.$do('doubleClick', gx(x), gy(y), z.clip?.key ?? null)
+  })
+
+  canvas.addEventListener('contextmenu', e => {
+    e.preventDefault()
+    const [x, y] = at(e)
+    const z = hit(x, y)
+    const p = { x: e.clientX, y: e.clientY }
+    if (y < RULER) return engineMenu('timelineMenu', p)
+    const t = tl().$p
+    const inside = z.lane?.selected && t.selectionEndTime > t.selectionStartTime && T(x) >= t.selectionStartTime && T(x) <= t.selectionEndTime
+    if (z.zone === 'scale') return scaleMenu(z.lane, p)
+    if (z.zone === 'gain' && z.gain.index >= 0) return menu([{ title: 'Remove point', enabled: true, run: () => engine('gain').$do('removePoint', z.gain.index, true) }], p)
+    if (inside && z.lane.spectral && z.lane.freq?.endFrequency > z.lane.freq?.startFrequency) return engineMenu('spectralMenu', p, m => { m.$put('trackId', z.lane.id); m.$put('trackTitle', z.lane.row.trackTitle) })
+    if (inside && !z.title) return engineMenu('selectionMenu', p)
+    if (z.clip) return clipMenu(z, p)
+    engineMenu('canvasMenu', p)
+  })
+
+  function clipMenu(z, e) {
+    const p = e.clientX === undefined ? e : { x: e.clientX, y: e.clientY }
+    if (z.lane.labels) return engineMenu('labelMenu', p, m => { z.lane.host.items.$do('selectLabel', z.clip.key); m.$put('labelKey', z.clip.key) })
+    const many = z.clip.selected && scene.reduce((n, l) => n + l.clips.filter(c => c.selected).length, 0) > 1
+    if (many) return engineMenu('multiClipMenu', p)
+    if (!z.clip.selected) z.lane.host.items.$do('selectClip', z.clip.key)
+    engineMenu('clipMenu', p, m => m.$put('clipKey', z.clip.key))
+  }
+
+  function rename(lane, clip) {
+    if (editing) return
+    const place = () => {
+      const l = scene.find(s => s.id === lane.id), c = l?.clips.find(s => s.id === clip.id)
+      if (!c) return close()
+      const b = l.labels ? labelBox(l, c, RULER + l.y - view.y) : { x0: X(c.start), y: RULER + l.y - view.y + 5, w: X(c.end) - X(c.start) }
+      const left = Math.max(b.x0, 0) + 3
+      input.style.transform = `translate(${left}px,${b.y}px)`
+      input.style.width = clamp(b.w - 6, 90, 280) + 'px'
+    }
+    const close = () => { if (!editing) return; editing = null; input.remove(); canvas.focus({ preventScroll: true }); request() }
+    const input = textField(clip.title, {
+      cls: '.rename', label: 'Name',
+      onset(v) { if (v !== clip.title) lane.host.items.$do(lane.labels ? 'changeLabelTitle' : 'changeClipTitle', clip.key, v); close() },
+      oncancel: close
+    })
+    editing = place
+    editing.id = clip.id
+    area.append(input)
+    place()
+    request()
+  }
+
+  area.addEventListener('wheel', e => {
+    e.preventDefault()
+    closePopups()
+    const [x, py] = at(e)
+    if (e.ctrlKey && S && x > W - S) { const l = hit(x, py).lane; return l?.host?.ruler?.$do(e.deltaY < 0 ? 'zoomIn' : 'zoomOut') }
+    const unit = e.deltaMode === 1 ? 30 : 1
+    if (e.ctrlKey) return zoomBy(Math.exp(-clamp(e.deltaY * unit, -160, 160) * .0032), Math.max(PAD, x))
+    const dx = (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * unit, dy = (e.shiftKey ? 0 : e.deltaY) * unit
+    scrollTo({ start: want.start + dx / view.zoom, y: want.y + dy })
+    if (!drag) { const p = at(e); hover = hit(...p) }
+  }, { passive: false })
+
+  // ---- files dropped in from outside
+  const files = e => e.dataTransfer?.types.includes('Files')
+  area.addEventListener('dragover', e => {
+    if (!files(e)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+    area.classList.add('dropping')
+    const [x, y] = at(e)
+    hover = hit(x, y)
+    guide = Math.max(0, T(x))
+    request()
+  })
+  area.addEventListener('dragleave', e => { if (!area.contains(e.relatedTarget)) { area.classList.remove('dropping'); guide = null; request() } })
+  area.addEventListener('drop', e => {
+    if (!files(e)) return
+    e.preventDefault()
+    area.classList.remove('dropping')
+    const [x, y] = at(e)
+    const z = hit(x, y)
+    guide = null
+    emitPage('files.drop', { trackId: z.lane?.id ?? -1, time: scene.length ? Math.max(0, T(x)) : 0 }, [...e.dataTransfer.files])
+  })
+
+  // ---- the engine talks back
+  onPage('guideline', t => { const v = t ?? null; if (guide !== v) { guide = v; request() } })
+  onPage('timeline.menu', () => { const r = canvas.getBoundingClientRect(); engineMenu('timelineMenu', { x: r.left + PAD, y: r.top + RULER }, null, { focusFirst: true }) })
+  onBatch(() => { stale = true; request() })
+
+  effect(() => {
+    const t = tl()
+    known = false
+    sent.length = 0
+    if (!t) return
+    untracked(() => {
+      t.$on('$set', p => {
+        if (!('frameStartTime' in p) && !('zoom' in p)) return
+        const mine = sent.some(([s, z]) => near(s, t.$p.frameStartTime) && near(z, t.$p.zoom))
+        if (!mine && known) {
+          const follow = drag || engine('playback')?.$p.isPlaying || engine('playback')?.$p.isRecording
+          sent.length = 0
+          adopt(false)
+          quick = follow ? 30 : 90
+        }
+      })
+      engine('waves')?.$on('spectrogramSettingsChanged', id => { looks.set(id, (looks.get(id) ?? 0) + 1); freqY.clear(); request() })
+      t.$on('viewContentYChangeRequested', d => scrollTo({ y: want.y + d }, 90))
+      size(true)
+    })
+  })
+  effect(() => {
+    const v = engine('tracksView')
+    const y = v?.tracksVerticalOffset
+    if (v && Math.abs(y - want.y) > 1.5 && y !== toldY) { toldY = y; want.y = Math.max(0, y); quick = 90; request() }
+  })
+  effect(() => {
+    // the engine opens title fields and menus from the keyboard
+    for (const row of tracks()?.$rows ?? []) {
+      const items = engine('track:' + row.trackId)?.items
+      if (!items || items.$wired) continue
+      Reflect.set(items, '$wired', true)
+      const find = key => { if (stale) build(); const lane = scene.find(l => l.id === row.trackId); const clip = lane?.clips.find(c => c.id === key.$k[1]); return clip && { lane, clip } }
+      items.$on('itemTitleEditRequested', key => { const f = find(key); if (f) rename(f.lane, f.clip) })
+      items.$on('requestClipTitleEdit', i => { const lane = scene.find(l => l.id === row.trackId); if (lane?.clips[i]) rename(lane, lane.clips[i]) })
+      items.$on('itemContextMenuOpenRequested', key => {
+        const f = find(key), r = canvas.getBoundingClientRect()
+        if (f) clipMenu(f, { x: r.left + Math.max(PAD, X(f.clip.start)) + 10, y: r.top + RULER + f.lane.y - view.y + TITLE })
+      })
+    }
+  })
+  effect(() => {
+    // a fresh label starts w/ its name open
+    for (const row of tracks()?.$rows ?? []) {
+      if (row.trackType !== TYPE.label) continue
+      const items = engine('track:' + row.trackId)?.items
+      for (const r of items?.$rows ?? []) {
+        if (!r.item?.titleEditRequested) continue
+        untracked(() => {
+          items.$do('titleEditRequestHandled', r.item.$p.key)
+          setTimeout(() => { if (stale) build(); const lane = scene.find(l => l.id === row.trackId); const clip = lane?.clips.find(c => c.id === r.item.$p.key.$k[1]); if (clip) rename(lane, clip) })
+        })
+      }
+    }
+  })
+  effect(() => { engine('api')?.dark; engine('api')?.highContrast; engine('api')?.plainClips; engine('api')?.fontFamily; theme = null; themeUntil = performance.now() + 460; request() })
+
+  let toldTotal = -1
+  effect(() => {
+    const all = tracks()?.totalTracksHeight
+    if (all !== undefined && all !== toldTotal) { toldTotal = all; tl()?.$do('onResizeFrameContentHeight', all + 90) }
+  })
+
+  function size(force) {
+    const r = area.getBoundingClientRect()
+    if (!r.width || !r.height) return
+    const d = devicePixelRatio || 1
+    if (!force && r.width === W && r.height === H && d === dpr) return
+    W = r.width; H = r.height; dpr = d
+    canvas.width = Math.round(W * dpr)
+    canvas.height = Math.round(H * dpr)
+    const t = tl()
+    if (t) {
+      t.$do('onResizeFrameWidth', W - PAD - S)
+      t.$do('onResizeFrameHeight', H - RULER)
+      if (!known) adopt(true)
+    }
+    stale = true
+    cancelAnimationFrame(frame)
+    paint(performance.now())
+  }
+  const watch = new ResizeObserver(() => size(false))
+  watch.observe(area)
+  onCleanup(() => { watch.disconnect(); cancelAnimationFrame(frame); frame = -1; onTile(() => {}) })
+
+  return { area, head: headPanel({ heads, headList, tracks, resize: id => { resizing = id; request() }, request, sceneOf: () => scene, viewY: () => view.y }), rename, focus: () => canvas.focus({ preventScroll: true }) }
+}
+
+// ---- nothing recorded yet
+function empty() {
+  const box = h('div.empty', { style: 'display:none' }, h('h2', 'Drop in audio,', h('br'), 'or press R.'), h('div',
+    h('button.btn.solid', { onclick: () => dispatch('project-import') }, 'Import audio'),
+    h('button.btn.line', { onclick: () => dispatch('new-mono-track') }, 'Mono track'),
+    h('button.btn.line', { onclick: () => dispatch('new-stereo-track') }, 'Stereo track'),
+    h('button.btn.line', { onclick: () => dispatch('new-label-track') }, 'Label track')))
+  let shown = false
+  effect(() => {
+    const t = engine('tracks')
+    const want = !!t && t.$rows.length === 0
+    if (want === shown) return
+    shown = want
+    if (want) {
+      box.style.display = ''
+      animate(box.firstChild, [{ opacity: 0, transform: 'translateY(34px)' }, { opacity: 1, transform: 'none' }], motion.slow * 1.4)
+      ;[...box.lastChild.children].forEach((b, i) => animate(b, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], motion.slow, { delay: 90 + i * 45, fill: 'backwards' }))
+    } else animate(box, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(-10px)' }], motion.base).finished.then(() => { if (!shown) box.style.display = 'none' })
+  })
+  return box
+}
+
+// ---- track names, volume, pan, mute, solo
+const dbText = v => v <= -60 ? '−∞' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + ' dB'
+const panText = v => v === 0 ? 'Centre' : Math.abs(v) + (v < 0 ? ' left' : ' right')
+
+export function levelBar(value, hot) {
+  return h('i', { style: () => ({ '--l': clamp((value() + 60) / 60, 0, 1) }), class: () => hot?.() ? 'hot' : '' })
+}
+
+function headPanel({ heads, headList, tracks, resize, request, sceneOf, viewY }) {
+  const model = () => engine('trackHeaders')
+  const add = button('plus', 'Add track', e => menu([
+    { title: 'Mono track', enabled: true, run: () => model().$do('addTrack', TYPE.mono) },
+    { title: 'Stereo track', enabled: true, run: () => model().$do('addTrack', TYPE.stereo) },
+    { title: 'Label track', enabled: true, run: () => model().$do('addTrack', TYPE.label) }
+  ], add, { side: 'end' }), { enabled: () => model()?.isAddingAvailable !== false })
+  const line = h('div.drop-line', { style: 'opacity:0' })
+  headList.append(line)
+
+  const list = h('div')
+  headList.prepend(list)
+  each(list, () => model()?.$rows.map(r => r.itemData).filter(Boolean), t => t.trackId, (t, index) => row(t, index), { x: -16, y: 0 })
+
+  function row(t, index) {
+    const id = untracked(() => t.trackId)
+    const wave = untracked(() => t.trackType) !== TYPE.label
+    const host = () => engine('track:' + id)
+    const editing = signal(false)
+    const name = h('div.name')
+    effect(() => {
+      const on = editing()
+      name.firstChild?.remove()
+      name.prepend(on
+        ? textField(untracked(() => t.title), { label: 'Track name', onset(v) { if (v.trim()) t.$put('title', v.trim()); editing(false) }, oncancel: () => editing(false) })
+        : h('span', { ondblclick: e => { e.stopPropagation(); editing(true) } }, () => t.title))
+    })
+    const more = button('more', 'Track options', () => options(more), { cls: '.small.more' })
+    name.append(more)
+    const options = at => engineMenu('trackMenu', at, m => m.$put('trackId', id), { side: 'end' })
+
+    const el = h('div.head', {
+      role: 'group', 'aria-label': () => t.title, class: () => t.isSelected ? 'chosen' : '',
+      onpointerdown(e) { if (e.button === 0 && !e.target.closest('button,input,.slider,.grip')) grab(e) },
+      oncontextmenu(e) { e.preventDefault(); if (!untracked(() => t.isSelected)) model().$do('selectRow', index.peek(), true); options({ x: e.clientX, y: e.clientY }) },
+      ondblclick(e) { if (!e.target.closest('button,input,.slider')) model().$do('selectAudioData', index.peek()) }
+    },
+    h('div.index.num', () => String(index() + 1).padStart(2, '0')),
+    name,
+    wave ? [
+      h('div.mix',
+        h('div', { 'data-tip': 'Volume' }, slider({ label: 'Volume', min: -60, max: 12, zero: -60, reset: 0, step: 1, curve: 1.6, show: dbText, get: () => t.volumeLevel ?? 0, set: v => t.$do('setVolumeLevel', v, false), done: v => t.$do('setVolumeLevel', v, true) })),
+        h('div', { 'data-tip': 'Pan' }, slider({ label: 'Pan', min: -100, max: 100, zero: 0, reset: 0, step: 5, show: panText, get: () => t.pan ?? 0, set: v => t.$do('setPan', Math.round(v), false), done: v => t.$do('setPan', Math.round(v), true) }))),
+      h('div.flags',
+        button('effects', 'Effects', () => { model().$do('selectRow', index.peek(), true); openEffects() }, { cls: '.small.quiet', size: 16 }),
+        h('button.flag', { 'data-tip': 'Mute', 'aria-pressed': () => String(!!t.muted), class: () => t.muted ? 'on' : '', onclick: () => t.$put('muted', !untracked(() => t.muted)) }, 'M'),
+        h('button.flag', { 'data-tip': 'Solo', 'aria-pressed': () => String(!!t.solo), class: () => t.solo ? 'on' : '', onclick: () => t.$put('solo', !untracked(() => t.solo)) }, 'S')),
+      h('div.level', { 'aria-hidden': 'true' },
+        levelBar(() => t.leftChannelPressure ?? -60, () => t.leftChannelPressure >= -.1),
+        h('i', { style: () => ({ display: t.trackType === TYPE.stereo ? '' : 'none', '--l': clamp(((t.rightChannelPressure ?? -60) + 60) / 60, 0, 1) }), class: () => t.rightChannelPressure >= -.1 ? 'hot' : '' }))
+    ] : h('div.flags', h('button.flag', { onclick: () => model().$do('addLabelToSelection') }, 'Add label')),
+    h('div.grip', {
+      onpointerdown(e) { e.stopPropagation(); e.target.setPointerCapture(e.pointerId); e.target.$y = e.clientY; resize(id) },
+      onpointermove(e) { if (e.target.$y === undefined) return; const d = Math.round(e.clientY - e.target.$y); if (d) { e.target.$y += d; host()?.view.$do('changeTrackHeight', d) } },
+      onpointerup(e) { e.target.$y = undefined; resize(null) }, onpointercancel(e) { e.target.$y = undefined; resize(null) }
+    }))
+    heads.set(id, el)
+    onCleanup(() => { if (heads.get(id) === el) heads.delete(id) })
+    request()
+
+    // click selects, dragging puts the track somewhere else
+    function grab(e) {
+      const y0 = e.clientY
+      let lifted = false, to = index.peek()
+      const top = headList.getBoundingClientRect().top
+      model().$do('focusTrack', index.peek())
+      el.setPointerCapture(e.pointerId)
+      const move = m => {
+        const d = m.clientY - y0
+        if (!lifted && Math.abs(d) < 6) return
+        if (!lifted) { lifted = true; el.classList.add('lifted') }
+        el.style.transform = `translateY(${d}px)`
+        const y = m.clientY - top
+        const lanes = sceneOf()
+        to = lanes.findIndex(l => y < l.y + l.h / 2)
+        if (to < 0) to = lanes.length
+        line.style.opacity = 1
+        line.style.transform = `translateY(${(lanes[to]?.y ?? lanes.at(-1).y + lanes.at(-1).h) - 1}px)`
+      }
+      const up = () => {
+        el.removeEventListener('pointermove', move)
+        el.removeEventListener('pointerup', up)
+        el.removeEventListener('pointercancel', up)
+        line.style.opacity = 0
+        if (!lifted) return model()?.$do('selectRow', index.peek(), !e.ctrlKey && !e.shiftKey)
+        el.classList.remove('lifted')
+        const from = el.style.transform
+        el.style.transform = ''
+        const i = index.peek()
+        if (to !== i && to !== i + 1) model().$do('requestTracksMove', [i], to)
+        else animate(el, [{ transform: from }, { transform: 'none' }])
+      }
+      el.addEventListener('pointermove', move)
+      el.addEventListener('pointerup', up)
+      el.addEventListener('pointercancel', up)
+    }
+    return el
+  }
+
+  return h('div.heads', {
+    onwheel(e) { e.preventDefault(); this.nextElementSibling?.dispatchEvent(new WheelEvent('wheel', e)) },
+    onpointerdown(e) { if (e.target === this) model()?.$do('clearSelection') }
+  }, h('div.top', h('span.num', () => { const n = tracks()?.$rows.length ?? 0; return n === 1 ? '1 track' : n + ' tracks' }), add), headList)
+}
+
+export function openEffects() {
+  const s = engine('effectsSection')
+  if (s && !s.$p.showEffectsSection) s.$put('showEffectsSection', true)
+}

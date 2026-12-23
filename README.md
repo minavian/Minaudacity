@@ -2,6 +2,8 @@
 
 A modified version of [Audacity](https://www.audacityteam.org) 4.0.2 by Mina Vian, first changed on 2026-12-23.
 
+The interface on Windows is redesigned and runs on the Microsoft Edge WebView2 runtime, which is part of Windows 11. The audio engine is still Audacity's.
+
 It is not made, reviewed or endorsed by the Audacity Team. Audacity is a registered trademark of its owner. [NOTICE.md](NOTICE.md) says what is different, where the code came from and how it is licensed.
 
 Everything below is the original Audacity readme.

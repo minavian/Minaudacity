@@ -11,8 +11,6 @@ static const AttachedTrackObjects::RegisteredFactory keyTrackColor{
 
 static constexpr auto ColorIndexAttr = "colorindex";
 
-static size_t lastColorIndex = 0;
-
 TrackColor& TrackColor::Get(Track* track)
 {
     return track->AttachedTrackObjects::Get<TrackColor>(keyTrackColor);
@@ -23,18 +21,10 @@ TrackColor& TrackColor::Get(const Track* track)
     return Get(const_cast<Track*>(track));
 }
 
-void TrackColor::Init(size_t index)
-{
-    lastColorIndex = index;
-}
-
 void TrackColor::CopyTo(Track& track) const
 {
     auto& color = Get(&track);
     color.SetColorIndex(mColorIndex);
-    if (mColorIndex > 0) {
-        lastColorIndex = static_cast<size_t>(mColorIndex - 1);
-    }
 }
 
 TrackColor::TrackColor(Track& track)
@@ -86,5 +76,6 @@ void TrackColor::SetColorIndex(ClipColorIndex colorIndex)
 
 void TrackColor::assignColor()
 {
-    mColorIndex = static_cast<ClipColorIndex>((++lastColorIndex % CLIP_COLOR_COUNT) + 1);
+    // same neutral for every track, no random colors
+    mColorIndex = CLIP_COLOR_INDEX_NEUTRAL;
 }

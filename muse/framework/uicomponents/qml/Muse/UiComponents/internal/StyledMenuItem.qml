@@ -62,6 +62,10 @@ ListItemBlank {
     implicitHeight: 32
 
     hoverHitColor: ui.theme.accentColor
+
+    // rows sit inside the rounded card with a small gap
+    background.anchors.leftMargin: 6
+    background.anchors.rightMargin: 6
     enabled: (Boolean(modelData) && modelData.enabled !== undefined) ? Boolean(modelData.enabled) : true // default true
 
     isSelected: subMenuShowed || (itemPrv.isSelectable && itemPrv.isSelected) || navigation.highlight
@@ -174,9 +178,9 @@ ListItemBlank {
 
         anchors.verticalCenter: parent.verticalCenter
         anchors.left: parent.left
-        anchors.leftMargin: 12
+        anchors.leftMargin: 18
         anchors.right: parent.right
-        anchors.rightMargin: submenuIndicator.visible ? 6 : 12
+        anchors.rightMargin: submenuIndicator.visible ? 12 : 18
 
         spacing: 12
 
@@ -221,6 +225,7 @@ ListItemBlank {
             id: shortcutsLabel
             Layout.alignment: Qt.AlignRight
             text: itemPrv.shortcuts
+            opacity: 0.55
             horizontalAlignment: Text.AlignRight
             visible: !itemPrv.hasShortcuts || (root.reserveSpaceForShortcutsOrSubmenuIndicator)
         }

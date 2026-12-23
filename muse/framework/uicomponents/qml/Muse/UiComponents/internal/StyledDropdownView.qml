@@ -48,7 +48,7 @@ DropdownView {
     property alias closeOnEscape: content.closeOnEscape
     property alias navigationSection: content.navigationSection
 
-    property color itemColor: ui.theme.buttonColor
+    property color itemColor: "transparent"
 
     required property int currentIndex
     required property string textRole
@@ -72,6 +72,8 @@ DropdownView {
     margins: 0
 
     showArrow: false
+
+    closeDuration: ui.theme.motionFast
 
     openPolicies: PopupView.NoActivateFocus
     focusPolicies: PopupView.NoFocus
@@ -137,6 +139,8 @@ DropdownView {
         arrowX: root.arrowX
         popupPosition: root.popupPosition
         isOpened: root.isOpened
+        isClosing: root.isClosing
+        scaleEnabled: false
 
         onCloseRequested: {
             root.close()

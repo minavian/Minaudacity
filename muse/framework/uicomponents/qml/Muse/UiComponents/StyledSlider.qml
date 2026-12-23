@@ -44,8 +44,8 @@ Slider {
         id: prv
 
         readonly property int lineSize: 4
-        readonly property int radius: 4
-        readonly property int handleSize: 14
+        readonly property int radius: 2
+        readonly property int handleSize: 16
         readonly property int defaultLength: 220
     }
 
@@ -111,7 +111,7 @@ Slider {
 
             x: filledBackground.width
 
-            opacity: 0.5
+            opacity: 0.18
             color: ui.theme.fontPrimaryColor
             radius: prv.radius
         }
@@ -127,39 +127,18 @@ Slider {
         height: width
         radius: width / 2
 
-        color: ui.theme.textFieldColor
+        color: "transparent"
 
         Rectangle {
-            id: handleBorder
+            anchors.centerIn: parent
 
-            anchors.fill: parent
-
+            width: root.pressed ? 16 : root.hovered ? 14 : 12
+            height: width
             radius: width / 2
-            opacity: 0.7
-            color: "transparent"
-            border.width: 1
-            border.color: ui.theme.fontPrimaryColor
 
-            states: [
-                State {
-                    name: "HOVERED"
-                    when: root.hovered && !root.pressed
+            color: ui.theme.accentColor
 
-                    PropertyChanges {
-                        target: handleBorder
-                        opacity: 0.5
-                    }
-                },
-                State {
-                    name: "PRESSED"
-                    when: root.pressed
-
-                    PropertyChanges {
-                        target: handleBorder
-                        opacity: 1
-                    }
-                }
-            ]
+            Behavior on width { MotionNumber { duration: ui.theme.motionFast } }
         }
     }
 

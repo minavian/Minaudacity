@@ -1,0 +1,443 @@
+import { h, svg, effect, scope, animate, motion, engine, signal, untracked } from './core.js'
+
+const layer = () => document.getElementById('layer')
+export const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
+
+// ---- icons, 20px grid, round 1.5 strokes
+const ICONS = {
+  mark: '<path d="M3 10v0M6.5 7v6M10 3.5v13M13.5 6.5v7M17 9v2"/>',
+  stop: '<rect x="5" y="5" width="10" height="10" rx="2.5" class="solid"/>',
+  start: '<path d="M5 5v10M15 5.6v8.8L8.5 10z"/>',
+  end: '<path d="M15 5v10M5 5.6v8.8L11.5 10z"/>',
+  loop: '<path d="M4 9.5V8.8A3.3 3.3 0 0 1 7.3 5.5H16M13.5 3 16 5.5 13.5 8M16 10.5v.7a3.3 3.3 0 0 1-3.3 3.3H4M6.5 17 4 14.5 6.500 12"/>',
+  split: '<path d="M10 3v14M6.500 6.500H5A2 2 0 0 0 3 8.500v3a2 2 0 0 0 2 2h1.500M13.500 6.500H15a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-1.500"/>',
+  gain: '<path d="M3 13.500c4 0 4-7 7-7s3 4 7 4"/><circle cx="10" cy="6.500" r="1.700"/>',
+  spectral: '<path d="M4 16V9M7 16V5M10 16v-5M13 16V7M16 16v-3"/>',
+  zoomIn: '<circle cx="9" cy="9" r="5.500"/><path d="m13.200 13.200 3.300 3.300M9 6.800v4.400M6.800 9h4.400"/>',
+  zoomOut: '<circle cx="9" cy="9" r="5.500"/><path d="m13.200 13.200 3.300 3.300M6.800 9h4.400"/>',
+  snap: '<path d="M5 3.500V10a5 5 0 0 0 10 0V3.500M5 7h2.600M12.400 7H15M7.600 3.500V10a2.400 2.400 0 0 0 4.800 0V3.500z"/>',
+  mic: '<rect x="7.500" y="3" width="5" height="9" rx="2.500"/><path d="M4.500 9.800a5.500 5.500 0 0 0 11 0M10 15.300V17.500"/>',
+  sliders: '<path d="M4 6h6M14 6h2M4 14h2M10 14h6"/><circle cx="12" cy="6" r="1.900"/><circle cx="8" cy="14" r="1.900"/>',
+  undo: '<path d="M4.500 8H12a4 4 0 0 1 0 8H8M7.500 4.500 4 8l3.500 3.500"/>',
+  redo: '<path d="M15.500 8H8a4 4 0 0 0 0 8h4M12.500 4.500 16 8l-3.500 3.500"/>',
+  more: '<circle cx="5" cy="10" r="1.200" class="solid"/><circle cx="10" cy="10" r="1.200" class="solid"/><circle cx="15" cy="10" r="1.200" class="solid"/>',
+  plus: '<path d="M10 4.500v11M4.500 10h11"/>',
+  close: '<path d="m5.500 5.500 9 9M14.500 5.500l-9 9"/>',
+  min: '<path d="M5 10h10"/>',
+  max: '<rect x="5.200" y="5.200" width="9.600" height="9.600" rx="2.600"/>',
+  restore: '<rect x="4.500" y="7" width="8.500" height="8.500" rx="2.400"/><path d="M7.500 4.500h5.600a2.400 2.400 0 0 1 2.400 2.400v5.600"/>',
+  sun: '<circle cx="10" cy="10" r="3.200"/><path d="M10 3v1.200M10 15.800V17M3 10h1.200M15.800 10H17M5 5l.9.9M14.100 14.100l.9.9M15 5l-.9.9M5.900 14.100 5 15"/>',
+  moon: '<path d="M16 11.700A6.300 6.300 0 0 1 8.300 4a6.300 6.300 0 1 0 7.700 7.700z"/>',
+  check: '<path d="m4.500 10.500 3.600 3.600 7.400-8"/>',
+  dot: '<circle cx="10" cy="10" r="2.200" class="solid"/>',
+  down: '<path d="m5.500 8 4.500 4.500L14.500 8"/>',
+  right: '<path d="m8 5.500 4.500 4.500L8 14.500"/>',
+  search: '<circle cx="9" cy="9" r="5.500"/><path d="m13.200 13.200 3.300 3.300"/>',
+  effects: '<path d="M3 10c1.500 0 1.500-5 3.500-5s2 10 4 10 2-7 3.500-7 1.200 2 3 2"/>',
+  history: '<path d="M4 5v3.500h3.500M4.300 8.500a6.200 6.200 0 1 1-.4 3.200M10 6.800V10l2.300 1.600"/>',
+  output: '<path d="M4 8v4h2.500l3.500 3V5L6.500 8zM13 7.500a3.500 3.500 0 0 1 0 5M15.300 5.200a6.700 6.700 0 0 1 0 9.600"/>',
+  share: '<path d="M10 12.500V3.500M6.500 6.800 10 3.500l3.500 3.300M4.500 11.500V14A2.500 2.500 0 0 0 7 16.500h6a2.500 2.500 0 0 0 2.500-2.500v-2.500"/>',
+  metronome: '<path d="M7.500 3.500h5l2.500 13H5zM10 12l4.500-6.500"/>'
+}
+export const icon = (name, size = 20) => svg(ICONS[name] ?? ICONS.dot, size)
+
+// ---- tooltip, waits a little the first time, then follows quickly
+let tip = null
+let tipTimer = 0
+let tipWarm = 0
+let pressed = null
+
+function hideTip() {
+  clearTimeout(tipTimer)
+  if (!tip) return
+  const el = tip
+  tip = null
+  tipWarm = performance.now()
+  animate(el, [{ opacity: 1 }, { opacity: 0 }], motion.fast).finished.then(() => el.remove(), () => {})
+}
+
+function showTip(el, text, keys) {
+  hideTip()
+  tip = h('div.tip', { role: 'tooltip' }, text, keys ? h('b', keys) : null)
+  layer().append(tip)
+  const r = el.getBoundingClientRect()
+  const t = tip.getBoundingClientRect()
+  const above = r.top > innerHeight / 2
+  tip.style.left = clamp(r.left + r.width / 2 - t.width / 2, 8, innerWidth - t.width - 8) + 'px'
+  tip.style.top = (above ? r.top - t.height - 8 : r.bottom + 8) + 'px'
+  animate(tip, [{ opacity: 0, transform: `translateY(${above ? 5 : -5}px) scale(.96)` }, { opacity: 1, transform: 'none' }])
+}
+
+document.addEventListener('pointerover', e => {
+  const el = e.target.closest?.('[data-tip]')
+  if (!el || e.buttons || el === pressed) return
+  clearTimeout(tipTimer)
+  const wait = performance.now() - tipWarm < 400 ? 40 : 520
+  tipTimer = setTimeout(() => el.isConnected && showTip(el, el.dataset.tip, el.dataset.keys), wait)
+  el.addEventListener('pointerleave', hideTip, { once: true })
+})
+document.addEventListener('pointerdown', e => {
+  hideTip()
+  // stays away until the pointer leaves, the icon swap would bring it back
+  pressed = e.target.closest?.('[data-tip]') ?? null
+  pressed?.addEventListener('pointerleave', () => { pressed = null }, { once: true })
+}, true)
+document.addEventListener('focusin', e => {
+  const el = e.target.closest?.('[data-tip]')
+  if (el?.matches(':focus-visible')) showTip(el, el.dataset.tip, el.dataset.keys)
+  else hideTip()
+})
+
+// ---- the pill that glides from one thing to the next
+export function glide(host, selector, extra = '') {
+  const pill = h('div.glide' + extra, { 'aria-hidden': 'true' })
+  host.prepend(pill)
+  const to = el => {
+    if (!el) { pill.classList.remove('on'); return }
+    if (!pill.classList.contains('on')) pill.classList.remove('moving')
+    pill.style.width = el.offsetWidth + 'px'
+    pill.style.height = el.offsetHeight + 'px'
+    pill.style.transform = `translate(${el.offsetLeft}px,${el.offsetTop}px)`
+    pill.offsetWidth
+    pill.classList.add('on', 'moving')
+  }
+  if (selector) {
+    host.addEventListener('pointerover', e => { const el = e.target.closest(selector); if (el && host.contains(el)) to(el) })
+    host.addEventListener('pointerleave', () => to(null))
+  }
+  return to
+}
+
+// ---- popups
+const open = []
+
+export function closePopups(from = 0) {
+  for (const p of open.splice(from)) p.close()
+}
+export const popupOpen = () => open.length > 0
+
+document.addEventListener('pointerdown', e => {
+  if (!open.length) return
+  const at = open.findLastIndex(p => p.el.contains(e.target))
+  if (at >= 0) return closePopups(at + 1)
+  const anchor = open[0].anchor
+  closePopups()
+  // same button again only closes it
+  if (anchor && anchor.contains?.(e.target)) { e.stopPropagation(); e.preventDefault(); swallow = anchor }
+}, true)
+let swallow = null
+document.addEventListener('click', e => { if (swallow?.contains(e.target)) { e.stopPropagation(); e.preventDefault() } swallow = null }, true)
+addEventListener('blur', () => closePopups())
+addEventListener('resize', () => closePopups())
+
+function place(el, at, side) {
+  const w = el.offsetWidth, t = el.offsetHeight
+  let x, y, origin
+  if (side === 'beside') {
+    const right = at.right + w + 6 < innerWidth
+    x = right ? at.right + 2 : at.left - w - 2
+    y = clamp(at.top - 7, 10, innerHeight - t - 10)
+    origin = `${right ? 0 : 100}% ${at.top - y + 16}px`
+  } else if (at.width === undefined) {
+    x = clamp(at.x, 10, innerWidth - w - 10)
+    y = at.y + t + 10 > innerHeight ? Math.max(10, at.y - t) : at.y
+    origin = `${at.x - x}px ${at.y - y}px`
+  } else {
+    const below = at.bottom + t + 16 < innerHeight || at.top < innerHeight / 3
+    x = clamp(side === 'end' ? at.right - w : side === 'middle' ? at.left + at.width / 2 - w / 2 : at.left, 10, innerWidth - w - 10)
+    y = below ? at.bottom + 7 : Math.max(10, at.top - t - 9)
+    origin = `${at.left + at.width / 2 - x}px ${below ? 0 : 100}%`
+  }
+  el.style.left = x + 'px'
+  el.style.top = y + 'px'
+  el.style.transformOrigin = origin
+}
+
+export function popup(el, at, { side = 'start', onclose, dispose, level = 0 } = {}) {
+  closePopups(level)
+  hideTip()
+  const back = document.activeElement
+  const anchor = at.nodeType ? at : null
+  layer().append(el)
+  place(el, anchor ? at.getBoundingClientRect() : at, side)
+  animate(el, [{ opacity: 0, transform: `scale(.94) translateY(${side === 'beside' ? 0 : -4}px)` }, { opacity: 1, transform: 'none' }])
+  const p = {
+    el, anchor,
+    close() {
+      dispose?.()
+      onclose?.()
+      el.style.pointerEvents = 'none'
+      animate(el, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], motion.fast, { easing: motion.out }).finished.then(() => el.remove(), () => el.remove())
+      if (el.contains(document.activeElement)) back?.focus?.({ preventScroll: true })
+    }
+  }
+  open.push(p)
+  return p
+}
+
+const keyNames = { Return: '↵', Left: '←', Right: '→', Up: '↑', Down: '↓' }
+export const prettyKeys = s => (s || '').split(/[;,] ?/)[0].replace(/\b(Return|Left|Right|Up|Down)\b/g, k => keyNames[k])
+
+// marks the engine doesn't know, by action id
+export const also = {}
+
+// the engine says checked on some items that can't be, those get no mark
+const ticked = i => i?.checkable !== false && i?.checked
+
+// items: engine menu items, or plain { title, run, checked, enabled, subitems }, '-' is a line
+export function menu(items, at, { side, pick, level = 0, onclose, focusFirst = false, arrows } = {}) {
+  let child = null
+  let timer = 0
+  const s = scope(() => {
+    const list = h('div.items')
+    const marks = untracked(() => [...items].some(i => i?.checkable || i?.selectable || ticked(i) || also[i?.id]))
+    const el = h(marks ? 'div.menu.marks' : 'div.menu', { role: 'menu', tabindex: -1 }, list)
+    const to = glide(list)
+    const rows = []
+
+    const openChild = (row, focus) => {
+      clearTimeout(timer)
+      if (child?.row === row) { if (focus) child.menu.first(); return }
+      closePopups(level + 1)
+      child = { row }
+      row.el.setAttribute('aria-expanded', 'true')
+      child.menu = menu(row.item.subitems, row.el, {
+        side: 'beside', pick, level: level + 1, focusFirst: focus, arrows,
+        onclose: () => { row.el.setAttribute('aria-expanded', 'false'); if (child?.row === row) child = null }
+      })
+    }
+
+    let lastLine = true
+    for (const item of [...items]) {
+      if (!item) continue
+      if (item === '-' || (!item.title && !item.id && !item.node)) {
+        if (!lastLine) list.append(h('hr'))
+        lastLine = true
+        continue
+      }
+      lastLine = false
+      if (item.node) { list.append(item.node); continue }
+      if (item.head) { list.append(h('div.head', item.title)); continue }
+      const parent = () => (item.subitems?.length ?? 0) > 0
+      const row = { item }
+      row.el = h('button.item', {
+        role: () => item.checkable || item.selectable || item.checkable === undefined && item.checked !== undefined ? 'menuitemcheckbox' : 'menuitem', tabindex: -1,
+        'aria-checked': () => item.checkable || item.selectable ? String(!!(item.checked || item.selected)) : item.checkable === false || item.checked === undefined || item.checked === false && !item.run ? null : String(!!item.checked),
+        'aria-disabled': () => String(item.enabled === false),
+        'aria-haspopup': () => parent() ? 'menu' : null
+      }, h('span.mark'), h('span', () => item.title), h('span.key', () => parent() ? '' : prettyKeys(item.shortcuts)))
+      const mark = row.el.firstChild
+      effect(() => {
+        const is = ticked(item) || also[item.id]?.() || item.selectable && item.selected
+        mark.replaceChildren(...(is ? [icon(item.selectable ? 'dot' : 'check', 14)] : []))
+      })
+      if (untracked(parent)) row.el.append(icon('right', 14))
+      const choose = () => {
+        if (item.enabled === false) return
+        if (untracked(parent)) return openChild(row, false)
+        closePopups()
+        item.run ? item.run() : pick?.(item)
+      }
+      row.choose = choose
+      row.el.addEventListener('click', choose)
+      row.el.addEventListener('pointerenter', () => {
+        row.el.focus({ preventScroll: true })
+        clearTimeout(timer)
+        timer = setTimeout(() => untracked(parent) && item.enabled !== false ? openChild(row, false) : closePopups(level + 1), 130)
+      })
+      row.el.addEventListener('focus', () => to(row.el))
+      rows.push(row)
+      list.append(row.el)
+    }
+    if (list.lastChild?.tagName === 'HR') list.lastChild.remove()
+
+    let typed = '', typedAt = 0
+    el.addEventListener('keydown', e => {
+      const i = rows.findIndex(r => r.el === document.activeElement)
+      const go = n => rows[(n + rows.length) % rows.length]?.el.focus()
+      const row = rows[i]
+      e.stopPropagation()
+      if (e.key === 'ArrowDown') go(i + 1)
+      else if (e.key === 'ArrowUp') go(i < 0 ? rows.length - 1 : i - 1)
+      else if (e.key === 'Home') go(0)
+      else if (e.key === 'End') go(rows.length - 1)
+      else if (e.key === 'ArrowRight') row && row.item.subitems?.length ? openChild(row, true) : arrows?.(1)
+      else if (e.key === 'ArrowLeft') level ? closePopups(level) : arrows?.(-1)
+      else if (e.key === 'Enter' || e.key === ' ') row && (row.item.subitems?.length ? openChild(row, true) : row.choose())
+      else if (e.key === 'Escape') closePopups(level)
+      else if (e.key === 'Tab') closePopups()
+      else if (e.key.length === 1 && !e.ctrlKey) {
+        const now = performance.now()
+        typed = now - typedAt > 700 ? e.key : typed + e.key
+        typedAt = now
+        const hit = rows.findIndex(r => r.item.title.toLowerCase().startsWith(typed.toLowerCase()))
+        if (hit >= 0) go(hit)
+      } else return
+      e.preventDefault()
+    })
+    return { el, first: () => rows[0]?.el.focus() }
+  })
+
+  const p = popup(s.value.el, at, { side, level, dispose: s.dispose, onclose: () => { clearTimeout(timer); onclose?.() } })
+  focusFirst ? s.value.first() : p.el.focus({ preventScroll: true })
+  return { ...p, first: s.value.first }
+}
+
+// menus the engine builds, loaded right before they show
+export async function engineMenu(name, at, prepare, options = {}) {
+  const model = engine(name)
+  if (!model) return
+  prepare?.(model)
+  await model.$call('load')
+  const items = model.items ?? []
+  if (items.length) menu(items, at, { pick: item => model.$do('handleMenuItem', item.id), ...options })
+}
+
+// ---- parts
+export function button(name, label, run, { cls = '', keys, on, enabled, size = 20, text = false, ...props } = {}) {
+  return h('button.btn' + (text ? '' : '.icon-only') + cls, {
+    'aria-label': label, 'data-tip': text ? null : label, 'data-keys': keys ?? null, onclick: run,
+    ...(on ? { class: () => on() ? 'on' : '', 'aria-pressed': () => String(!!on()) } : {}),
+    ...(enabled ? { disabled: () => !enabled() } : {}), ...props
+  }, name ? icon(name, size) : null, text ? h('span', label) : null)
+}
+
+export function toggle(label, get, set) {
+  return h('button.switch', { role: 'switch', 'aria-label': label, 'aria-checked': () => String(!!get()), onclick: e => { e.stopPropagation(); set(!untracked(get)) } })
+}
+
+// drag, wheel and arrows, double click puts it back to its default
+export function slider({ label, min, max, get, set, done, reset, zero = min, step = 1, show = v => v, curve = 1 }) {
+  const to = v => Math.pow(clamp((v - min) / (max - min), 0, 1), curve)
+  const from = p => min + Math.pow(p, 1 / curve) * (max - min)
+  let held = false
+  const local = signal(null)
+  const value = () => local() ?? get()
+  const el = h('div.slider', {
+    role: 'slider', tabindex: 0, 'aria-label': label, 'aria-valuemin': min, 'aria-valuemax': max,
+    'aria-valuenow': () => Math.round(value() * 10) / 10, 'aria-valuetext': () => String(show(value())), style: () => ({ '--v': to(value()), '--z': to(zero) }),
+    onpointerdown(e) {
+      if (e.button) return
+      e.stopPropagation()
+      held = true
+      el.setPointerCapture(e.pointerId)
+      el.classList.add('held')
+      move(e)
+    },
+    onpointermove(e) { if (held) move(e) },
+    onpointerup: end, onpointercancel: end,
+    ondblclick(e) { e.stopPropagation(); if (reset !== undefined) commit(reset) },
+    onwheel(e) { e.preventDefault(); e.stopPropagation(); commit(value() - Math.sign(e.deltaY) * step) },
+    onkeydown(e) {
+      const d = { ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step, PageUp: step * 5, PageDown: -step * 5 }[e.key]
+      if (d) commit(untracked(value) + d)
+      else if (e.key === 'Home') commit(min)
+      else if (e.key === 'End') commit(max)
+      else return
+      e.preventDefault(); e.stopPropagation()
+    }
+  }, h('div.rail'), h('div.fill'), h('div.knob'))
+  function move(e) {
+    const r = el.getBoundingClientRect()
+    let v = from(clamp((e.clientX - r.left) / r.width, 0, 1))
+    if (Math.abs(to(v) - to(zero)) < .025) v = zero
+    local(v)
+    set(v)
+  }
+  function end() {
+    if (!held) return
+    held = false
+    el.classList.remove('held')
+    const v = local.peek()
+    if (v !== null) (done ?? set)(v)
+    setTimeout(() => local(null), 60)
+  }
+  function commit(v) { (done ?? set)(clamp(v, min, max)) }
+  return el
+}
+
+// text that turns into a field
+export function textField(value, { onset, oncancel, cls = '', label, select = true }) {
+  let over = false
+  const finish = ok => { if (over) return; over = true; ok ? onset(input.value) : oncancel?.() }
+  const input = h('input' + cls, {
+    value, spellcheck: false, 'aria-label': label ?? null,
+    onkeydown(e) { e.stopPropagation(); if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false) },
+    onblur() { finish(true) }, onpointerdown: e => e.stopPropagation(), ondblclick: e => e.stopPropagation()
+  })
+  requestAnimationFrame(() => { input.focus(); if (select) input.select() })
+  return input
+}
+
+// ---- time, same formats and order as the engine
+const F = (name, parts, extra = {}) => ({ name, parts, ...extra })
+const HMS = [['h', 3600], ['m', 60], ['s', 1]]
+export const TIME_FORMATS = [
+  F('seconds', [], { sec: 0 }), F('seconds + milliseconds', [], { sec: 3 }),
+  F('hh:mm:ss', HMS), F('dd:hh:mm:ss', [['d', 86400], ...HMS]),
+  F('hh:mm:ss + hundredths', HMS, { frac: 100 }), F('hh:mm:ss + milliseconds', HMS, { frac: 1000 }),
+  F('hh:mm:ss + samples', HMS, { frames: 'rate', unit: 'samples' }), F('samples', [], { count: 'rate', unit: 'samples' }),
+  F('hh:mm:ss + film frames (24 fps)', HMS, { frames: 24, unit: 'frames' }), F('Film frames (24 fps)', [], { count: 24, unit: 'frames' }),
+  F('hh:mm:ss + NTSC drop frames', HMS, { frames: 30, unit: 'frames', drop: true }),
+  F('hh:mm:ss + NTSC non-drop frames', HMS, { frames: 30, unit: 'frames', scale: .999000999 }), F('NTSC frames', [], { count: 29.97002997, unit: 'frames' }),
+  F('hh:mm:ss + PAL frames (25 fps)', HMS, { frames: 25, unit: 'frames' }), F('PAL frames (25 fps)', [], { count: 25, unit: 'frames' }),
+  F('hh:mm:ss + CDDA frames (75 fps)', HMS, { frames: 75, unit: 'frames' }), F('CDDA frames (75 fps)', [], { count: 75, unit: 'frames' }),
+  F('bar:beat', [], { beats: 0 }), F('bar:beat:tick', [], { beats: 16 })
+]
+
+// -> [[digits, unit], ...]
+export function timeParts(t, format, o) {
+  const f = TIME_FORMATS[format] ?? TIME_FORMATS[5]
+  const rate = o.sampleRate || 44100
+  t = Math.max(0, t || 0)
+  const e = 1 + Math.max(1, t) * 2.3e-16
+  const p2 = (v, n = 2) => String(Math.floor(v)).padStart(n, '0')
+  if (f.beats !== undefined) {
+    const beat = 60 / (o.tempo || 120) * 4 / (o.lowerTimeSignature || 4)
+    const bar = beat * (o.upperTimeSignature || 4)
+    const bars = Math.floor(t * e / bar), rest = t - bars * bar, beats = Math.floor(rest * e / beat + 1e-9)
+    const out = [[p2(bars + 1, 3), ':'], [p2(beats + 1), f.beats ? ':' : '']]
+    if (f.beats) out.push([p2((rest - beats * beat) / (beat * (o.lowerTimeSignature || 4) / f.beats) + 1 + 1e-9), ''])
+    return out
+  }
+  if (f.count) return [[Math.floor(t * (f.count === 'rate' ? rate : f.count) + .5).toLocaleString('en-US'), f.unit]]
+  if (f.sec !== undefined) return [[(f.sec ? t : Math.floor(t)).toLocaleString('en-US', { minimumFractionDigits: f.sec, maximumFractionDigits: f.sec, minimumIntegerDigits: 3 }), 's']]
+  if (f.scale) t *= f.scale
+  if (f.drop) {
+    // two frame numbers skipped each minute, not on every tenth
+    let n = Math.floor(t * 29.97002997 + 1e-6)
+    const d = Math.floor(n / 17982), m = n % 17982
+    n += 18 * d + (m > 1 ? 2 * Math.floor((m - 2) / 1798) : 0)
+    const s = Math.floor(n / 30)
+    return [[p2(s / 3600), 'h'], [p2(s / 60 % 60), 'm'], [p2(s % 60), 's'], [p2(n % 30), 'frames']]
+  }
+  if (f.frac) t = Math.floor(t * f.frac * e + 1e-6) / f.frac
+  const out = []
+  let rest = t
+  for (const [unit, size] of f.parts) {
+    const v = Math.floor(rest * e / size + 1e-9)
+    rest = Math.max(0, rest - v * size)
+    out.push([p2(v), unit])
+  }
+  if (f.frac) { out.at(-1)[1] = '.'; out.push([p2(rest * f.frac + .5, String(f.frac).length - 1), 's']) }
+  if (f.frames) out.push([p2(rest * (f.frames === 'rate' ? rate : f.frames) + 1e-6, f.frames === 'rate' ? 5 : 2), f.unit])
+  return out
+}
+export const timeText = (t, format, o) => timeParts(t, format, o).map(([d, u]) => d + (u === '.' || u === ':' ? u : u ? ' ' + u + ' ' : '')).join('').trim()
+
+// '1:02.5', '62.5', '1h 2m 3s', '1 2 3' or bar:beat, whatever fits the format
+export function readTime(text, format, o) {
+  const f = TIME_FORMATS[format] ?? TIME_FORMATS[5]
+  const units = [...text.matchAll(/([\d.,]+)\s*([dhms])(?![a-z])/gi)]
+  if (units.length && !f.frames) return units.reduce((s, [, v, u]) => s + parseFloat(v) * { d: 86400, h: 3600, m: 60, s: 1 }[u.toLowerCase()], 0)
+  const n = text.replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(\.\d+)?/g)?.map(Number)
+  if (!n?.length) return null
+  if (f.count) return n[0] / (f.count === 'rate' ? o.sampleRate || 44100 : f.count)
+  if (f.beats !== undefined) {
+    const beat = 60 / (o.tempo || 120) * 4 / (o.lowerTimeSignature || 4)
+    return Math.max(0, n[0] - 1) * beat * (o.upperTimeSignature || 4) + Math.max(0, (n[1] ?? 1) - 1) * beat + Math.max(0, (n[2] ?? 1) - 1) * beat * (o.lowerTimeSignature || 4) / 16
+  }
+  let extra = 0
+  if (f.frames && n.length > f.parts.length) extra = n.pop() / (f.frames === 'rate' ? o.sampleRate || 44100 : f.frames)
+  return n.reduce((s, v) => s * 60 + v, 0) + extra
+}

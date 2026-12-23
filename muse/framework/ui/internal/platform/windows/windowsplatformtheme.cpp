@@ -83,6 +83,11 @@ bool WindowsPlatformTheme::isGlobalMenuAvailable() const
     return false;
 }
 
+bool WindowsPlatformTheme::isReducedMotion() const
+{
+    return !m_uiSettings.AnimationsEnabled();
+}
+
 Notification WindowsPlatformTheme::platformThemeChanged() const
 {
     return m_isSystemThemeDark.notification;

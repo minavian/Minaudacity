@@ -25,6 +25,7 @@ import QtQuick
 import QtQuick.Controls
 
 import Muse.Ui
+import Muse.UiComponents
 
 RadioDelegate {
     id: root
@@ -46,6 +47,10 @@ RadioDelegate {
     property color normalColor: transparent ? "transparent" : ui.theme.buttonColor
     property color hoverHitColor: ui.theme.buttonColor
     property color checkedColor: ui.theme.accentColor
+
+    // the group draws the picked state then, so it can slide
+    readonly property bool usesSlidingPill: ListView.view instanceof RadioButtonGroup
+    readonly property color contentColor: checked ? ui.theme.contrastColor(checkedColor) : ui.theme.fontPrimaryColor
 
     property alias navigation: navCtrl
     property alias navigationFocusBorder: navigationFocusBorder
@@ -114,32 +119,37 @@ RadioDelegate {
             navigationCtrl: navCtrl
         }
 
-        color: root.checked ? root.checkedColor : root.normalColor
-        opacity: ui.theme.buttonOpacityNormal
+        color: root.checked ? (root.usesSlidingPill ? "transparent" : root.checkedColor) : root.normalColor
+        opacity: root.checked ? 1 : ui.theme.buttonOpacityNormal
 
         border.width: ui.theme.borderWidth
         border.color: ui.theme.strokeColor
-        radius: 2
+        radius: height / 2
+
+        scale: root.pressed ? 0.96 : 1
+
+        Behavior on opacity { MotionNumber { duration: ui.theme.motionFast } }
+        Behavior on scale { MotionNumber { duration: ui.theme.motionFast } }
 
         states: [
             State {
                 name: "HOVERED"
-                when: root.hovered && !root.pressed
+                when: root.hovered && !root.pressed && !root.checked
 
                 PropertyChanges {
                     target: backgroundRect
-                    color: root.checked ? root.checkedColor : root.hoverHitColor
+                    color: root.hoverHitColor
                     opacity: ui.theme.buttonOpacityHover
                 }
             },
 
             State {
                 name: "PRESSED"
-                when: root.pressed
+                when: root.pressed && !root.checked
 
                 PropertyChanges {
                     target: backgroundRect
-                    color: root.checked ? root.checkedColor : root.hoverHitColor
+                    color: root.hoverHitColor
                     opacity: ui.theme.buttonOpacityHit
                 }
             }
@@ -167,6 +177,9 @@ RadioDelegate {
             StyledIconLabel {
                 iconCode: root.iconCode
                 font.pixelSize: root.iconFontSize
+                color: root.contentColor
+
+                Behavior on color { MotionColor {} }
             }
         }
 
@@ -176,6 +189,9 @@ RadioDelegate {
             StyledTextLabel {
                 text: root.text
                 maximumLineCount: 1
+                color: root.contentColor
+
+                Behavior on color { MotionColor {} }
             }
         }
     }

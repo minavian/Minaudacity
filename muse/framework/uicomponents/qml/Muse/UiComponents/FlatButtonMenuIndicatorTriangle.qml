@@ -21,26 +21,18 @@
  */
 import QtQuick
 
-Canvas {
-    readonly property color fillColor: ui.theme.fontPrimaryColor
-    onFillColorChanged: {
-        requestPaint()
-    }
+// small dot, says there's a menu behind this button
+Rectangle {
+    property color fillColor: ui.theme.fontPrimaryColor
 
-    width: 4
-    height: 4
+    width: 3
+    height: 3
+    radius: 1.5
 
-    anchors.margins: 2
-    anchors.right: parent.right
+    color: fillColor
+    opacity: 0.7
+
+    anchors.bottomMargin: 4
+    anchors.horizontalCenter: parent.horizontalCenter
     anchors.bottom: parent.bottom
-
-    onPaint: {
-        const ctx = getContext("2d");
-        ctx.fillStyle = fillColor;
-        ctx.moveTo(width, 0);
-        ctx.lineTo(width, height);
-        ctx.lineTo(0, height);
-        ctx.closePath();
-        ctx.fill();
-    }
 }

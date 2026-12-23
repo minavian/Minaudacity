@@ -36,7 +36,7 @@ Loader {
     property int itemWidth: 0
     property int itemHeight: 0
 
-    property color itemColor: ui.theme.buttonColor
+    property color itemColor: "transparent"
     property color backgroundColor: ui.theme.popupBackgroundColor
 
     property alias dropdown: loader.item

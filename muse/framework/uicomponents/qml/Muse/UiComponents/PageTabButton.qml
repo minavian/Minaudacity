@@ -36,7 +36,7 @@ RadioDelegate {
     readonly property bool isVertical: orientation === Qt.Vertical
 
     property font normalStateFont: ui.theme.largeBodyFont
-    property font selectedStateFont: ui.theme.largeBodyBoldFont
+    property font selectedStateFont: ui.theme.largeBodyFont
 
     property alias navigation: navCtrl
 
@@ -68,65 +68,33 @@ RadioDelegate {
         onTriggered: root.toggled()
     }
 
+    // read by the group for the sliding pill
+    readonly property bool usesSlidingPill: ListView.view instanceof RadioButtonGroup
+    property color checkedColor: ui.theme.accentColor
+    readonly property real radius: height / 2
+    readonly property color contentColor: checked ? ui.theme.contrastColor(checkedColor) : ui.theme.fontPrimaryColor
+
     background: Rectangle {
         id: backgroundRect
         anchors.fill: parent
 
-        color: ui.theme.backgroundPrimaryColor
-        opacity: ui.theme.buttonOpacityNormal
+        radius: root.radius
 
-        border.color: navCtrl.highlight ? ui.theme.fontPrimaryColor : ui.theme.strokeColor
-        border.width: navCtrl.highlight ? ui.theme.navCtrlBorderWidth : ui.theme.borderWidth
+        color: root.checked && !root.usesSlidingPill ? root.checkedColor : ui.theme.buttonColor
+        opacity: root.checked && !root.usesSlidingPill ? 1 : 0
 
-        Rectangle {
-            id: line
-            color: ui.theme.accentColor
-            visible: false
-            anchors.margins: backgroundRect.border.width
+        Behavior on opacity { MotionNumber { duration: ui.theme.motionFast } }
+    }
 
-            states: [
-                State {
-                    name: "vertical"
-                    when: root.isVertical
-
-                    AnchorChanges {
-                        target: line
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                    }
-
-                    PropertyChanges {
-                        target: line
-                        height: 2
-                    }
-                },
-
-                State {
-                    name: "horizontal"
-                    when: !root.isVertical
-
-                    AnchorChanges {
-                        target: line
-                        anchors.top: parent.top
-                        anchors.left: parent.left
-                        anchors.bottom: parent.bottom
-                    }
-
-                    PropertyChanges {
-                        target: line
-                        width: 2
-                    }
-                }
-            ]
-        }
+    NavigationFocusBorder {
+        navigationCtrl: navCtrl
+        radius: root.radius + 2
     }
 
     contentItem: Item {
         anchors.fill: parent
         anchors.leftMargin: root.leftPadding
         anchors.rightMargin: root.rightPadding
-        anchors.bottomMargin: root.isVertical ? 2 : 0
 
         implicitWidth: root.leftPadding + contentRow.implicitWidth + root.rightPadding
         implicitHeight: contentRow.implicitHeight
@@ -159,8 +127,12 @@ RadioDelegate {
                 anchors.verticalCenter: parent.verticalCenter
 
                 horizontalAlignment: root.isVertical ? Text.AlignHCenter : Text.AlignLeft
-                font: root.normalStateFont
+                font: root.checked ? root.selectedStateFont : root.normalStateFont
+                color: root.contentColor
                 text: root.title
+
+                Behavior on color { MotionColor {} }
+
                 width: Math.max(textMetricsNormal.advanceWidth, textMetricsSelected.advanceWidth)
 
                 visible: !root.iconOnly
@@ -177,7 +149,6 @@ RadioDelegate {
 
             PropertyChanges {
                 target: backgroundRect
-                color: ui.theme.buttonColor
                 opacity: ui.theme.buttonOpacityHover
             }
         },
@@ -188,29 +159,7 @@ RadioDelegate {
 
             PropertyChanges {
                 target: backgroundRect
-                color: ui.theme.buttonColor
                 opacity: ui.theme.buttonOpacityHit
-            }
-        },
-
-        State {
-            name: "SELECTED"
-            when: root.checked
-
-            PropertyChanges {
-                target: backgroundRect
-                color: Utils.colorWithAlpha(ui.theme.accentColor, 0.1)
-                opacity: 1.0
-            }
-
-            PropertyChanges {
-                target: line
-                visible: true
-            }
-
-            PropertyChanges {
-                target: textLabel
-                font: root.selectedStateFont
             }
         }
     ]

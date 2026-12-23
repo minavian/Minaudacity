@@ -38,48 +38,21 @@ AppWindow {
 
     FramelessWindowModel {
         id: framelessWindowModel
-
-        titleBarMoveArea: appTitleBar.titleMoveAreaRect
     }
 
     Component.onCompleted: {
         framelessWindowModel.init()
-        window.init()
     }
 
-    AppTitleBar {
-        id: appTitleBar
+    // closing waits for the answer
+    readonly property bool asking: webShell.asking
 
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
+    // the whole interface, title bar included, is the web page
+    WebShell {
+        id: webShell
 
-        height: 32
-        title: root.title
-
-        windowVisibility: root.visibility
+        anchors.fill: parent
 
         appWindow: root
-
-        onShowWindowMinimizedRequested: {
-            root.showMinimizedWithSavePreviousState()
-        }
-
-        onToggleWindowMaximizedRequested: {
-            root.toggleMaximized()
-        }
-
-        onCloseWindowRequested: {
-            root.close()
-        }
-    }
-
-    WindowContent {
-        id: window
-
-        anchors.top: appTitleBar.bottom
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
     }
 }

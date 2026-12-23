@@ -63,6 +63,11 @@ PopupView::PopupView(QQuickItem* parent)
 
     setShowArrow(true);
     setPadding(12);
+
+    m_closeTimer.setSingleShot(true);
+    connect(&m_closeTimer, &QTimer::timeout, this, [this]() {
+        closeNow(m_forceOnClose);
+    });
 }
 
 PopupView::~PopupView()
@@ -129,6 +134,9 @@ void PopupView::beforeOpen()
 
 void PopupView::onHidden()
 {
+    m_closeTimer.stop();
+    setIsClosing(false);
+
     WindowView::onHidden();
 
     if (m_closeController) {
@@ -317,7 +325,61 @@ void PopupView::setPadding(int padding)
     emit paddingChanged(m_padding);
 }
 
+int PopupView::closeDuration() const
+{
+    return m_closeDuration;
+}
+
+void PopupView::setCloseDuration(int duration)
+{
+    if (m_closeDuration == duration) {
+        return;
+    }
+
+    m_closeDuration = duration;
+    emit closeDurationChanged(m_closeDuration);
+}
+
+bool PopupView::isClosing() const
+{
+    return m_isClosing;
+}
+
+void PopupView::setIsClosing(bool isClosing)
+{
+    if (m_isClosing == isClosing) {
+        return;
+    }
+
+    m_isClosing = isClosing;
+    emit isClosingChanged(m_isClosing);
+}
+
+void PopupView::open()
+{
+    // opened again while it was still fading out, keep it
+    m_closeTimer.stop();
+    setIsClosing(false);
+
+    WindowView::open();
+}
+
 void PopupView::close(bool force)
+{
+    if (m_closeDuration <= 0 || !isOpened()) {
+        closeNow(force);
+        return;
+    }
+
+    m_forceOnClose = force;
+
+    if (!m_isClosing) {
+        setIsClosing(true);
+        m_closeTimer.start(m_closeDuration);
+    }
+}
+
+void PopupView::closeNow(bool force)
 {
     if (m_closeController) {
         m_closeController->setCanClose(true);

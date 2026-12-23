@@ -149,8 +149,10 @@ Item {
             border.width: ui.theme.borderWidth
             border.color: ui.theme.strokeColor
             color: ui.theme.buttonColor
-            radius: 3
-            opacity: 0.7
+            radius: Math.min(height / 2, ui.theme.radiusSmall + 2)
+            opacity: ui.theme.buttonOpacityNormal
+
+            Behavior on opacity { MotionNumber { duration: ui.theme.motionFast } }
 
             NavigationFocusBorder { navigationCtrl: navCtrl }
         }
@@ -196,6 +198,9 @@ Item {
                     StyledIconLabel {
                         Layout.alignment: Qt.AlignVCenter
                         iconCode: IconCode.SMALL_ARROW_DOWN
+
+                        rotation: dropdownLoader.isOpened && !dropdownLoader.dropdown?.isClosing ? 180 : 0
+                        Behavior on rotation { MotionNumber {} }
                     }
                 }
             }

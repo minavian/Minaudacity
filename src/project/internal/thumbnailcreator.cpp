@@ -1,6 +1,7 @@
 #include "thumbnailcreator.h"
 
 #include <QEventLoop>
+#include <QTimer>
 
 using namespace au::project;
 
@@ -19,9 +20,14 @@ std::optional<std::vector<uint8_t> > ThumbnailCreator::createThumbnail()
     std::optional<std::vector<uint8_t> > result;
     QEventLoop loop;
     m_thumbnailCreated.onReceive(this, [&loop, &result](std::vector<uint8_t> data) {
-        result = std::move(data);
+        if (!data.empty()) {
+            result = std::move(data);
+        }
         loop.quit();
     });
+
+    // saving never waits on the picture for long
+    QTimer::singleShot(1500, &loop, &QEventLoop::quit);
 
     m_createThumbnailRequested.notify();
     loop.exec();

@@ -23,6 +23,8 @@
 
 #include <qqmlintegration.h>
 
+#include <QTimer>
+
 #include "windowview.h"
 
 #include "internal/popupviewclosecontroller.h"
@@ -63,6 +65,10 @@ class PopupView : public WindowView
     Q_PROPERTY(int arrowX READ arrowX WRITE setArrowX NOTIFY arrowXChanged)
     Q_PROPERTY(int arrowY READ arrowY WRITE setArrowY NOTIFY arrowYChanged)
     Q_PROPERTY(int padding READ padding WRITE setPadding NOTIFY paddingChanged)
+
+    // ms the content gets to fade out before the window goes, 0 closes right away
+    Q_PROPERTY(int closeDuration READ closeDuration WRITE setCloseDuration NOTIFY closeDurationChanged)
+    Q_PROPERTY(bool isClosing READ isClosing NOTIFY isClosingChanged)
 
 public:
     explicit PopupView(QQuickItem* parent = nullptr);
@@ -118,6 +124,11 @@ public:
     int padding() const;
     void setPadding(int padding);
 
+    int closeDuration() const;
+    void setCloseDuration(int duration);
+    bool isClosing() const;
+
+    void open() override;
     void close(bool force = false) override;
 
     Q_INVOKABLE void repositionWindowIfNeed() override;
@@ -136,6 +147,9 @@ signals:
     void arrowXChanged(int arrowX);
     void arrowYChanged(int arrowY);
     void paddingChanged(int padding);
+
+    void closeDurationChanged(int duration);
+    void isClosingChanged(bool isClosing);
 
 protected:
     void initView() override;
@@ -163,6 +177,14 @@ private:
     int m_arrowX = 0;
     int m_arrowY = 0;
     int m_padding = 0;
+
+    void setIsClosing(bool isClosing);
+    void closeNow(bool force);
+
+    int m_closeDuration = 0;
+    bool m_isClosing = false;
+    bool m_forceOnClose = false;
+    QTimer m_closeTimer;
 
     PopupViewCloseController* m_closeController = nullptr;
 };

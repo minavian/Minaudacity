@@ -51,6 +51,10 @@ PopupView {
     contentHeight: content.contentBodyHeight
 
     closePolicies: PopupView.CloseOnPressOutsideParent
+    closeDuration: content.animationEnabled ? ui.theme.motionFast : 0
+
+    showArrow: false
+    padding: 6
 
     x: root.isPlacementVertical ? (root.parent.width / 2) - (root.width / 2) : root.parent.width
     y: root.isPlacementVertical ? root.parent.height : (root.parent.height / 2) - (root.height / 2)
@@ -89,6 +93,7 @@ PopupView {
         arrowY: root.arrowY
         popupPosition: root.popupPosition
         isOpened: root.isOpened
+        isClosing: root.isClosing
 
         enabled: root.isOpened
 

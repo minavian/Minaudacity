@@ -72,7 +72,7 @@ FocusScope {
     RowLayout {
         id: contentRow
         width: Math.min(implicitWidth, parent.width)
-        spacing: 6
+        spacing: 10
 
         Rectangle {
             id: buttonBackground
@@ -80,42 +80,37 @@ FocusScope {
             implicitHeight: 20
             implicitWidth: 36
 
-            color: root.checked ? ui.theme.accentColor : ui.theme.buttonColor
+            color: root.checked
+                   ? ui.theme.accentColor
+                   : Utils.colorWithAlpha(ui.theme.fontPrimaryColor, mouseArea.containsMouse ? 0.26 : 0.18)
+
+            Behavior on color { MotionColor { duration: ui.theme.motionBase } }
 
             border.width: ui.theme.borderWidth
             border.color: ui.theme.strokeColor
-            radius: root.height / 2
+            radius: height / 2
 
             NavigationFocusBorder {
                 navigationCtrl: navCtrl
             }
 
-            StyledRectangularShadow {
-                anchors.fill: buttonHandle
-                offset.y: 1
-                blur: 4
-                radius: buttonHandle.radius
-            }
-
             Rectangle {
                 id: buttonHandle
 
-                readonly property int margins: 2
+                readonly property int margins: 3
 
                 anchors.verticalCenter: parent.verticalCenter
                 x: root.checked ? parent.width - width - margins : margins
-                width: height
+                // stretches a bit while held
+                width: height + (mouseArea.pressed ? 4 : 0)
                 height: parent.height - margins * 2
 
-                radius: width / 2
-                color: "#FFFFFF"
+                radius: height / 2
+                color: root.checked ? ui.theme.accentTextColor : ui.theme.fontPrimaryColor
 
-                Behavior on x {
-                    NumberAnimation {
-                        duration: 100
-                        easing.type: Easing.OutCubic
-                    }
-                }
+                Behavior on x { MotionNumber {} }
+                Behavior on width { MotionNumber {} }
+                Behavior on color { MotionColor {} }
             }
         }
 

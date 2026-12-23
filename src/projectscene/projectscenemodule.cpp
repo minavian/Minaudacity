@@ -45,6 +45,7 @@
 #include "view/tracksitemsview/tracklabelslayoutmanager.h"
 #include "view/tracksitemsview/tracklabelitem.h"
 #include "view/tracksitemsview/waveview.h"
+#include "view/tracksitemsview/au3/wavepeaks.h"
 #include "view/tracksitemsview/clipcontextmenumodel.h"
 #include "view/tracksitemsview/multiclipcontextmenumodel.h"
 #include "view/tracksitemsview/labelcontextmenumodel.h"
@@ -141,6 +142,7 @@ void ProjectSceneModule::registerUiTypes()
     qmlRegisterUncreatableType<DirectionType>("Audacity.ProjectScene", 1, 0, "Direction", "Not creatable from QML");
 
     // common
+    qmlRegisterType<WavePeaks>("Audacity.ProjectScene", 1, 0, "WavePeaks");
     qmlRegisterType<TracksViewStateModel>("Audacity.ProjectScene", 1, 0, "TracksViewStateModel");
     qmlRegisterType<TrackViewStateModel>("Audacity.ProjectScene", 1, 0, "TrackViewStateModel");
     qmlRegisterType<CustomCursor>("Audacity.ProjectScene", 1, 0, "CustomCursor");

@@ -27,6 +27,7 @@ Audacity is a registered trademark of its owner. The name is used here only to s
 | Audacity | https://github.com/audacity/audacity | tag `Audacity-4.0.2`, commit `747249776` |
 | Muse framework, in `muse/` | https://github.com/musescore/muse_framework | commit `dc29e8c4dde7bb7de379f74f19a71034e889099f` |
 | Dependency recipes, in `muse_deps/` | https://github.com/musescore/muse_deps | commit `bf433c8f4f6f9d9897aa78d9fddcb2bbd02e42dc`, unmodified |
+| Microsoft WebView2 SDK, used by the Windows build | https://www.nuget.org/packages/Microsoft.Web.WebView2 | 1.0.4370.26, unmodified |
 
 The Muse framework was a git submodule. It is now a normal folder here, since some of its files are changed.
 
@@ -39,4 +40,45 @@ Changed on 2026-12-23:
 - The update checker, usage reporting and the startup promotions are off.
 - Minaudacity does not take over `audacity://` links from an installed Audacity.
 
+Changed on 2026-12-24:
+
+- The interface on Windows is redesigned and rebuilt as a web page shown with Microsoft Edge WebView2. The page is part of the app and nothing in it is loaded from the internet. The audio engine underneath is still Audacity's.
+- Effect windows, the plugin manager, the label editor and a few other windows still use Qt, with a new look.
+- New tracks start in a neutral color, and spectrograms start in gray. Both can be changed in the app.
+- On Windows the "Restore the default layout" menu item is gone, since there are no movable panels.
+
 The git history lists every changed file.
+
+## WebView2 SDK license
+
+A small part of the WebView2 SDK is built into the Windows app. It comes with this license:
+
+```text
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * The name of Microsoft Corporation, or the names of its contributors
+may not be used to endorse or promote products derived from this
+software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```

@@ -46,7 +46,8 @@ Loader {
     }
 
     function toggleOpened() {
-        if (loader.isOpened || prv.pendingOpen) {
+        const isClosing = loader.isOpened && loader.popup.isClosing
+        if (!isClosing && (loader.isOpened || prv.pendingOpen)) {
             close()
             return
         }

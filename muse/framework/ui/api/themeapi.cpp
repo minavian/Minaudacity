@@ -22,6 +22,8 @@
 
 #include "themeapi.h"
 
+#include <cmath>
+
 using namespace muse::ui;
 using namespace muse::api;
 
@@ -81,6 +83,7 @@ void ThemeApi::initThemeValues()
     m_itemOpacityDisabled = themeValues[ITEM_OPACITY_DISABLED].toReal();
 
     m_extra = configuration()->currentTheme().extra;
+    m_reducedMotion = configuration()->isReducedMotion();
 }
 
 void ThemeApi::update()
@@ -285,6 +288,73 @@ int ThemeApi::tooltipDelay() const
     return configuration()->tooltipDelay();
 }
 
+QColor ThemeApi::accentTextColor() const
+{
+    return contrastColor(m_accentColor);
+}
+
+QColor ThemeApi::signalColor() const
+{
+    return m_extra.value("signal_color", m_accentColor).value<QColor>();
+}
+
+QColor ThemeApi::stageColor() const
+{
+    return m_extra.value("stage_color", m_backgroundSecondaryColor).value<QColor>();
+}
+
+QColor ThemeApi::contrastColor(const QColor& background) const
+{
+    static const QColor ink("#141413");
+    static const QColor paper("#F4F3F0");
+
+    // wcag luminance, the two are even at about .18
+    const auto linear = [](float c) {
+        return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+    };
+
+    const float luminance = 0.2126f * linear(background.redF())
+                            + 0.7152f * linear(background.greenF())
+                            + 0.0722f * linear(background.blueF());
+
+    return luminance > 0.18f ? ink : paper;
+}
+
+qreal ThemeApi::radiusSmall() const
+{
+    return 8;
+}
+
+qreal ThemeApi::radiusMedium() const
+{
+    return 14;
+}
+
+qreal ThemeApi::radiusLarge() const
+{
+    return 22;
+}
+
+int ThemeApi::motionFast() const
+{
+    return m_reducedMotion ? 0 : 120;
+}
+
+int ThemeApi::motionBase() const
+{
+    return m_reducedMotion ? 0 : 200;
+}
+
+int ThemeApi::motionSlow() const
+{
+    return m_reducedMotion ? 0 : 320;
+}
+
+QFont ThemeApi::displayFont() const
+{
+    return m_displayFont;
+}
+
 void ThemeApi::initUiFonts()
 {
     setupUiFonts();
@@ -334,9 +404,9 @@ void ThemeApi::setupUiFonts()
         { &m_largeBodyBoldFont, { QFont::DemiBold, FontSizeType::BODY_LARGE } },
         { &m_tabFont, { QFont::Normal, FontSizeType::TAB } },
         { &m_tabBoldFont, { QFont::DemiBold, FontSizeType::TAB } },
-        { &m_headerFont, { QFont::Normal, FontSizeType::HEADER } },
-        { &m_headerBoldFont, { QFont::DemiBold, FontSizeType::HEADER } },
-        { &m_titleBoldFont, { QFont::DemiBold, FontSizeType::TITLE } },
+        { &m_headerFont, { QFont::Light, FontSizeType::HEADER } },
+        { &m_headerBoldFont, { QFont::Normal, FontSizeType::HEADER } },
+        { &m_titleBoldFont, { QFont::Light, FontSizeType::TITLE } },
     };
 
     for (const auto& [font, fontConfig] : fonts) {
@@ -347,6 +417,15 @@ void ThemeApi::setupUiFonts()
         font->setFamily(QString::fromStdString(family));
         font->setWeight(fontConfig.weight);
     }
+
+    // big type is light and a bit tighter, size does the talking
+    for (QFont* font : { &m_headerFont, &m_headerBoldFont, &m_titleBoldFont }) {
+        font->setLetterSpacing(QFont::PercentageSpacing, 98);
+    }
+
+    m_displayFont = m_titleBoldFont;
+    m_displayFont.setPixelSize(configuration()->fontSize(FontSizeType::BODY) * 4);
+    m_displayFont.setLetterSpacing(QFont::PercentageSpacing, 96);
 }
 
 void ThemeApi::setupIconsFont()
@@ -374,7 +453,7 @@ void ThemeApi::setupMusicTextFont()
 
 void ThemeApi::calculateDefaultButtonSize()
 {
-    constexpr qreal MINIMUM_BUTTON_SIZE = 30.0;
+    constexpr qreal MINIMUM_BUTTON_SIZE = 32.0;
     constexpr qreal BUTTON_PADDING = 8.0;
 
     QFontMetricsF bodyFontMetrics(m_bodyFont);

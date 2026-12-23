@@ -50,7 +50,7 @@ TabButton {
     leftPadding: 0
     rightPadding: 0
 
-    font: isCurrent ? ui.theme.largeBodyBoldFont : ui.theme.largeBodyFont
+    font: ui.theme.largeBodyFont
 
     onPressed: {
         navigation.requestActiveByInteraction()
@@ -85,27 +85,16 @@ TabButton {
         id: textLabel
         text: root.text
         font: root.font
-        opacity: 0.75
+        opacity: 0.55
+
+        Behavior on opacity { MotionNumber { duration: ui.theme.motionFast } }
         displayTruncatedTextOnHover: true
     }
 
     background: Item {
-        implicitHeight: 32
+        implicitHeight: 36
 
         NavigationFocusBorder { navigationCtrl: navCtrl }
-
-        Rectangle {
-            id: selectedUnderline
-
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-
-            height: 2
-
-            visible: isCurrent
-            color: ui.theme.accentColor
-        }
     }
 
     states: [

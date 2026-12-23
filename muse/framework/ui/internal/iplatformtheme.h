@@ -47,6 +47,9 @@ public:
 
     virtual bool isGlobalMenuAvailable() const = 0;
 
+    // only windows tells us for now
+    virtual bool isReducedMotion() const { return false; }
+
     virtual void applyPlatformStyleOnAppForTheme(const ThemeCode& themeCode) = 0;
     virtual void applyPlatformStyleOnWindowForTheme(QWindow* window, const ThemeCode& themeCode) = 0;
 };

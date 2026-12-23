@@ -43,8 +43,8 @@ FocusScope {
 
     signal toggled()
 
-    implicitHeight: 30
-    implicitWidth: 30
+    implicitHeight: ui.theme.defaultButtonSize
+    implicitWidth: ui.theme.defaultButtonSize
 
     opacity: root.enabled ? 1.0 : ui.theme.itemOpacityDisabled
 
@@ -66,16 +66,24 @@ FocusScope {
         NavigationFocusBorder { navigationCtrl: navCtrl }
 
         color: root.checked ? root.checkedColor : root.normalColor
-        opacity: ui.theme.buttonOpacityNormal
+        opacity: root.checked ? 1 : ui.theme.buttonOpacityNormal
+        scale: mouseArea.pressed ? 0.94 : 1
+
+        Behavior on color { MotionColor {} }
+        Behavior on opacity { MotionNumber { duration: ui.theme.motionFast } }
+        Behavior on scale { MotionNumber { duration: ui.theme.motionFast } }
 
         border.width: ui.theme.borderWidth
         border.color: ui.theme.strokeColor
-        radius: 2
+        radius: height / 2
     }
 
     StyledIconLabel {
         id: buttonIcon
         anchors.fill: parent
+
+        color: root.checked ? ui.theme.contrastColor(root.checkedColor) : ui.theme.fontPrimaryColor
+        Behavior on color { MotionColor {} }
     }
 
     MouseArea {
@@ -115,7 +123,7 @@ FocusScope {
             PropertyChanges {
                 target: backgroundRect
                 color: root.checked ? root.checkedColor : root.hoverHitColor
-                opacity: ui.theme.buttonOpacityHover
+                opacity: root.checked ? 0.88 : ui.theme.buttonOpacityHover
             }
         },
 
@@ -126,7 +134,7 @@ FocusScope {
             PropertyChanges {
                 target: backgroundRect
                 color: root.checked ? root.checkedColor : root.hoverHitColor
-                opacity: ui.theme.buttonOpacityHit
+                opacity: root.checked ? 0.76 : ui.theme.buttonOpacityHit
             }
         }
     ]

@@ -96,7 +96,8 @@ void Interactive::raiseWindowInStack(QObject* newActiveWindow)
         return;
     }
 
-    for (int i = 0; i < m_stack.size(); ++i) {
+    // from the top, a page and its sheets share one window
+    for (int i = m_stack.size() - 1; i >= 0; --i) {
         bool found = m_stack[i].window == newActiveWindow;
         if (m_stack[i].window && m_stack[i].window->isWidgetType()) {
             found = newActiveWindow->objectName() == (m_stack[i].window->objectName() + "Window");

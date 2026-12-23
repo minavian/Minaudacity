@@ -38,7 +38,7 @@ Rectangle {
     implicitHeight: layout.implicitHeight
 
     color: ui.theme.backgroundQuarternaryColor
-    radius: 3
+    radius: Math.min(height / 2, ui.theme.radiusSmall + 2)
     border.color: ui.theme.strokeColor
     border.width: ui.theme.borderWidth
 

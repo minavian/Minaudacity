@@ -124,7 +124,52 @@ elseif(OS_IS_WIN)
             platform/win/AppSystemButtons.qml
             platform/win/AppTitleBar.qml
             platform/win/Main.qml
+            web/WebProject.qml
+            web/WebSheets.qml
+            web/WebShell.qml
     )
+
+    # the interface, a web page in webview2
+    # sdk comes from the nuget cache if it's there, downloaded if not, runtime is part of windows 11
+    set(WEBVIEW2_VERSION "1.0.4370.26")
+    set(WEBVIEW2_SDK_DIR "$ENV{USERPROFILE}/.nuget/packages/microsoft.web.webview2/${WEBVIEW2_VERSION}" CACHE PATH "webview2 sdk")
+    if (NOT EXISTS "${WEBVIEW2_SDK_DIR}/build/native/include/WebView2.h")
+        include(FetchContent)
+        FetchContent_Declare(webview2_sdk
+            URL "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/${WEBVIEW2_VERSION}"
+            DOWNLOAD_NAME "webview2.zip"
+        )
+        FetchContent_MakeAvailable(webview2_sdk)
+        set(WEBVIEW2_SDK_DIR "${webview2_sdk_SOURCE_DIR}" CACHE PATH "webview2 sdk" FORCE)
+    endif()
+
+    target_sources(appshell_qml PRIVATE
+        web/webapi.cpp
+        web/webapi.h
+        web/webbridge.cpp
+        web/webbridge.h
+        web/webview.cpp
+        web/webview.h
+    )
+    # windows.h macros don't mix w/ the rest
+    set_source_files_properties(web/webview.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON SKIP_PRECOMPILE_HEADERS ON)
+
+    if (CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64")
+        set(WEBVIEW2_ARCH arm64)
+    else()
+        set(WEBVIEW2_ARCH x64)
+    endif()
+    target_include_directories(appshell_qml PRIVATE web "${WEBVIEW2_SDK_DIR}/build/native/include")
+    target_link_libraries(appshell_qml PRIVATE
+        "${WEBVIEW2_SDK_DIR}/build/native/${WEBVIEW2_ARCH}/WebView2LoaderStatic.lib" shlwapi version)
+
+    if (MUSE_LOAD_QML_FROM_SOURCE)
+        set_source_files_properties(web/webview.cpp PROPERTIES
+            COMPILE_DEFINITIONS "MINAUDACITY_WEB_SOURCE_DIR=\"${CMAKE_CURRENT_LIST_DIR}/web/ui\"")
+    endif()
+
+    file(GLOB WEB_UI_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/web/ui/*")
+    qt_add_resources(appshell_qml webui_resources PREFIX "/web" BASE "${CMAKE_CURRENT_LIST_DIR}/web/ui" FILES ${WEB_UI_FILES})
 elseif(OS_IS_LIN OR OS_IS_FREEBSD)
     qt_target_qml_sources(appshell_qml
         QML_FILES

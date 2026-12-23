@@ -128,6 +128,7 @@ StyledDialogView {
                 navigation.order: 0
 
                 text: qsTrc("effects", "OK")
+                accentButton: true
 
                 onClicked: {
                     root.tableViewModel.accept()

@@ -194,6 +194,7 @@ muse::async::Notification ProjectSceneConfiguration::isEffectsPanelVisibleChange
 const std::vector<ClipColorInfo>& ProjectSceneConfiguration::clipColorInfos() const
 {
     static const std::vector<ClipColorInfo> infos = {
+        { muse::TranslatableString("projectscene", "Neutral"), trackedit::CLIP_COLOR_INDEX_NEUTRAL },
         { muse::TranslatableString("projectscene", "Blue"), 1 },
         { muse::TranslatableString("projectscene", "Violet"), 2 },
         { muse::TranslatableString("projectscene", "Magenta"), 3 },
@@ -213,7 +214,7 @@ muse::Color ProjectSceneConfiguration::clipColor(trackedit::ClipColorIndex index
     QString key = QString("clip_color_%1").arg(index);
     QColor color = uiConfiguration()->currentTheme().extra[key].value<QColor>();
     if (!color.isValid()) {
-        color = uiConfiguration()->currentTheme().extra["clip_color_1"].value<QColor>();
+        color = uiConfiguration()->currentTheme().extra["clip_color_10"].value<QColor>();
     }
     return muse::Color::fromQColor(color);
 }
@@ -223,7 +224,7 @@ muse::Color ProjectSceneConfiguration::clipSelectedColor(trackedit::ClipColorInd
     QString key = QString("clip_selected_color_%1").arg(index);
     QColor color = uiConfiguration()->currentTheme().extra[key].value<QColor>();
     if (!color.isValid()) {
-        color = uiConfiguration()->currentTheme().extra["clip_selected_color_1"].value<QColor>();
+        color = uiConfiguration()->currentTheme().extra["clip_selected_color_10"].value<QColor>();
     }
     return muse::Color::fromQColor(color);
 }

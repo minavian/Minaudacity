@@ -114,7 +114,7 @@ public:
 
     void init();
 
-    Q_INVOKABLE void open();
+    Q_INVOKABLE virtual void open();
     Q_INVOKABLE virtual void close(bool force = false);
     Q_INVOKABLE void toggleOpened();
 

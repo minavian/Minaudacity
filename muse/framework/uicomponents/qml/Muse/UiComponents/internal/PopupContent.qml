@@ -47,9 +47,12 @@ FocusScope {
     property int popupPosition: PopupPosition.Bottom
 
     property bool isOpened: false
-    property bool useDropShadow: true
+    property bool isClosing: false
+    property bool useDropShadow: false
 
-    property bool animationEnabled: false
+    property bool animationEnabled: true
+    // off where something measures the content while it opens
+    property bool scaleEnabled: true
 
     property bool closeOnEscape: true
 
@@ -85,6 +88,20 @@ FocusScope {
 
     Item {
         id: contentContainer
+
+        opacity: root.animationEnabled ? 0 : 1
+        scale: root.animationEnabled && root.scaleEnabled ? 0.96 : 1
+
+        // grows out of the thing that opened it
+        transformOrigin: {
+            switch (root.popupPosition) {
+            case PopupPosition.Top: return Item.Bottom
+            case PopupPosition.Left: return Item.Right
+            case PopupPosition.Right: return Item.Left
+            }
+            return Item.Top
+        }
+
         x: root.padding
         y: root.padding
         width: contentBody.width + root.margins * 2
@@ -93,9 +110,6 @@ FocusScope {
         implicitWidth: contentBody.implicitWidth + root.margins * 2
         implicitHeight: contentBody.implicitHeight + root.margins * 2
 
-        scale: root.animationEnabled ? 0.7 : 1.0
-        opacity: root.animationEnabled ? 0.5 : 1.0
-        transformOrigin: Item.Center
 
         StyledRectangularShadow {
             anchors.fill: contentBackground
@@ -110,7 +124,7 @@ FocusScope {
             anchors.fill: parent
 
             color: ui.theme.popupBackgroundColor
-            radius: 4
+            radius: ui.theme.radiusMedium
 
             Item {
                 id: contentBody
@@ -136,7 +150,7 @@ FocusScope {
             color: "transparent"
             radius: contentBackground.radius
             border.width: 1
-            border.color: ui.theme.strokeColor
+            border.color: ui.theme.extra["stroke_secondary_color"] ?? ui.theme.strokeColor
         }
 
         Canvas {
@@ -149,6 +163,7 @@ FocusScope {
                    ? 2 * root.padding
                    : root.padding;
 
+            // plain rounded card, the arrow only stays for guided tours
             visible: root.showArrow && arrow.height > 0
             enabled: root.showArrow
 
@@ -218,21 +233,34 @@ FocusScope {
         }
     }
 
-    states: [
-        State {
-            name: "OPENED"
-            when: root.isOpened
-            PropertyChanges { target: contentContainer; scale: 1.0; opacity: 1.0 }
+    states: State {
+        name: "OPENED"
+        when: root.isOpened && !root.isClosing
+
+        PropertyChanges {
+            target: contentContainer
+            opacity: 1
+            scale: 1
+        }
+    }
+
+    transitions: [
+        Transition {
+            to: "OPENED"
+
+            MotionNumber {
+                properties: "opacity,scale"
+                duration: root.animationEnabled ? ui.theme.motionBase : 0
+            }
         },
 
-        State {
-            name: "CLOSED"
-            when: !root.isOpened
-            PropertyChanges { target: contentContainer; scale: root.animationEnabled ? 0.7 : 1.0; opacity: root.animationEnabled ? 0.5 : 1.0 }
+        Transition {
+            from: "OPENED"
+
+            MotionNumber {
+                properties: "opacity,scale"
+                duration: root.animationEnabled ? ui.theme.motionFast : 0
+            }
         }
     ]
-
-    transitions: Transition {
-        NumberAnimation { properties: "scale, opacity"; easing.type: Easing.OutQuint; duration: root.animationEnabled ? 300 : 0 }
-    }
 }

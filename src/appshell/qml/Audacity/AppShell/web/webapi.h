@@ -1,0 +1,121 @@
+/*
+ * Audacity: A Digital Audio Editor
+ */
+#pragma once
+
+#include <QObject>
+#include <QVariantMap>
+#include <qqmlintegration.h>
+
+#include "framework/actions/iactionsdispatcher.h"
+#include "framework/actions/actionable.h"
+#include "framework/global/async/asyncable.h"
+#include "framework/global/modularity/ioc.h"
+#include "framework/shortcuts/ishortcutscontroller.h"
+#include "framework/shortcuts/ishortcutsregister.h"
+#include "framework/ui/iuiactionsregister.h"
+#include "framework/ui/iuiconfiguration.h"
+
+#include "appshell/iapplicationactioncontroller.h"
+#include "context/iglobalcontext.h"
+#include "project/ithumbnailcreator.h"
+#include "projectscene/iprojectsceneconfiguration.h"
+#include "trackedit/iprojecthistory.h"
+
+namespace au::appshell {
+//! NOTE the few things the page needs that no view model has
+class WebApi : public QObject, public muse::Contextable, public muse::async::Asyncable, public muse::actions::Actionable
+{
+    Q_OBJECT
+    QML_ELEMENT
+
+    Q_PROPERTY(bool hasProject READ hasProject NOTIFY projectChanged)
+    Q_PROPERTY(QString projectName READ projectName NOTIFY projectChanged)
+    Q_PROPERTY(bool needSave READ needSave NOTIFY projectChanged)
+    Q_PROPERTY(double totalTime READ totalTime NOTIFY audioChanged)
+    Q_PROPERTY(int audioVersion READ audioVersion NOTIFY audioChanged)
+    Q_PROPERTY(double playPosition READ playPosition NOTIFY playPositionChanged)
+    Q_PROPERTY(double tempo READ tempo NOTIFY timeSignatureChanged)
+    Q_PROPERTY(int beatsUpper READ beatsUpper NOTIFY timeSignatureChanged)
+    Q_PROPERTY(int beatsLower READ beatsLower NOTIFY timeSignatureChanged)
+
+    Q_PROPERTY(QVariantMap shortcuts READ shortcuts NOTIFY shortcutsChanged)
+    Q_PROPERTY(bool dark READ dark WRITE setDark NOTIFY themeChanged)
+    Q_PROPERTY(bool highContrast READ highContrast NOTIFY themeChanged)
+    Q_PROPERTY(bool reducedMotion READ reducedMotion NOTIFY themeChanged)
+    Q_PROPERTY(QVariantList clipColors READ clipColors NOTIFY themeChanged)
+    Q_PROPERTY(QString fontFamily READ fontFamily NOTIFY fontChanged)
+    Q_PROPERTY(double textScale READ textScale NOTIFY fontChanged)
+    Q_PROPERTY(bool plainClips READ plainClips NOTIFY themeChanged)
+
+    muse::GlobalInject<muse::ui::IUiConfiguration> uiConfiguration;
+    muse::GlobalInject<projectscene::IProjectSceneConfiguration> projectSceneConfiguration;
+
+    muse::ContextInject<muse::actions::IActionsDispatcher> dispatcher { this };
+    muse::ContextInject<muse::ui::IUiActionsRegister> actionsRegister { this };
+    muse::ContextInject<muse::shortcuts::IShortcutsController> shortcutsController { this };
+    muse::ContextInject<muse::shortcuts::IShortcutsRegister> shortcutsRegister { this };
+    muse::ContextInject<context::IGlobalContext> globalContext { this };
+    muse::ContextInject<trackedit::IProjectHistory> projectHistory { this };
+    muse::ContextInject<project::IThumbnailCreator> thumbnailCreator { this };
+    muse::ContextInject<IApplicationActionController> applicationActionController { this };
+
+public:
+    explicit WebApi(QObject* parent = nullptr);
+
+    bool hasProject() const;
+    QString projectName() const;
+    bool needSave() const;
+    double totalTime() const;
+    int audioVersion() const;
+    double playPosition() const;
+    double tempo() const;
+    int beatsUpper() const;
+    int beatsLower() const;
+
+    QVariantMap shortcuts() const;
+    bool dark() const;
+    void setDark(bool dark);
+    bool highContrast() const;
+    bool reducedMotion() const;
+    QVariantList clipColors() const;
+    bool plainClips() const;
+    QString fontFamily() const;
+    double textScale() const;
+
+    Q_INVOKABLE void init();
+
+    Q_INVOKABLE void dispatch(const QString& action);
+    Q_INVOKABLE bool actionEnabled(const QString& action) const;
+    Q_INVOKABLE void setTempo(double tempo);
+    Q_INVOKABLE void setTimeSignature(int upper, int lower);
+    Q_INVOKABLE bool setRow(QObject* model, int row, const QString& role, const QVariant& value);
+    Q_INVOKABLE void activateShortcut(const QString& sequence);
+
+    //! NOTE files dropped outside of the tracks, projects open, audio becomes a new project
+    Q_INVOKABLE void openFiles(const QStringList& paths);
+
+    //! NOTE answer to pictureRequested, png as base64, empty when there is nothing to show
+    Q_INVOKABLE void setPicture(const QString& png);
+
+    //! NOTE keys are pressed in the page process, qt has to be told about ctrl/shift/alt
+    Q_INVOKABLE void setModifiers(bool ctrl, bool shift, bool alt);
+
+signals:
+    void historyRequested();
+    void pictureRequested();
+    void projectChanged();
+    void audioChanged();
+    void playPositionChanged();
+    void timeSignatureChanged();
+    void shortcutsChanged();
+    void themeChanged();
+    void fontChanged();
+
+private:
+    void onProjectChanged();
+
+    int m_audioVersion = 0;
+    Qt::KeyboardModifiers m_modifiers;
+};
+}

@@ -18,23 +18,23 @@
 using namespace au::projectscene;
 
 static const QColor BACKGROUND_COLOR = QColor(255, 255, 255);
-static const QColor SAMPLES_BASE_COLOR = QColor(0, 0, 0);
-static const QColor SAMPLES_HIGHLIGHT_COLOR = QColor(255, 255, 255);
+static const QColor SAMPLES_BASE_COLOR = QColor(20, 20, 19);
+static const QColor SAMPLES_HIGHLIGHT_COLOR = QColor(0, 0, 0);
 static const QColor RMS_BASE_COLOR = QColor(255, 255, 255);
 static const QColor RMS_SELECTED_COLOR = QColor(255, 255, 255); // TODO: This need update
-static const QColor CLIPPING_SOLID_COLOR = QColor(239, 71, 111);
+static const QColor CLIPPING_SOLID_COLOR = QColor(255, 90, 54);
 static const QColor CENTER_LINE_COLOR = QColor(0, 0, 0);
 static const QColor SAMPLE_HEAD_COLOR = QColor(0, 0, 0);
 static const QColor SAMPLE_STALK_COLOR = QColor(0, 0, 0);
 
-// AU3 colors from au3/libraries/au3-theme-resources/light/Components/Colors.txt
-static const QColor CLASSIC_BACKGROUND_COLOR = QColor(240, 243, 255);               // Unselected: #f0f3ff
-static const QColor CLASSIC_BACKGROUND_SELECTED_COLOR = QColor(170, 195, 242);      // Selected: #aac3f2
-static const QColor CLASSIC_SAMPLES_BASE_COLOR = QColor(100, 100, 211);             // Sample: #6464D3
-static const QColor CLASSIC_SAMPLES_BASE_SELECTED_COLOR = QColor(103, 124, 228);    // SelSample: #677ce4
-static const QColor CLASSIC_RMS_COLOR = QColor(151, 151, 253);                      // Rms: #9797FD
-static const QColor CLASSIC_RMS_SELECTED_COLOR = QColor(151, 151, 253);             // Rms: #9797FD // TODO: This need update
-static const QColor CLASSIC_CLIPPING_COLOR = QColor(239, 71, 111);                  // Clipped: #ef476f
+// au3 look, plain paper w/ ink instead of the old blue
+static const QColor CLASSIC_BACKGROUND_COLOR = QColor(236, 234, 229);
+static const QColor CLASSIC_BACKGROUND_SELECTED_COLOR = QColor(196, 191, 180);
+static const QColor CLASSIC_SAMPLES_BASE_COLOR = QColor(58, 57, 54);
+static const QColor CLASSIC_SAMPLES_BASE_SELECTED_COLOR = QColor(20, 20, 19);
+static const QColor CLASSIC_RMS_COLOR = QColor(128, 126, 119);
+static const QColor CLASSIC_RMS_SELECTED_COLOR = QColor(128, 126, 119); // TODO: This need update
+static const QColor CLASSIC_CLIPPING_COLOR = QColor(255, 90, 54);
 
 static const float SAMPLE_HEAD_DEFAULT_ALPHA= 0.6;
 static const float SAMPLE_HEAD_CLIP_SELECTED_ALPHA = 0.8;

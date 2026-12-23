@@ -53,7 +53,7 @@ BuiltinEffectBase {
                 color: ui.theme.backgroundSecondaryColor
                 border.color: ui.theme.strokeColor
                 border.width: 1
-                radius: 4
+                radius: ui.theme.radiusMedium
                 width: 211
                 height: getNoiseProfileBox.height
 
@@ -105,7 +105,7 @@ BuiltinEffectBase {
                 color: ui.theme.backgroundSecondaryColor
                 border.color: ui.theme.strokeColor
                 border.width: 1
-                radius: 4
+                radius: ui.theme.radiusMedium
                 width: 301
                 height: noiseReductionColumn.height
 

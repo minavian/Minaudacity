@@ -95,7 +95,7 @@ Item {
             text: title
             horizontalAlignment: Text.AlignLeft
             font.capitalization: root.headerCapitalization
-            opacity: ui.theme.buttonOpacityNormal
+            opacity: 0.62
         }
 
         StyledIconLabel {
@@ -105,7 +105,7 @@ Item {
             visible: root.sortOrder !== ColumnSortOrder.Unsorted
             iconCode: root.sortOrder === ColumnSortOrder.Ascending ? IconCode.SMALL_ARROW_DOWN : IconCode.SMALL_ARROW_UP
 
-            opacity: ui.theme.buttonOpacityNormal
+            opacity: 0.62
         }
 
         MenuButton {
@@ -151,12 +151,12 @@ Item {
 
             PropertyChanges {
                 target: titleLabel
-                opacity: ui.theme.buttonOpacityHover
+                opacity: 1
             }
 
             PropertyChanges {
                 target: sorterIcon
-                opacity: ui.theme.buttonOpacityHover
+                opacity: 1
             }
         }
     ]

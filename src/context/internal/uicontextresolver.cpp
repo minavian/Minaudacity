@@ -92,6 +92,11 @@ muse::ui::UiContext UiContextResolver::resolveUiContext() const
             return context::UiCtxUnknown;
         }
 
+#ifdef Q_OS_WIN
+        // the web page keeps its own focus, keys it sends are always for the tracks
+        return context::UiCtxProjectFocused;
+#endif
+
         INavigationSection* activeSection = navigationController()->activeSection();
         if (activeSection && activeSection->name() == TIMELINE_NAVIGATION_SECTION) {
             return context::UiCtxProjectFocused;

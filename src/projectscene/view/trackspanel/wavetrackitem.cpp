@@ -294,6 +294,8 @@ void WaveTrackItem::checkMainAudioInput()
         }, muse::async::Asyncable::Mode::SetReplace);
     } else {
         record()->audioInput()->recordSignalChanges().disconnect(this);
+        // last mic level stayed on the meter
+        resetAudioChannelsVolumePressure();
     }
 }
 

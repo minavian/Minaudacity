@@ -97,6 +97,7 @@ public:
     std::optional<double> customPhysicalDotsPerInch() const override;
 
     bool isGlobalMenuAvailable() const override;
+    bool isReducedMotion() const override;
     bool isSystemDragSupported() const override;
 
     void applyPlatformStyle(QWindow* window) override;

@@ -116,6 +116,8 @@ public:
     bool singleItemSelected() const;
 
     Q_INVOKABLE void init(double frameWidth);
+    // the web page scrolls and zooms by itself and only tells where it ended up
+    Q_INVOKABLE void applyView(double startTime, double zoom);
 
     Q_INVOKABLE void onResizeFrameWidth(double frameWidth);
     Q_INVOKABLE void onResizeFrameHeight(double frameHeight);

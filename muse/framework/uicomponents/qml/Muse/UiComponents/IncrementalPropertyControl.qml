@@ -61,7 +61,7 @@ Item {
     signal accepted()
     signal escaped()
 
-    implicitHeight: 30
+    implicitHeight: ui.theme.defaultButtonSize
     implicitWidth: parent.width
 
     navigation.name: Boolean(root.objectName) ? root.objectName : "IncrementalControl"
@@ -132,8 +132,8 @@ Item {
         height: root.iconBackgroundSize
         width: root.iconBackgroundSize
 
-        color: ui.theme.buttonColor
-        opacity: root.enabled ? ui.theme.buttonOpacityNormal : ui.theme.itemOpacityDisabled
+        color: "transparent"
+        opacity: root.enabled ? 1 : ui.theme.itemOpacityDisabled
 
         visible: !iconImage.isEmpty
 

@@ -95,7 +95,7 @@ FocusScope {
         }
     }
 
-    implicitHeight: 30
+    implicitHeight: ui.theme.defaultButtonSize
     implicitWidth: parent.width
 
     opacity: root.enabled ? 1.0 : ui.theme.itemOpacityDisabled
@@ -137,8 +137,10 @@ FocusScope {
 
         color: ui.theme.textFieldColor
         border.color: ui.theme.strokeColor
-        border.width: Math.max(ui.theme.borderWidth, 1)
-        radius: 3
+        border.width: valueInput.activeFocus ? 1.5 : Math.max(ui.theme.borderWidth, 1)
+        radius: Math.min(height / 2, ui.theme.radiusSmall + 2)
+
+        Behavior on border.color { MotionColor {} }
     }
 
     RowLayout {
@@ -177,7 +179,7 @@ FocusScope {
             selectByMouse: true
             selectionColor: Utils.colorWithAlpha(ui.theme.accentColor, ui.theme.accentOpacityNormal)
             selectedTextColor: ui.theme.fontPrimaryColor
-            placeholderTextColor: Utils.colorWithAlpha(ui.theme.fontPrimaryColor, 0.3)
+            placeholderTextColor: Utils.colorWithAlpha(ui.theme.fontPrimaryColor, 0.5)
             visible: !root.isIndeterminate || activeFocus
 
             text: root.currentText === undefined ? "" : root.currentText
@@ -318,7 +320,7 @@ FocusScope {
         State {
             name: "HOVERED"
             when: root.containsMouse && !valueInput.activeFocus
-            PropertyChanges { target: background; border.color: Utils.colorWithAlpha(ui.theme.accentColor, 0.6) }
+            PropertyChanges { target: background; border.color: Utils.colorWithAlpha(ui.theme.accentColor, 0.4) }
         },
 
         State {

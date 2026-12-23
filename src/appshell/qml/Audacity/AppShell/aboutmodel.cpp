@@ -165,6 +165,9 @@ constexpr LibraryEntry sLibraries[] = {
     { "SoundTouch", "https://www.surina.net/soundtouch/" },
     { "TwoLAME", "http://www.twolame.org/" },
     { "Vamp", "http://www.vamp-plugins.org/" },
+#ifdef Q_OS_WIN
+    { "WebView2 SDK", "https://developer.microsoft.com/microsoft-edge/webview2/" },
+#endif
     { "wxWidgets", "https://wxwidgets.org/" },
 };
 

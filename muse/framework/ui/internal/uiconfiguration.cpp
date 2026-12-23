@@ -404,6 +404,7 @@ ThemeList UiConfiguration::themes() const
 QStringList UiConfiguration::possibleAccentColors() const
 {
     static const QStringList lightAccentColors {
+        "#161615",
         "#F28585",
         "#EDB17A",
         "#E0CC87",
@@ -414,6 +415,7 @@ QStringList UiConfiguration::possibleAccentColors() const
     };
 
     static const QStringList darkAccentColors {
+        "#F4F3F0",
         "#F25555",
         "#E1720B",
         "#AC8C1A",
@@ -645,6 +647,14 @@ Notification UiConfiguration::musicalTextFontChanged() const
 
 std::string UiConfiguration::defaultFontFamily() const
 {
+#ifdef Q_OS_WIN
+    // win 11 has the newer cut, it's cleaner at small sizes
+    const QString modernFont("Segoe UI Variable Text");
+    if (QFontDatabase::hasFamily(modernFont)) {
+        return modernFont.toStdString();
+    }
+#endif
+
     return QFontDatabase::systemFont(QFontDatabase::GeneralFont).family().toStdString();
 }
 
@@ -670,6 +680,11 @@ void UiConfiguration::setCustomPhysicalDotsPerInch(std::optional<double> dpi)
 std::optional<double> UiConfiguration::customPhysicalDotsPerInch() const
 {
     return m_customDPI;
+}
+
+bool UiConfiguration::isReducedMotion() const
+{
+    return platformTheme()->isReducedMotion();
 }
 
 bool UiConfiguration::isGlobalMenuAvailable() const

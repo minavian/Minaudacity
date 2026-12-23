@@ -49,6 +49,7 @@ public:
     async::Notification platformThemeChanged() const override;
 
     bool isGlobalMenuAvailable() const override;
+    bool isReducedMotion() const override;
 
     void applyPlatformStyleOnAppForTheme(const ThemeCode& themeCode) override;
     void applyPlatformStyleOnWindowForTheme(QWindow* window, const ThemeCode& themeCode) override;

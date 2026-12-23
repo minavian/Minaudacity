@@ -99,7 +99,7 @@ BuiltinEffectBase {
             border.color: ui.theme.strokeColor
             border.width: 1
 
-            radius: 4
+            radius: ui.theme.radiusMedium
 
             Column {
                 id: frequencyGroup
@@ -223,7 +223,7 @@ BuiltinEffectBase {
             border.color: ui.theme.strokeColor
             border.width: 1
 
-            radius: 4
+            radius: ui.theme.radiusMedium
 
             Row {
                 id: amplitudeGroup

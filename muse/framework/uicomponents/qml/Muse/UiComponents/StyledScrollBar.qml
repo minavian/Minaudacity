@@ -25,8 +25,8 @@ import QtQuick.Controls
 ScrollBar {
     id: root
 
-    property alias color: handle.color
-    property alias border: handle.border
+    property color color: ui.theme.fontPrimaryColor
+    property alias border: thumb.border
 
     property real thickness: 8
     property real minimumSizeInPixels: 30
@@ -44,12 +44,30 @@ ScrollBar {
         implicitWidth: root.thickness
         implicitHeight: root.thickness
 
+        // thin until it's needed
+        readonly property bool isWide: root.hovered || root.pressed
+        property real inset: isWide ? 0 : root.thickness / 2 - 1.5
+        Behavior on inset { MotionNumber { duration: ui.theme.motionFast } }
+
         radius: root.thickness / 2
-        color: ui.theme.fontPrimaryColor
+        color: "transparent"
         opacity: 0.0
         visible: false
 
         property bool forcedActive: false
+
+        Rectangle {
+            id: thumb
+
+            anchors.fill: parent
+            anchors.leftMargin: root.isVertical ? handle.inset : 0
+            anchors.rightMargin: root.isVertical ? handle.inset : 0
+            anchors.topMargin: root.isVertical ? 0 : handle.inset
+            anchors.bottomMargin: root.isVertical ? 0 : handle.inset
+
+            radius: Math.min(width, height) / 2
+            color: root.color
+        }
 
         states: [
             State {
@@ -59,7 +77,7 @@ ScrollBar {
                 PropertyChanges {
                     target: handle
                     visible: true
-                    opacity: root.pressed ? 0.7 : 0.3
+                    opacity: root.pressed ? 0.7 : handle.isWide ? 0.5 : 0.3
                 }
             }
         ]
@@ -73,7 +91,7 @@ ScrollBar {
                 NumberAnimation {
                     target: handle
                     property: "opacity"
-                    duration: 100
+                    duration: ui.theme.motionBase
                     to: 0.0
                 }
 

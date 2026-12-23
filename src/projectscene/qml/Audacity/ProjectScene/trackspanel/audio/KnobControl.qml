@@ -47,17 +47,15 @@ Dial {
         readonly property bool reversed: root.isPanKnob ? root.angle < 0 : false
 
         readonly property real handlerHeight: radius / 2
-        readonly property real handlerWidth: radius / 8
+        readonly property real handlerWidth: Math.max(2, radius / 8)
 
-        readonly property real outerArcLineWidth: radius / 5
-        readonly property real innerArcLineWidth: radius / 8
+        readonly property real outerArcLineWidth: Math.max(2.5, radius / 6)
 
         readonly property real startAngle: -140 * (Math.PI / 180) - Math.PI / 2
         readonly property real endAngle: 140 * (Math.PI / 180) - Math.PI / 2
 
-        readonly property color valueArcColor: accentControl ? ui.theme.accentColor : Utils.colorWithAlpha(ui.theme.fontPrimaryColor, 0.3)
-        readonly property color outerArcColor: Utils.colorWithAlpha(ui.theme.buttonColor, 0.7)
-        readonly property color innerArcColor: Utils.colorWithAlpha(ui.theme.fontPrimaryColor, 0.5)
+        readonly property color valueArcColor: accentControl ? ui.theme.accentColor : ui.theme.fontPrimaryColor
+        readonly property color outerArcColor: Utils.colorWithAlpha(ui.theme.fontPrimaryColor, 0.14)
 
         readonly property real startValueArcAngle: root.isPanKnob ? 0 : -140
 
@@ -82,9 +80,6 @@ Dial {
             backgroundCanvas.requestPaint()
         }
         onOuterArcColorChanged: {
-            backgroundCanvas.requestPaint()
-        }
-        onInnerArcColorChanged: {
             backgroundCanvas.requestPaint()
         }
     }
@@ -136,8 +131,8 @@ Dial {
 
             if (!ctx) {
                 ctx = getContext("2d")
-                ctx.lineCap = "squared"
             }
+            ctx.lineCap = "round"
 
             ctx.clearRect(0, 0, canvasSize.width, canvasSize.height)
             ctx.lineWidth = prv.outerArcLineWidth
@@ -147,26 +142,20 @@ Dial {
             ctx.arc(width / 2, height / 2, root.radius - prv.outerArcLineWidth / 2, prv.startAngle, prv.endAngle, false)
             ctx.stroke()
 
-            ctx.lineWidth = prv.outerArcLineWidth + 0.5
+            ctx.lineWidth = prv.outerArcLineWidth
             ctx.strokeStyle = prv.valueArcColor
             ctx.beginPath()
-            const valueArcRadius = root.radius - prv.outerArcLineWidth / 2 - 0.25
+            const valueArcRadius = root.radius - prv.outerArcLineWidth / 2
             const valueArcStart = prv.startValueArcAngle * (Math.PI / 180) - Math.PI / 2
             const valueArcEnd = root.angle * (Math.PI / 180) - Math.PI / 2
             ctx.arc(width / 2, height / 2, valueArcRadius, valueArcStart, valueArcEnd, prv.reversed)
-            ctx.stroke()
-
-            ctx.lineWidth = prv.innerArcLineWidth
-            ctx.strokeStyle = prv.innerArcColor
-            ctx.beginPath()
-            ctx.arc(width / 2, height / 2, root.radius - (prv.outerArcLineWidth + prv.innerArcLineWidth / 2), 0, Math.PI * 2, false)
             ctx.stroke()
         }
     }
 
     handle: Rectangle {
         x: root.radius - prv.handlerWidth / 2
-        y: prv.outerArcLineWidth + prv.innerArcLineWidth + 2
+        y: prv.outerArcLineWidth + 3
 
         height: prv.handlerHeight
         width: prv.handlerWidth

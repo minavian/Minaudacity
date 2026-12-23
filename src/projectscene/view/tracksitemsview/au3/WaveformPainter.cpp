@@ -121,13 +121,25 @@ void WaveformPainter::Draw(size_t channelIndex,
     }
 }
 
+WaveDataCache* WaveformPainter::DataCache(size_t channelIndex) const
+{
+    return channelIndex < mChannelCaches.size() ? mChannelCaches[channelIndex].DataCache.get() : nullptr;
+}
+
+int WaveformPainter::Version() const
+{
+    return mVersion.load();
+}
+
 void WaveformPainter::MarkChanged() noexcept
 {
+    ++mVersion;
     mChanged.store(true);
 }
 
 void WaveformPainter::Invalidate()
 {
+    ++mVersion;
     for (auto& channelCache : mChannelCaches) {
         channelCache.DataCache->Invalidate();
         channelCache.BitmapCache->Invalidate();
