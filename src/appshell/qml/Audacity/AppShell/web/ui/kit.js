@@ -113,6 +113,31 @@ export function glide(host, selector, extra = '') {
   return to
 }
 
+// ---- a short word whose letters roll over to the next one, up or down by where it stands
+export function roll(get, order = () => 0) {
+  const el = h('span.roll', { 'aria-hidden': 'true' })
+  let had = null, stood = 0
+  effect(() => {
+    const now = get() ?? '', at = untracked(order)
+    if (now === had) return
+    const all = [...el.children].filter(b => !('gone' in b.dataset)), d = at < stood ? -1 : 1
+    let same = 0
+    while (had !== null && same < now.length && all[same]?.textContent === now[same]) same++
+    all.slice(same).map(b => [b, b.offsetLeft]).forEach(([b, x], i) => {
+      b.dataset.gone = ''
+      b.style.left = x + 'px'
+      animate(b, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${-.62 * d}em) rotate(${-7 * d}deg)` }], 170, { delay: i * 26, easing: 'cubic-bezier(.3,.2,.7,.9)', fill: 'both' }).finished.then(() => b.remove(), () => b.remove())
+    })
+    ;[...now].slice(same).forEach((c, i) => {
+      const b = h('b', c)
+      el.append(b)
+      if (had !== null) animate(b, [{ opacity: 0, transform: `translateY(${.72 * d}em) rotate(${8 * d}deg)` }, { opacity: 1, transform: `translateY(${-.07 * d}em)`, offset: .62 }, { opacity: 1, transform: 'none' }], 460, { delay: 100 + i * 45, fill: 'backwards' })
+    })
+    had = now; stood = at
+  })
+  return el
+}
+
 // ---- popups
 const open = []
 

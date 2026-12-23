@@ -1,5 +1,5 @@
 import { h, effect, scope, engine, signal, untracked, animate, motion, emitPage } from './core.js'
-import { icon, button, slider, timeText, readTime, closePopups, clamp } from './kit.js'
+import { icon, button, slider, timeText, readTime, closePopups, clamp, roll } from './kit.js'
 import { row, switchRow, number, text, choices, cards, pick, part, path, segments, leaving } from './form.js'
 import { preferences, themes, CLIPS } from './prefs.js'
 
@@ -289,7 +289,7 @@ function brief({ model, m, go, stop, split, sound, edges }) {
         row('Format', pick('Format', () => m()?.formatsList, () => m()?.currentFormat, v => m().$do('setCurrentFormat', v))),
         row('Song details', h('button.btn.line', { onclick: () => m().$do('openMetadataDialog') }, 'Edit'), { when: () => m()?.hasMetadata })),
       sound(), edges()))),
-    h('div.name', name, h('span.ext', { 'aria-hidden': 'true' }, () => now() ? '.' + now().title.toLowerCase() : '')),
+    h('div.name', name, roll(() => now() ? '.' + now().title.toLowerCase() : '', () => formats.indexOf(now()))),
     h('div.pickers', segments('Format', formats, () => m()?.currentFormat, v => m().$do('setCurrentFormat', v)),
       h('button.btn.line.folder', { 'data-tip': () => m()?.directoryPath, 'aria-label': () => 'Folder: ' + (m()?.directoryPath ?? ''), onclick: choose }, icon('folder', 18), h('span', folder))),
     h('div.acts', h('button.btn.quiet.more', { 'aria-expanded': () => String(more()), onclick: () => more(!more.peek()) }, h('span', 'Advanced'), icon('down', 16)), act('Export', go, { main: true })),

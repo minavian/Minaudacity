@@ -391,7 +391,9 @@ input:focus-visible { outline: none }
 .take .name { grid-column: 1 / -1; display: flex; align-items: baseline; margin-right: 44px; border-bottom: 1.5px solid var(--line); transition: border-color var(--base) }
 .take .name:focus-within { border-color: var(--ink) }
 .ask.take input.text { height: 68px; font-size: clamp(32px, 4.4vw, 50px); border: 0; field-sizing: content; width: auto; max-width: calc(100% - 3.2em); min-width: 2em }
-.take .ext { font: 300 clamp(32px, 4.4vw, 50px)/1 var(--display); letter-spacing: calc(-.025em * var(--snug)); color: var(--ink3) }
+.take .roll { position: relative; white-space: pre; font: 300 clamp(32px, 4.4vw, 50px)/1 var(--display); letter-spacing: calc(-.025em * var(--snug)); color: var(--ink3) }
+.roll b { display: inline-block; font-weight: inherit }
+.roll b[data-gone] { position: absolute; top: 0 }
 .take .pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
 .take .segments button { height: 38px; padding: 0 17px }
 .take .segments { border-radius: 22px }
