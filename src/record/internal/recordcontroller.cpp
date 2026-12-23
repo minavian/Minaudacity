@@ -74,6 +74,11 @@ bool RecordController::isRecording() const
            || m_currentRecordStatus == RecordStatus::LeadIn;
 }
 
+bool RecordController::isRecordingPaused() const
+{
+    return m_currentRecordStatus == RecordStatus::Paused;
+}
+
 const std::vector<au::trackedit::ClipKey>& RecordController::recordingClipKeys() const
 {
     return record()->recordingClipKeys();

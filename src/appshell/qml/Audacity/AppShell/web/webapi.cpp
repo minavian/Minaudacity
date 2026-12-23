@@ -42,6 +42,7 @@ void WebApi::init()
     projectSceneConfiguration()->clipStyleChanged().onReceive(this, [this](auto) { emit themeChanged(); });
 
     muse::settings()->valueChanged(muse::ui::SIGNAL_COLOR_KEY).onReceive(this, [this](const muse::Val&) { emit themeChanged(); });
+    recordController()->isRecordingChanged().onNotify(this, [this]() { emit recordingChanged(); });
 
     thumbnailCreator()->captureThumbnailRequested().onNotify(this, [this]() { emit pictureRequested(); });
 
@@ -198,6 +199,11 @@ QVariantList WebApi::signalColors() const
         result << QVariantMap { { "name", color.name }, { "pastel", color.pastel }, { "deep", color.deep } };
     }
     return result;
+}
+
+bool WebApi::recordingPaused() const
+{
+    return recordController()->isRecordingPaused();
 }
 
 void WebApi::openFiles(const QStringList& paths)

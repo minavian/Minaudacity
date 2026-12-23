@@ -52,6 +52,7 @@ public:
     muse::async::Notification isRecordAllowedChanged() const override;
 
     bool isRecording() const override;
+    bool isRecordingPaused() const override;
     muse::async::Notification isRecordingChanged() const override;
 
     const std::vector<trackedit::ClipKey>& recordingClipKeys() const override;

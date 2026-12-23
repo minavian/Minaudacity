@@ -1,10 +1,9 @@
 import { h, effect, each, engine, onPage, onBatch, onCleanup, emitPage, signal, untracked, motion, still, animate } from './core.js'
 import { icon, button, slider, menu, engineMenu, textField, clamp, closePopups, popupOpen } from './kit.js'
 import { action, dispatch } from './actions.js'
-import { clipInfo, drawWave, drawSpectrogram, onTile } from './waves.js'
+import { clipInfo, drawWave, drawSpectrogram, onTile, reach } from './waves.js'
 
 const PAD = 14        // time zero starts a little inside, so its edge can be grabbed
-const RULER = 44
 const TITLE = 22      // clip title strip, clips are moved by it
 const EDGE = 7
 const LABEL_ROW = 26
@@ -27,12 +26,17 @@ function rgb(c) {
 const mix = (a, b, t) => { const p = rgb(a), q = rgb(b); return `rgb(${p.map((v, i) => Math.round(v + (q[i] - v) * t)).join(',')})` }
 const fade = (c, a) => { const [r, g, b] = rgb(c); return `rgba(${r | 0},${g | 0},${b | 0},${a})` }
 
-export function stage() {
+// the time on screen, moves on w/ every frame while the engine only tells it now and then
+export const live = { time: 0, runs: false, fns: new Set() }
+
+export function stage({ simple = false, onmenu } = {}) {
+  const RULER = simple ? 0 : 44
+  const stripOf = height => !simple && height > 46 ? TITLE : 0
   const canvas = h('canvas', { tabindex: 0, role: 'application', 'aria-label': 'Tracks' })
   const g = canvas.getContext('2d', { alpha: false })
   const playhead = h('div.playhead')
   const barH = h('div.scrollbar.h'), barV = h('div.scrollbar.v')
-  const area = h('div.canvas', canvas, playhead, barH, barV, empty())
+  const area = h('div.canvas', canvas, playhead, barH, barV, simple ? null : empty())
   const heads = new Map()
   const headList = h('div.list')
 
@@ -67,11 +71,15 @@ export function stage() {
   const request = () => { if (!frame) frame = requestAnimationFrame(paint) }
   const X = t => PAD + (t - view.start) * view.zoom
   const T = x => (x - PAD) / view.zoom + view.start
+  const recording = () => !!engine('playback')?.$p.isRecording
+  const playing = () => { const p = engine('playback')?.$p; return !!p?.isPlaying && !p.isPaused }
+  const endOf = c => c.tip ?? c.end
   onTile(request)
 
   // ---- what is on the stage, rebuilt when the engine sent something
   function build() {
     stale = false
+    const ends = recording()
     const timeline = tl()
     scene = []
     let y = 0
@@ -96,7 +104,12 @@ export function stage() {
           it.$on('contentChanged', () => { changes.set(it, changes.get(it) + 1); stale = true; request() })
         }
         const time = it.time ?? {}
+        const own = row.trackId + ':' + it.$p.key.$k[1]
+        // what was there before keeps its length, what gets longer is being recorded
+        if (!ends) grown.has(own) || lengths.set(own, time.end ?? 0)
+        else if (!grown.has(own) && !lane.labels && time.end > (lengths.get(own) ?? time.start) + 1e-6) grown.set(own, { have: time.start, edge: Math.max(time.start, Math.min(pos.shown, time.end)) })
         lane.clips.push({
+          grows: ends && grown.has(own), tip: grown.get(own)?.edge,
           item: it, key: it.$p.key, id: it.$p.key.$k[1], start: time.start ?? 0, end: time.end ?? 0, title: it.title || '', color: it.color,
           selected: !!it.selected, focused: !!it.focused, ghost: !!it.isDragGhost, dragged: !!it.dragged, grouped: !!it.isGrouped,
           pitch: it.isPitchModified ? it.pitch : 0, speed: it.isSpeedModified ? it.speedPercentage : 0, point: !!it.isPoint, changes: changes.get(it)
@@ -126,6 +139,81 @@ export function stage() {
       ends[level] = x1
       c.level = level
     }
+  }
+
+  // ---- recording, the engine hands over a bite every fifth of a second, here it's one long line
+  const grown = new Map(), lengths = new Map()
+  const pos = { at: 0, base: null, shown: 0, x: 0, rec: false, behind: .35, peak: .35, began: 0, glide: 0 }
+
+  function advance(now, dt) {
+    const api = engine('api')?.$p, play = engine('playback')?.$p
+    if (!api) return false
+    const rec = !!play?.isRecording, paused = rec ? !!api.recordingPaused : !!play?.isPaused
+    const runs = (rec || !!play?.isPlaying) && !paused
+    if (!runs) pos.base = null
+    if (api.playPosition !== pos.at) {
+      pos.at = api.playPosition
+      const off = pos.at - now / 1000
+      if (runs) pos.base = pos.base === null || Math.abs(off - pos.base) > .12 ? off : pos.base + (off - pos.base) * .15
+    }
+    const ahead = pos.base === null ? pos.at : Math.min(pos.at + .15, now / 1000 + pos.base)
+    const near = tau => 1 - Math.exp(-dt / tau)
+    if (rec) {
+      if (!pos.rec) Object.assign(pos, { rec: true, behind: .35, peak: .35, began: ahead, shown: ahead })
+      let have = Infinity
+      for (const l of scene) for (const c of l.clips) {
+        const e = c.grows && grown.get(l.id + ':' + c.id)
+        if (!e) continue
+        const r = clipInfo(l.id, c, api.audioVersion ?? 0)
+        const x = X(pos.shown), y = l.y - view.y
+        // peaks are only loaded for what is on screen
+        const seen = l.waves && x > 0 && x < W && y < H - RULER && y + l.h > 0
+        if (r.ready) e.have = Math.max(e.have, Math.min(seen ? reach(r, l.stereo && r.channels > 1 ? 2 : 1, view, dpr, pos.shown) : Infinity, r.origin + r.samples / r.perSec))
+        have = Math.min(have, e.have)
+      }
+      if (have === Infinity) { if (ahead - pos.began > 1.5) pos.shown = ahead }
+      else {
+        // stays behind by the longest wait seen lately, so there is always something to draw
+        pos.peak = paused ? ahead - have : Math.max(ahead - have + .02, pos.peak - dt * .00004)
+        pos.behind += (pos.peak - pos.behind) * near(paused ? 110 : 250)
+        const to = Math.min(ahead - pos.behind, have)
+        pos.shown = ahead < pos.shown - 1 ? to : Math.max(pos.shown, to)
+      }
+    } else {
+      if (pos.rec) { pos.rec = false; pos.glide = now + 700 }
+      const d = ahead - pos.shown
+      pos.shown = now < pos.glide ? pos.shown + d * near(80) : Math.abs(d) < .06 && Math.abs(d) * view.zoom > .05 ? pos.shown + d * (runs ? .5 : .35) : ahead
+    }
+    for (const l of scene) for (const c of l.clips) {
+      const e = grown.get(l.id + ':' + c.id)
+      if (!e) continue
+      const to = rec ? Math.max(c.start, Math.min(pos.shown, c.end)) : c.end
+      e.edge = rec ? Math.max(e.edge, to) : e.edge + (to - e.edge) * near(80)
+      c.tip = e.edge
+      if (!rec && Math.abs(to - e.edge) * view.zoom < .3) { grown.delete(l.id + ':' + c.id); c.tip = undefined }
+    }
+    live.time = pos.shown
+    live.runs = rec || runs
+    for (const fn of live.fns) fn()
+    return runs || pos.shown !== ahead || grown.size > 0
+  }
+
+  // the page keeps up w/ a recording by itself, the engine would turn it over page by page
+  const follow = { until: 0, off: 0, on: false, told: 0 }
+  const follows = () => recording() || simple && playing()
+  const byHand = () => { follow.until = performance.now() + 3000; follow.on = false }
+  function chase(now, dt) {
+    const t = tl()?.$p, was = follow.on
+    if (!known || !t || !follows() || t.updateDisplayWhilePlayingEnabled === false || now < follow.until || drag) { follow.on = false; if (was) tell(); return }
+    const lead = W * (t.pinnedPlayHeadEnabled ? .5 : simple ? .7 : .8), x = X(pos.shown)
+    if (x < 0) return scrollTo({ start: Math.max(0, pos.shown - W * .2 / view.zoom) }, 90)
+    if (!follow.on && x <= lead) return
+    const goal = Math.max(0, pos.shown - (lead - PAD) / view.zoom)
+    if (!follow.on) { follow.on = true; follow.off = goal - view.start }
+    follow.off *= Math.exp(-dt / 160)
+    view.start = want.start = Math.max(0, goal - follow.off)
+    anchor = null
+    if (now - follow.told > 250) { follow.told = now; tell() }
   }
 
   // ---- view, the page moves it and tells the engine, the engine can move it too
@@ -216,6 +304,8 @@ export function stage() {
       if (view.zoom === want.zoom && view.start === want.start) anchor = null
       moving = true
     }
+    if (advance(time, dt)) moving = true
+    chase(time, dt)
     if (view.y !== want.y) { view.y += (want.y - view.y) * k; if (Math.abs(view.y - want.y) < .2) view.y = want.y; moving = true }
 
     let y = 0
@@ -234,8 +324,8 @@ export function stage() {
     g.fillStyle = theme.stage
     // one more, or half a pixel at the edge stays black
     g.fillRect(0, 0, W + 1, H + 1)
-    const marks = ticks()
-    grid(marks)
+    const marks = simple ? null : ticks()
+    if (marks) grid(marks)
 
     g.save()
     g.beginPath(); g.rect(0, RULER, W, H - RULER); g.clip()
@@ -269,10 +359,10 @@ export function stage() {
     chips = []
     g.restore()
 
-    ruler(marks)
-    head(time)
+    if (marks) ruler(marks)
+    head()
     bars()
-    if (moving || softMoving || engine('playback')?.$p.isPlaying || engine('playback')?.$p.isRecording) request()
+    if (moving || softMoving || playing() || recording()) request()
     softMoving = false
     if (editing) editing()
   }
@@ -280,7 +370,7 @@ export function stage() {
   let softMoving = false
   function softly(id, name, to, k) {
     let s = soft.get(id)
-    if (!s) { soft.set(id, s = { sel: 0, hover: 0, in: still.peek() || !known ? 1 : 0 }); if (soft.size > 4000) soft.delete(soft.keys().next().value) }
+    if (!s) { soft.set(id, s = { sel: 0, hover: 0, rec: 0, in: still.peek() || !known ? 1 : 0 }); if (soft.size > 4000) soft.delete(soft.keys().next().value) }
     const v = still.peek() ? to : ease(s[name], to, k)
     if (v !== s[name]) { s[name] = v; softMoving = true }
     return v
@@ -381,7 +471,7 @@ export function stage() {
     }
     for (const pass of [0, 1]) for (const c of l.clips) {
       if ((c.ghost || c.selected ? 1 : 0) !== pass) continue
-      const x0 = X(c.start), x1 = Math.max(x0 + 3, X(c.end))
+      const x0 = X(c.start), x1 = Math.max(x0 + 3, X(endOf(c)))
       if (x1 < -20 || x0 > W + 20) continue
       paintClip(l, c, x0, x1, y0, h1, k)
     }
@@ -390,30 +480,32 @@ export function stage() {
   function paintClip(l, c, x0, x1, y0, h1, k) {
     const key = l.id + ':' + c.id
     const sel = softly(key, 'sel', c.selected || c.ghost ? 1 : 0, k * 1.2 > 1 ? 1 : k * 1.2)
-    const tone = theme.plain ? theme.ink : c.color
+    const fresh = softly(key, 'rec', c.grows ? 1 : 0, k * .35)
+    const tone = fresh ? mix(theme.plain ? theme.ink : c.color, theme.signal, fresh) : theme.plain ? theme.ink : c.color
     const over = softly(key, 'hover', hover.clip?.id === c.id && hover.lane?.id === l.id && !drag ? 1 : 0, k)
     const enter = softly(key, 'in', 1, k * .7)
     const a = Math.max(x0 + .75, -30), b = Math.min(x1 - .75, W + 30)
     const w = Math.max(1.5, b - a)
     const grow = (1 - enter) * 8
     g.globalAlpha = enter * (c.dragged && !c.ghost ? .28 : 1) * (l.audible ? 1 : .45)
-    const paper = mix(theme.stage, tone, theme.plain ? .1 + over * .05 : (theme.dark ? .17 : .52) + over * (theme.dark ? .07 : .12))
+    const paper = mix(theme.stage, tone, theme.plain ? .1 + over * .05 + fresh * .1 : (theme.dark ? .17 : .52) + over * (theme.dark ? .07 : .12))
     const solid = theme.dark ? mix(tone, theme.ink, .3) : mix(tone, theme.ink, .86)
     const back = mix(paper, solid, sel)
     const wave = mix(theme.dark ? mix(tone, theme.ink, .22) : mix(tone, theme.ink, .7), theme.stage, sel)
     g.save()
     g.beginPath()
-    g.roundRect(a, y0 + grow / 2, w, h1 - grow, Math.min(10, w / 2, h1 / 2))
+    const r = Math.min(simple ? 18 : 10, w / 2, h1 / 2), tip = r * (1 - fresh * .8)
+    g.roundRect(a, y0 + grow / 2, w, h1 - grow, [r, tip, tip, r])
     g.fillStyle = back
     g.fill()
     if (c.focused) { g.strokeStyle = theme.ink; g.lineWidth = 2; g.stroke() }
     g.clip()
 
-    const strip = h1 > 46 ? TITLE : 0
+    const strip = stripOf(h1)
     const rec = clipInfo(l.id, c, engine('api')?.$p.audioVersion ?? 0)
-    if (rec.ready && w > 2) {
+    if (rec.ready && (w > 2 || c.grows)) {
       const from = Math.max(a, 0), to = Math.min(b, W)
-      const style = { wave, peak: mix(back, wave, .45), rms: action('toggle-rms-in-waveform')?.checked, clipping: action('toggle-clipping-in-waveform')?.checked, signal: theme.signal }
+      const style = { wave, peak: mix(back, wave, .45), rms: action('toggle-rms-in-waveform')?.checked, clipping: action('toggle-clipping-in-waveform')?.checked, signal: theme.signal, rise: c.tip === undefined ? null : { x: x1, w: Math.max(10, .16 * view.zoom) * Math.max(.02, fresh) } }
       const inner = h1 - strip - 4
       rec.look = l.look = looks.get(l.id) ?? 0
       if (to > from) for (const p of parts(l, rec.channels, y0 + strip, inner)) {
@@ -473,7 +565,7 @@ export function stage() {
     const { min, max, split, value } = gain, n = clamp(1 - y, 0, 1)
     return split > 0 && split < 1 ? n <= split ? min + n / split * (value - min) : value + (n - split) / (1 - split) * (max - value) : min + n * (max - min)
   }
-  const gainBox = (l) => { const strip = l.h - 6 > 46 ? TITLE : 0; return { y: RULER + l.y - view.y + 3 + strip + 6, h: l.h - 6 - strip - 16 } }
+  const gainBox = (l) => { const strip = stripOf(l.h - 6); return { y: RULER + l.y - view.y + 3 + strip + 6, h: l.h - 6 - strip - 16 } }
 
   function curve(l, c, rec, a, b, y, height, wave, back) {
     const box = { y: y + 6, h: height - 12 }
@@ -535,14 +627,14 @@ export function stage() {
     return freqY.get(key)
   }
   const spectralBox = (l, y) => {
-    const strip = l.h - 6 > 46 ? TITLE : 0
+    const strip = stripOf(l.h - 6)
     const p = parts(l, 2, RULER + l.y - view.y + 3 + strip, l.h - 6 - strip - 4).find(p => p.kind === 'spectral' && (y === undefined || (y >= p.y && y < p.y + p.h)))
-    return p && { trackId: l.id, channel: p.ch, top: p.y - RULER, height: p.h, y: p.y }
+    return p && { trackId: l.id, channel: p.ch, top: gy(p.y), height: p.h, y: p.y }
   }
   function frequencyBand(l, x0, x1, visit) {
     const f = l.freq
     if (!l.spectral || !f || !(f.endFrequency > f.startFrequency) || f.startFrequency < 0) return
-    const strip = l.h - 6 > 46 ? TITLE : 0
+    const strip = stripOf(l.h - 6)
     for (const p of parts(l, 2, RULER + l.y - view.y + 3 + strip, l.h - 6 - strip - 4)) {
       if (p.kind !== 'spectral') continue
       const top = frequencyAt(l.id, f.endFrequency, p.h), low = frequencyAt(l.id, f.startFrequency, p.h)
@@ -558,7 +650,7 @@ export function stage() {
     g.textBaseline = 'middle'
     for (const l of scene) {
       if (l.labels || !l.clips.length) continue
-      const top = RULER + l.y - view.y + 3, strip = l.h - 6 > 46 ? TITLE : 0
+      const top = RULER + l.y - view.y + 3, strip = stripOf(l.h - 6)
       if (top > H || top + l.h < RULER) continue
       const type = l.host?.ruler?.$p.rulerType, linear = l.linear && !(type === 1)
       const at = place(l)
@@ -672,7 +764,7 @@ export function stage() {
     const p = engine('leadIn')?.$p
     if (!p?.visible) return
     g.fillStyle = fade(theme.signal, .1)
-    for (const l of scene) if (p.trackIds?.includes(l.id)) g.fillRect(X(p.startTime), RULER + l.y - view.y + 3, X(engine('api').$p.playPosition) - X(p.startTime), l.h - 6)
+    for (const l of scene) if (p.trackIds?.includes(l.id)) g.fillRect(X(p.startTime), RULER + l.y - view.y + 3, X(pos.shown) - X(p.startTime), l.h - 6)
   }
 
   function splitGuide() {
@@ -684,20 +776,8 @@ export function stage() {
     for (const l of lanes) { g.beginPath(); g.roundRect(x - .75, RULER + l.y - view.y + 1, 1.5, l.h - 2, 1); g.fill() }
   }
 
-  // position comes in steps, in between it is carried on w/ the clock
-  const pos = { at: 0, time: 0, shown: 0, version: -1 }
-  function head(now) {
-    const api = engine('api')?.$p, play = engine('playback')?.$p
-    if (!api) return
-    if (api.playPosition !== pos.at) { pos.at = api.playPosition; pos.time = now }
-    const running = (play?.isPlaying && !play.isPaused) || play?.isRecording
-    let t = pos.at
-    if (running && !still.peek()) {
-      const ahead = pos.at + Math.min(.12, (now - pos.time) / 1000)
-      t = Math.abs(ahead - pos.shown) > .25 ? ahead : Math.max(pos.shown, pos.shown + (ahead - pos.shown) * .35)
-    }
-    pos.shown = t
-    const x = drag?.zone === 'playhead' ? drag.x : X(t)
+  function head() {
+    const x = drag?.zone === 'playhead' ? drag.x : X(pos.shown)
     playhead.style.transform = `translateX(${x}px)`
     playhead.style.visibility = x < 4 || x > W ? 'hidden' : 'visible'
     pos.x = x
@@ -720,6 +800,7 @@ export function stage() {
     bar.addEventListener('pointerdown', e => { from = { p: axis === 'x' ? e.clientX : e.clientY, start: want.start, y: want.y }; bar.setPointerCapture(e.pointerId); bar.classList.add('held'); e.stopPropagation() })
     bar.addEventListener('pointermove', e => {
       if (!from) return
+      if (axis === 'x') byHand()
       if (axis === 'x') scrollTo({ start: from.start + (e.clientX - from.p) / (W - 16) * Math.max(engine('api').$p.totalTime, T(W), 1) }, 20)
       else scrollTo({ y: from.y + (e.clientY - from.p) / (H - RULER - 16) * (total + 90) }, 20)
     })
@@ -758,7 +839,7 @@ export function stage() {
     let found = null
     for (const c of lane.clips) {
       if (c.ghost) continue
-      const x0 = X(c.start), x1 = X(c.end)
+      const x0 = X(c.start), x1 = X(endOf(c))
       if (x < x0 - EDGE / 2 || x > x1 + EDGE / 2) continue
       const inside = x >= x0 && x <= x1
       if (!found || inside) found = { c, x0, x1 }
@@ -772,7 +853,7 @@ export function stage() {
     if (!edge && !title) {
       if (lane.automation) { const near = gainHit(lane, c, x, y); if (near) return { zone: 'gain', gain: near, lane, clip: c, x, y } }
       if (lane.stereo && lane.host?.items?.$p.asymmetricStereoHeightsPossible) {
-        const strip = lane.h - 6 > 46 ? TITLE : 0, inner = lane.h - 10 - strip
+        const strip = stripOf(lane.h - 6), inner = lane.h - 10 - strip
         if (Math.abs(inY - 3 - strip - inner * lane.ratio) < 4) return { zone: 'channels', lane, clip: c, strip, inner, x, y }
       }
     }
@@ -864,6 +945,7 @@ export function stage() {
       return request()
     }
     if (!G) return
+    if (drag.zone === 'pan') byHand()
     if (drag.zone === 'pan') return scrollTo({ start: drag.start - (x - drag.x) / view.zoom, y: drag.top - (y - drag.y) }, 20)
     if (drag.zone === 'resize') {
       const d = Math.round(e.clientY - drag.last)
@@ -912,7 +994,7 @@ export function stage() {
     else if (d.zone === 'band') G.$do('frequencyMove', gy(y), true)
     else if (cancelled) d.zone === 'edge' ? G.$do('edgeCancel', d.clip.key) : G.$do('cancel')
     else if (d.zone === 'loop') engine('playRegionController').$do('finishInteraction', gx(x))
-    else if (d.zone === 'playhead') { pos.at = pos.shown = T(d.x); G.$do('rulerSeek', gx(d.x)) }
+    else if (d.zone === 'playhead') { pos.at = pos.shown = T(d.x); pos.base = null; G.$do('rulerSeek', gx(d.x)) }
     else if (d.zone === 'select') G.$do('selectionResize', d.anchor, gx(x), true)
     else if (d.zone === 'edge') edge(d, x, y, true)
     else if (d.zone === 'move' || d.zone === 'sweep') G.$do('release', gx(x), gy(y), hit(x, y).clip?.key ?? null)
@@ -990,6 +1072,7 @@ export function stage() {
     const unit = e.deltaMode === 1 ? 30 : 1
     if (e.ctrlKey) return zoomBy(Math.exp(-clamp(e.deltaY * unit, -160, 160) * .0032), Math.max(PAD, x))
     const dx = (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * unit, dy = (e.shiftKey ? 0 : e.deltaY) * unit
+    if (dx) byHand()
     scrollTo({ start: want.start + dx / view.zoom, y: want.y + dy })
     if (!drag) { const p = at(e); hover = hit(...p) }
   }, { passive: false })
@@ -1031,6 +1114,8 @@ export function stage() {
       t.$on('$set', p => {
         if (!('frameStartTime' in p) && !('zoom' in p)) return
         const mine = sent.some(([s, z]) => near(s, t.$p.frameStartTime) && near(z, t.$p.zoom))
+        // its own page turns while the page glides, only a new zoom counts then
+        if (!mine && known && follows() && near(t.$p.zoom, want.zoom) && performance.now() > follow.until && t.$p.updateDisplayWhilePlayingEnabled !== false) return void (sent.length = 0)
         if (!mine && known) {
           const follow = drag || engine('playback')?.$p.isPlaying || engine('playback')?.$p.isRecording
           sent.length = 0
@@ -1105,7 +1190,7 @@ export function stage() {
   }
   const watch = new ResizeObserver(() => size(false))
   watch.observe(area)
-  onCleanup(() => { watch.disconnect(); cancelAnimationFrame(frame); frame = -1; onTile(() => {}) })
+  onCleanup(() => { watch.disconnect(); cancelAnimationFrame(frame); frame = -1; onTile(() => {}); live.runs = false })
 
   return { area, head: headPanel({ heads, headList, tracks, resize: id => { resizing = id; request() }, request, sceneOf: () => scene, viewY: () => view.y }), rename, focus: () => canvas.focus({ preventScroll: true }) }
 }

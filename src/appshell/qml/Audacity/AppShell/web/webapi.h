@@ -20,6 +20,7 @@
 #include "context/iglobalcontext.h"
 #include "project/ithumbnailcreator.h"
 #include "projectscene/iprojectsceneconfiguration.h"
+#include "record/irecordcontroller.h"
 #include "trackedit/iprojecthistory.h"
 
 namespace au::appshell {
@@ -49,6 +50,7 @@ class WebApi : public QObject, public muse::Contextable, public muse::async::Asy
     Q_PROPERTY(bool plainClips READ plainClips NOTIFY themeChanged)
     Q_PROPERTY(QString signalColor READ signalColor WRITE setSignalColor NOTIFY themeChanged)
     Q_PROPERTY(QVariantList signalColors READ signalColors CONSTANT)
+    Q_PROPERTY(bool recordingPaused READ recordingPaused NOTIFY recordingChanged)
 
     muse::GlobalInject<muse::ui::IUiConfiguration> uiConfiguration;
     muse::GlobalInject<projectscene::IProjectSceneConfiguration> projectSceneConfiguration;
@@ -61,6 +63,7 @@ class WebApi : public QObject, public muse::Contextable, public muse::async::Asy
     muse::ContextInject<trackedit::IProjectHistory> projectHistory { this };
     muse::ContextInject<project::IThumbnailCreator> thumbnailCreator { this };
     muse::ContextInject<IApplicationActionController> applicationActionController { this };
+    muse::ContextInject<record::IRecordController> recordController { this };
 
 public:
     explicit WebApi(QObject* parent = nullptr);
@@ -89,6 +92,7 @@ public:
     QString signalColor() const;
     void setSignalColor(const QString& name);
     QVariantList signalColors() const;
+    bool recordingPaused() const;
 
     Q_INVOKABLE void init();
 
@@ -118,6 +122,7 @@ signals:
     void shortcutsChanged();
     void themeChanged();
     void fontChanged();
+    void recordingChanged();
 
 private:
     void onProjectChanged();

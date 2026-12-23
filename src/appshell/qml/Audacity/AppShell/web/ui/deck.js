@@ -1,7 +1,7 @@
 import { h, effect, each, engine, signal, untracked, onCleanup } from './core.js'
 import { icon, button, slider, toggle, menu, popup, engineMenu, textField, timeParts, timeText, readTime, TIME_FORMATS, clamp, prettyKeys } from './kit.js'
 import { action, dispatch } from './actions.js'
-import { levelBar } from './stage.js'
+import { live } from './stage.js'
 import { scope } from './core.js'
 
 const item = id => engine('transport')?.$rows.map(r => r.item ?? r.itemRole).find(i => i?.id === id)
@@ -38,7 +38,7 @@ function clock() {
   const draw = () => {
     const api = engine('api')?.$p
     if (!api) return
-    const parts = timeParts(api.playPosition, format(), about())
+    const parts = timeParts(live.runs ? live.time : api.playPosition, format(), about())
     const text = parts.map(p => p.join('')).join('|')
     if (text === last) return
     last = text
@@ -77,6 +77,9 @@ function clock() {
   const kind = h('button.field.sub', { 'data-tip': 'Time format', onclick: () => menu(formats(format, i => time()?.$put('currentFormat', i)), kind) }, () => TIME_FORMATS[format()]?.name ?? '')
   box.append(kind)
   effect(() => { engine('api')?.playPosition; format(); time()?.tempo; draw() })
+  const tick = () => live.runs && draw()
+  live.fns.add(tick)
+  onCleanup(() => live.fns.delete(tick))
   return box
 }
 

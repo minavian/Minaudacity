@@ -9,13 +9,15 @@ let loading = 0
 let repaint = () => {}
 export const onTile = fn => { repaint = fn }
 
-async function load(entry, url, version) {
+async function load(entry, url, version, upTo, full) {
   entry.loading = version
   ++loading
   try {
     const data = await (await fetch(url)).arrayBuffer()
     entry.data = new Int16Array(data)
     entry.version = version
+    entry.upTo = upTo
+    entry.full = full
   } catch { entry.data ??= new Int16Array(0) }
   entry.loading = null
   --loading
@@ -26,12 +28,15 @@ function tile(rec, ch, level, index, want) {
   const key = rec.path + ch + '/' + level + '/' + index
   let e = tiles.get(key)
   if (e) { tiles.delete(key); tiles.set(key, e) } // newest last
+  // a recording only grows at its end, full tiles stay as they are
+  if (rec.grows && e?.full) e.version = rec.version
   if (want && (!e || e.version !== rec.version) && !e?.loading && loading < 32) {
     if (!e) {
       tiles.set(key, e = { data: null, version: null, loading: null })
       if (tiles.size > 6000) tiles.delete(tiles.keys().next().value)
     }
-    load(e, '/wave/' + key, rec.version)
+    const end = (index + 1) * COLS * 2 ** level
+    load(e, '/wave/' + key, rec.version, Math.min(rec.samples, end), rec.samples >= end)
   }
   return e?.data ?? null
 }
@@ -41,9 +46,11 @@ export function clipInfo(trackId, clip, audioVersion) {
   const id = trackId + '/' + clip.id
   let rec = clips.get(id)
   if (!rec) clips.set(id, rec = { path: id + '/', sig: '', busy: false, ready: false })
+  rec.grows = !!clip.grows
   const sig = `${audioVersion}|${clip.start}|${clip.end}|${clip.changes}`
-  if (rec.sig !== sig && !rec.busy && engine('waves')) {
+  if (rec.sig !== sig && !rec.busy && engine('waves') && !(rec.grows && performance.now() - rec.asked < 30)) {
     rec.busy = true
+    rec.asked = performance.now()
     engine('waves').$call('info', trackId, clip.id).then(info => {
       rec.busy = false
       rec.sig = sig
@@ -57,6 +64,18 @@ export function clipInfo(trackId, clip, audioVersion) {
   const ds = clip.start - rec.at, de = clip.end - rec.to
   rec.shift = Math.abs(ds - de) < 1e-7 ? ds : 0
   return rec
+}
+
+// how far into the clip its peaks are here already, in project time
+export function reach(rec, channels, view, dpr, t) {
+  const level = Math.max(0, Math.floor(Math.log2(rec.perSec / view.zoom / dpr))), size = COLS * 2 ** level
+  let end = Infinity
+  for (let ch = 0; ch < channels; ++ch) {
+    let i = Math.max(0, Math.floor((t - rec.origin) * rec.perSec / size)), to = 0
+    for (let e; (e = tiles.get(`${rec.path}${ch}/${level}/${i}`))?.upTo; ++i) { to = e.upTo; if (!e.full) break }
+    end = Math.min(end, to)
+  }
+  return rec.origin + end / rec.perSec
 }
 
 function gain(env, t) {
@@ -73,32 +92,22 @@ function gain(env, t) {
 }
 
 const tops = new Float32Array(16384), lows = new Float32Array(16384), rmss = new Float32Array(16384)
+const soft = v => v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v)
 
-// y(value) places a sample value
-export function drawWave(g, rec, ch, x0, x1, view, pad, y, style, dpr) {
-  const origin = rec.origin + rec.shift
-  const samplesPerPx = rec.perSec / view.zoom
-  const step = (x1 - x0) * dpr < 5000 ? 1 / dpr : 1
-  const sampleAt = x => ((x - pad) / view.zoom + view.start - origin) * rec.perSec
-  const per = samplesPerPx * step
-  const env = rec.envelope ?? []
-
-  if (samplesPerPx < .4) return drawSamples(g, rec, ch, x0, x1, sampleAt, samplesPerPx, y, style, env)
-
+// highest, lowest and mean values of n columns, each `per` samples wide, -> how many had data
+function measure(rec, ch, from, per, n) {
   const level = Math.max(0, Math.floor(Math.log2(per)))
-  const n = Math.min(tops.length, Math.ceil((x1 - x0) / step) + 1)
-  let clippedPath = null
-
   const levels = [level, level + 1, level + 2, level + 3, level + 5, level + 7, level - 1, level - 2].filter(l => l >= 0)
   const last = levels.map(() => ({ index: -1, data: null }))
-
+  const env = rec.envelope ?? []
+  let known = 0
   for (let i = 0; i < n; ++i) {
-    const s0 = sampleAt(x0 + i * step)
+    const s0 = from + i * per
     const s1 = s0 + per
     let lo = Infinity, hi = -Infinity, rms = 0, count = 0
     for (let k = 0; k < levels.length && !count; ++k) {
       const size = 2 ** levels[k]
-      const c0 = Math.max(0, Math.floor(s0 / size)), c1 = Math.max(c0 + 1, Math.floor(s1 / size))
+      const c0 = Math.max(0, Math.floor(s0 / size + 1e-6)), c1 = Math.max(c0 + 1, Math.floor(s1 / size + 1e-6))
       for (let c = c0; c < c1; ++c) {
         const index = Math.floor(c / COLS)
         const slot = last[k]
@@ -112,11 +121,45 @@ export function drawWave(g, rec, ch, x0, x1, view, pad, y, style, dpr) {
         ++count
       }
     }
-    if (!count) { tops[i] = lows[i] = rmss[i] = 0; continue }
+    if (!count || s1 <= 0) { tops[i] = lows[i] = rmss[i] = 0; continue }
+    ++known
     const v = env.length ? gain(env, s0 / rec.perSec) : 1
     tops[i] = hi * SCALE * v
     lows[i] = lo * SCALE * v
     rmss[i] = rms / count * SCALE * v
+  }
+  return known
+}
+
+// the wave as a few bars, for the drop animation
+export function outline(rec, ch, x0, pitch, n, view, pad) {
+  const at = x => ((x - pad) / view.zoom + view.start - rec.origin - rec.shift) * rec.perSec
+  const known = measure(rec, ch, at(x0), rec.perSec / view.zoom * pitch, n)
+  return { known, values: Array.from({ length: n }, (_, i) => Math.max(tops[i], -lows[i])) }
+}
+
+// y(value) places a sample value
+export function drawWave(g, rec, ch, x0, x1, view, pad, y, style, dpr) {
+  const origin = rec.origin + rec.shift
+  const samplesPerPx = rec.perSec / view.zoom
+  const step = (x1 - x0) * dpr < 5000 ? 1 / dpr : 1
+  const sampleAt = x => ((x - pad) / view.zoom + view.start - origin) * rec.perSec
+  const per = samplesPerPx * step
+  const env = rec.envelope ?? []
+
+  if (samplesPerPx < .4) return drawSamples(g, rec, ch, x0, x1, sampleAt, samplesPerPx, y, style, env)
+
+  // columns sit on the audio, not on the screen, so a wave that glides keeps its shape
+  const first = Math.floor(sampleAt(x0) / per)
+  x0 += (first * per - sampleAt(x0)) / samplesPerPx
+  const level = Math.max(0, Math.floor(Math.log2(per)))
+  const n = Math.min(tops.length, Math.ceil((x1 - x0) / step) + 1)
+  let clippedPath = null
+  measure(rec, ch, first * per, per, n)
+  for (let i = 0; i < n; ++i) {
+    // the newest bit of a recording rises out of the line
+    const up = style.rise ? soft((style.rise.x - x0 - i * step) / style.rise.w) : 1
+    if (up < 1) { tops[i] *= up; lows[i] *= up; rmss[i] *= up }
     if (style.clipping && (tops[i] >= .9999 || lows[i] <= -.9999)) (clippedPath ??= new Path2D()).rect(x0 + i * step, y(1), Math.max(step, 1), y(-1) - y(1))
   }
 
