@@ -145,16 +145,26 @@ export function closePopups(from = 0) {
   for (const p of open.splice(from)) p.close()
 }
 export const popupOpen = () => open.length > 0
+// a list opened from inside a popup goes on top of it
+export const levelOf = el => open.findLastIndex(p => p.el.contains(el)) + 1
 
 document.addEventListener('pointerdown', e => {
   if (!open.length) return
   const at = open.findLastIndex(p => p.el.contains(e.target))
-  if (at >= 0) return closePopups(at + 1)
+  if (at >= 0) {
+    const next = open[at + 1]?.anchor
+    closePopups(at + 1)
+    // the list of a field in here, the field itself only closes it
+    if (next?.matches?.('[aria-haspopup=listbox]') && next.contains(e.target)) { e.stopPropagation(); e.preventDefault(); swallow = next }
+    return
+  }
   const anchor = open[0].anchor
   closePopups()
   // same button again only closes it
   if (anchor && anchor.contains?.(e.target)) { e.stopPropagation(); e.preventDefault(); swallow = anchor }
 }, true)
+// menus do this themselves, the other boxes had no way out by key
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && open.length) { e.preventDefault(); e.stopPropagation(); closePopups(open.length - 1) } })
 let swallow = null
 document.addEventListener('click', e => { if (swallow?.contains(e.target)) { e.stopPropagation(); e.preventDefault() } swallow = null }, true)
 addEventListener('blur', () => closePopups())
@@ -215,7 +225,7 @@ export const also = {}
 const ticked = i => i?.checkable !== false && i?.checked
 
 // items: engine menu items, or plain { title, run, checked, enabled, subitems }, '-' is a line
-export function menu(items, at, { side, pick, level = 0, onclose, focusFirst = false, arrows } = {}) {
+export function menu(items, at, { side, pick, level = 0, base = level, onclose, focusFirst = false, arrows } = {}) {
   let child = null
   let timer = 0
   const s = scope(() => {
@@ -232,7 +242,7 @@ export function menu(items, at, { side, pick, level = 0, onclose, focusFirst = f
       child = { row }
       row.el.setAttribute('aria-expanded', 'true')
       child.menu = menu(row.item.subitems, row.el, {
-        side: 'beside', pick, level: level + 1, focusFirst: focus, arrows,
+        side: 'beside', pick, level: level + 1, base, focusFirst: focus, arrows,
         onclose: () => { row.el.setAttribute('aria-expanded', 'false'); if (child?.row === row) child = null }
       })
     }
@@ -255,7 +265,7 @@ export function menu(items, at, { side, pick, level = 0, onclose, focusFirst = f
         'aria-checked': () => item.checkable || item.selectable ? String(!!(item.checked || item.selected)) : item.checkable === false || item.checked === undefined || item.checked === false && !item.run ? null : String(!!item.checked),
         'aria-disabled': () => String(item.enabled === false),
         'aria-haspopup': () => parent() ? 'menu' : null
-      }, h('span.mark'), h('span', () => item.title), h('span.key', () => parent() ? '' : prettyKeys(item.shortcuts)))
+      }, h('span.mark'), h('span', () => item.title), h('span.key', () => parent() ? '' : item.note ?? prettyKeys(item.shortcuts)))
       const mark = row.el.firstChild
       effect(() => {
         const is = ticked(item) || also[item.id]?.() || item.selectable && item.selected
@@ -265,7 +275,7 @@ export function menu(items, at, { side, pick, level = 0, onclose, focusFirst = f
       const choose = () => {
         if (item.enabled === false) return
         if (untracked(parent)) return openChild(row, false)
-        closePopups()
+        closePopups(base)
         item.run ? item.run() : pick?.(item)
       }
       row.choose = choose
@@ -295,7 +305,7 @@ export function menu(items, at, { side, pick, level = 0, onclose, focusFirst = f
       else if (e.key === 'ArrowLeft') level ? closePopups(level) : arrows?.(-1)
       else if (e.key === 'Enter' || e.key === ' ') row && (row.item.subitems?.length ? openChild(row, true) : row.choose())
       else if (e.key === 'Escape') closePopups(level)
-      else if (e.key === 'Tab') closePopups()
+      else if (e.key === 'Tab') closePopups(base)
       else if (e.key.length === 1 && !e.ctrlKey) {
         const now = performance.now()
         typed = now - typedAt > 700 ? e.key : typed + e.key

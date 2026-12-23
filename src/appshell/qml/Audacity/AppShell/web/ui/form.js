@@ -1,21 +1,21 @@
 import { h, effect, engine, untracked, onCleanup } from './core.js'
-import { icon, menu, glide, toggle, clamp } from './kit.js'
+import { icon, menu, glide, toggle, clamp, levelOf } from './kit.js'
 
 // parts of the preferences, export and the small forms
 
 // lists come as plain text, { name, code }, { title, value } or { text, value }
 const option = (o, i) => o && typeof o === 'object'
-  ? { title: String(o.name ?? o.title ?? o.text ?? o.code ?? ''), value: o.code ?? o.value ?? o.type ?? o.name ?? i }
+  ? { title: String(o.name ?? o.title ?? o.text ?? o.code ?? ''), value: o.code ?? o.value ?? o.type ?? o.name ?? i, note: o.note, item: o.item }
   : { title: String(o ?? ''), value: o }
 
-export function pick(label, options, get, set, { byIndex = false, enabled } = {}) {
+export function pick(label, options, get, set, { byIndex = false, enabled, two = false } = {}) {
   const list = () => (options() ?? []).map(option)
   const at = () => byIndex ? get() : list().findIndex(o => o.value === get())
-  const b = h('button.pick', {
+  const b = h(two ? 'button.pick.two' : 'button.pick', {
     'aria-label': label, 'aria-haspopup': 'listbox', disabled: () => enabled ? !enabled() : false,
     onclick() {
       const now = untracked(at)
-      menu(untracked(list).map((o, i) => ({ title: o.title, enabled: true, checked: i === now, selectable: true, selected: i === now, run: () => set(byIndex ? i : o.value) })), b, { side: 'end' })
+      menu(untracked(list).map((o, i) => ({ title: o.item ?? o.title, note: o.note, enabled: true, checked: i === now, selectable: true, selected: i === now, run: () => set(byIndex ? i : o.value) })), b, { side: 'end', level: levelOf(b) })
     },
     onkeydown(e) {
       const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]
@@ -24,7 +24,7 @@ export function pick(label, options, get, set, { byIndex = false, enabled } = {}
       const all = untracked(list), i = clamp(untracked(at) + d, 0, all.length - 1)
       if (all[i]) set(byIndex ? i : all[i].value)
     }
-  }, h('span', () => list()[at()]?.title ?? ''), icon('down', 16))
+  }, two ? h('span', h('b', () => list()[at()]?.title ?? ''), h('small', () => list()[at()]?.note ?? '')) : h('span', () => list()[at()]?.title ?? ''), icon('down', 16))
   return b
 }
 

@@ -76,11 +76,17 @@ function sound() {
     await m.$call('load')
     const lists = signal(m.items ?? [])
     const of = id => (lists().find(i => i?.id === id)?.subitems ?? []).filter(i => i?.id && (i.checked || !/\(loopback\)/i.test(i.title)))
-    const device = (label, id) => pick(label, () => of(id).map(i => ({ title: i.title.replace(/^System default: /, 'Default: '), value: i.id })), () => of(id).find(i => i.checked)?.id, async v => {
+    // 'Headphones (5- MOMENTUM 4)' is a kind and a name
+    const named = i => {
+      const same = /^System default: /.test(i.title), all = i.title.replace(/^System default: /, '').replace(/ \(loopback\)$/, '')
+      const [, title = all, note = ''] = all.match(/^(.+)\s\((?:\d+- ?)?(.+)\)$/) ?? []
+      return { title, note, value: i.id, ...(same ? { item: 'Same as Windows' } : {}) }
+    }
+    const device = (label, id) => pick(label, () => of(id).map(named), () => of(id).find(i => i.checked)?.id, async v => {
       m.$do('handleMenuItem', v)
       // the device needs a moment to answer
       for (const wait of [60, 400, 900]) { await new Promise(ok => setTimeout(ok, wait)); await m.$call('load'); lists([...(m.items ?? [])]) }
-    })
+    }, { two: true })
     r?.$do('listenMainAudioInput', true)
     const s = scope(() => h('div.pop.ears', { role: 'dialog', 'aria-label': 'Sound' },
       h('div.line', icon('mic', 22), device('Microphone', 'recordingDeviceMenu')),
