@@ -217,8 +217,12 @@ export function stage({ simple = false, onmenu } = {}) {
       pos.last = ahead
     } else {
       if (pos.rec) { pos.rec = false; pos.glide = now + 700 }
-      const d = ahead - pos.shown
-      pos.shown = now < pos.glide ? pos.shown + d * near(80) : Math.abs(d) < .06 && Math.abs(d) * view.zoom > .05 ? pos.shown + d * (runs ? .5 : .35) : ahead
+      const d = ahead - pos.shown, jump = ahead - pos.last - (runs ? dt / 1000 : 0)
+      pos.last = ahead
+      if (now >= pos.glide && !still.peek() && (Math.abs(jump) > .06 || !runs && Math.abs(jump) * view.zoom > 3)) { pos.hop = pos.shown - ahead; pos.hopAt = now }
+      const left = 1 - (now - pos.hopAt) / HOP
+      if (left <= 0) pos.hop = 0
+      pos.shown = pos.hop ? ahead + pos.hop * left ** 3 : now < pos.glide ? pos.shown + d * near(80) : Math.abs(d) < .06 && Math.abs(d) * view.zoom > .05 ? pos.shown + d * (runs ? .5 : .35) : ahead
     }
     for (const l of scene) for (const c of l.clips) {
       const e = grown.get(l.id + ':' + c.id)
@@ -1101,7 +1105,7 @@ export function stage({ simple = false, onmenu } = {}) {
     else if (d.zone === 'band') G.$do('frequencyMove', gy(y), true)
     else if (cancelled) d.zone === 'edge' ? G.$do('edgeCancel', d.clip.key) : G.$do('cancel')
     else if (d.zone === 'loop') engine('playRegionController').$do('finishInteraction', gx(x))
-    else if (d.zone === 'playhead') { pos.at = pos.shown = T(d.x); pos.base = null; G.$do('rulerSeek', gx(d.x)) }
+    else if (d.zone === 'playhead') { pos.at = pos.last = pos.shown = T(d.x); pos.hop = 0; pos.base = null; G.$do('rulerSeek', gx(d.x)) }
     else if (d.zone === 'select') G.$do('selectionResize', d.anchor, gx(x), true)
     else if (d.zone === 'edge') edge(d, x, y, true)
     else if (d.zone === 'move' || d.zone === 'sweep') G.$do('release', gx(x), gy(y), hit(x, y).clip?.key ?? null)
