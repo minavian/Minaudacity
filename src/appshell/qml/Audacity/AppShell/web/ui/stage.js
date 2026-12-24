@@ -78,6 +78,8 @@ export function stage({ simple = false, onmenu } = {}) {
   const playing = () => { const p = engine('playback')?.$p; return !!p?.isPlaying && !p.isPaused }
   const endOf = c => c.tip ?? c.end
   const quiet = onTile(request)
+  let tick = 16         // ms since the last frame
+  let hand = null       // where the pointer was last
 
   // ---- what is on the stage, rebuilt when the engine sent something
   function build() {
@@ -350,6 +352,7 @@ export function stage({ simple = false, onmenu } = {}) {
     if (!W || !H) return
     const dt = Math.min(50, time - (before || time - 16))
     before = time
+    tick = dt
     if (!theme || time < themeUntil) {
       colours()
       // the fade ends later than planned when the page is busy, stay with it till it's done
@@ -407,7 +410,7 @@ export function stage({ simple = false, onmenu } = {}) {
       if (l.gone) { g.globalAlpha = clamp(l.h / l.from, 0, 1); g.drawImage(l.picture, 0, top, W, l.h); g.globalAlpha = 1; continue }
       if (after(l, top, soften, time)) moving = true
     }
-    selection()
+    if (selection()) moving = true
     leadIn()
     if (S) scales()
     if (guide !== null) {
@@ -443,7 +446,7 @@ export function stage({ simple = false, onmenu } = {}) {
   let softMoving = false
   function softly(id, name, to, k) {
     let s = soft.get(id)
-    if (!s) { soft.set(id, s = { sel: 0, hover: 0, rec: 0, in: still.peek() || !known ? 1 : 0 }); if (soft.size > 4000) soft.delete(soft.keys().next().value) }
+    if (!s) { soft.set(id, s = { sel: 0, hover: 0, rec: 0, ring: 0, in: still.peek() || !known ? 1 : 0 }); if (soft.size > 4000) soft.delete(soft.keys().next().value) }
     const v = still.peek() ? to : ease(s[name], to, k)
     if (v !== s[name]) { s[name] = v; softMoving = true }
     return v
@@ -555,9 +558,25 @@ export function stage({ simple = false, onmenu } = {}) {
     if (drop) { g.fillStyle = fade(theme.signal, .26 * drop); g.beginPath(); g.roundRect(PAD - 6 * drop, y0 - 3 * drop, W - PAD + 30, h1 + 6 * drop, simple ? 21 : 15); g.fill() }
   }
 
+  // picked, the ink runs over the clip from where the pointer is, and back when it is let go
+  const SPREAD = 360
   function paintClip(l, c, x0, x1, y0, h1, k) {
+    const s = soft.get(l.id + ':' + c.id), to = c.selected || c.ghost ? 1 : 0
+    if (!s || s.sel === to || c.ghost || still.peek() || x1 < 0 || x0 > W) { if (s) s.sel = to; return clipFace(l, c, x0, x1, y0, h1, k, s ? to : 0) }
+    if (s.going !== to) { s.going = to; s.spot = hand ? { t: T(hand.x), y: hand.y - y0 } : { t: (c.start + c.end) / 2, y: h1 / 2 } }
+    s.sel = clamp(s.sel + (to ? 1 : -1.25) * tick / SPREAD, 0, 1)
+    softMoving = true
+    const left = Math.max(x0, 0), right = Math.min(x1, W), x = clamp(X(s.spot.t), left, right), y = clamp(s.spot.y, 0, h1)
+    const far = Math.hypot(Math.max(x - left, right - x), Math.max(y, h1 - y)) + 2
+    clipFace(l, c, x0, x1, y0, h1, k, 0)
+    g.save()
+    g.beginPath(); g.arc(x, y0 + y, far * inOut(s.sel), 0, 7); g.clip()
+    clipFace(l, c, x0, x1, y0, h1, 0, 1)
+    g.restore()
+  }
+
+  function clipFace(l, c, x0, x1, y0, h1, k, sel) {
     const key = l.id + ':' + c.id
-    const sel = softly(key, 'sel', c.selected || c.ghost ? 1 : 0, k * 1.2 > 1 ? 1 : k * 1.2)
     const fresh = softly(key, 'rec', c.grows ? 1 : 0, k * .35)
     const tone = fresh ? mix(theme.plain ? theme.ink : c.color, theme.signal, fresh) : theme.plain ? theme.ink : c.color
     const over = softly(key, 'hover', hover.clip?.id === c.id && hover.lane?.id === l.id && !drag ? 1 : 0, k)
@@ -576,7 +595,8 @@ export function stage({ simple = false, onmenu } = {}) {
     g.roundRect(a, y0 + grow / 2, w, h1 - grow, [r, tip, tip, r])
     g.fillStyle = back
     g.fill()
-    if (c.focused) { g.strokeStyle = theme.ink; g.lineWidth = 2; g.stroke() }
+    const ring = softly(key, 'ring', c.focused ? 1 : 0, k)
+    if (ring) { g.strokeStyle = fade(theme.ink, ring); g.lineWidth = 2; g.stroke() }
     g.clip()
 
     const strip = stripOf(h1)
@@ -965,7 +985,8 @@ export function stage({ simple = false, onmenu } = {}) {
       }
       g.fillStyle = back
       g.beginPath(); g.roundRect(box.x0, box.y, box.w, box.h, 10.5); g.fill()
-      if (c.focused) { g.strokeStyle = theme.ink; g.lineWidth = 2; g.stroke() }
+      const ring = softly(key, 'ring', c.focused ? 1 : 0, k)
+    if (ring) { g.strokeStyle = fade(theme.ink, ring); g.lineWidth = 2; g.stroke() }
       g.fillStyle = text
       g.font = '400 12px ' + face()
       g.textBaseline = 'middle'
@@ -975,18 +996,42 @@ export function stage({ simple = false, onmenu } = {}) {
     g.restore()
   }
 
+  // opens up where the pointer is, its edges run after the real ones, let go of it closes. -> still moving
+  const band = { a: 0, b: 0, on: 0, runs: [] }
   function selection() {
-    const t = tl()?.$p
-    if (!t || !(t.selectionEndTime > t.selectionStartTime)) return
-    const x0 = X(t.selectionStartTime), x1 = X(t.selectionEndTime)
-    if (x1 < 0 || x0 > W) return
-    const lanes = scene.filter(l => l.selected)
-    g.fillStyle = fade(theme.ink, theme.dark ? .13 : .09)
+    const t = tl()?.$p, a = t?.selectionStartTime, b = t?.selectionEndTime
+    const runs = []
     // touching lanes read as one piece
-    let run = null
-    const flush = () => {
-      if (!run) return
-      const y = RULER + run.y - view.y + 1, hh = run.h - 2
+    if (b > a) for (const l of scene) {
+      if (!l.selected || l.gone) continue
+      const last = runs.at(-1)
+      if (last && Math.abs(last.y + last.h - l.y) < .5) last.h += l.h
+      else runs.push({ y: l.y, h: l.h })
+    }
+    const is = runs.length > 0, near = tau => still.peek() ? 1 : 1 - Math.exp(-tick / tau)
+    // what was cut out took its mark along
+    if (!is && (!band.on || cuts.size)) { band.on = 0; return false }
+    let moving = false
+    const run = (from, to, k, unit) => { const v = from + (to - from) * k; if (Math.abs(to - v) * unit < .3) return to; moving = true; return v }
+    if (is) {
+      if (!band.on) { band.a = band.b = hand && !cuts.size ? clamp(T(hand.x), a, b) : (a + b) / 2; band.runs = runs }
+      const k = near(drag ? 26 : 70)
+      band.a = run(band.a, a, k, view.zoom)
+      band.b = run(band.b, b, k, view.zoom)
+      band.runs = band.runs.length === runs.length ? runs.map((r, i) => ({ y: run(band.runs[i].y, r.y, near(55), 1), h: run(band.runs[i].h, r.h, near(55), 1) })) : runs
+    }
+    band.on = run(band.on, is ? 1 : 0, near(is ? 55 : 65), 40)
+    if (band.on) paintBand(t, is)
+    return moving
+  }
+
+  function paintBand(t, is) {
+    const x0 = X(band.a), x1 = X(band.b)
+    if (x1 < 0 || x0 > W) return
+    for (const run of band.runs) {
+      const less = (1 - band.on) * run.h * .07
+      const y = RULER + run.y - view.y + 1 + less, hh = run.h - 2 - less * 2
+      g.globalAlpha = band.on
       g.fillStyle = fade(theme.ink, theme.dark ? .13 : .09)
       g.beginPath(); g.roundRect(x0, y, Math.max(1, x1 - x0), hh, Math.min(10, (x1 - x0) / 2)); g.fill()
       const over = hover.zone === 'select' ? hover.edge : null
@@ -994,18 +1039,13 @@ export function stage({ simple = false, onmenu } = {}) {
         g.fillStyle = over === side || drag?.zone === 'select' ? theme.ink : fade(theme.ink, .55)
         g.beginPath(); g.roundRect(x - .75, y + 9, 1.5, Math.max(4, hh - 18), 1); g.fill()
       }
-      run = null
     }
-    for (const l of lanes) {
-      if (run && Math.abs(run.y + run.h - l.y) < .5) run.h += l.h
-      else { flush(); run = { y: l.y, h: l.h } }
-    }
-    flush()
-    for (const l of lanes) frequencyBand(l, x0, x1, (p, top, low) => {
+    if (is) for (const l of scene) if (l.selected && !l.gone) frequencyBand(l, x0, x1, (p, top, low) => {
       g.strokeStyle = theme.ink
       g.lineWidth = 1.5
       g.beginPath(); g.roundRect(x0, top, x1 - x0, Math.max(3, low - top), Math.min(6, (x1 - x0) / 2, Math.max(1.5, (low - top) / 2))); g.stroke()
     })
+    g.globalAlpha = 1
   }
 
   function leadIn() {
@@ -1126,7 +1166,7 @@ export function stage({ simple = false, onmenu } = {}) {
   }
 
   // ---- pointer work, the engine does the editing
-  const at = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
+  const at = e => { const r = canvas.getBoundingClientRect(); hand = { x: e.clientX - r.left, y: e.clientY - r.top }; return [hand.x, hand.y] }
   const gx = x => x - PAD
   // short projects sit in the middle, the engine counts from the first track
   const gy = y => y - RULER + Math.min(0, view.y)
@@ -1254,7 +1294,7 @@ export function stage({ simple = false, onmenu } = {}) {
   }
   canvas.addEventListener('pointerup', e => finish(e, false))
   canvas.addEventListener('pointercancel', e => finish(e, true))
-  canvas.addEventListener('pointerleave', () => { if (!drag) { hover = { zone: 'none' }; guide = null; request() } })
+  canvas.addEventListener('pointerleave', () => { if (!drag) { hand = null; hover = { zone: 'none' }; guide = null; request() } })
   onPage('escape', () => { if (drag) { engine('gestures')?.$do(drag.zone === 'edge' ? 'edgeCancel' : 'cancel', ...(drag.zone === 'edge' ? [drag.clip.key] : [])); drag = null; request() } })
 
   canvas.addEventListener('dblclick', e => {
