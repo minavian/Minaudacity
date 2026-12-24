@@ -1,5 +1,5 @@
 import { h, effect, scope, engine, signal, untracked, animate, motion, emitPage } from './core.js'
-import { icon, button, slider, timeText, readTime, closePopups, clamp, roll, bloom } from './kit.js'
+import { icon, button, slider, timeText, readTime, closePopups, clamp, roll, bloom, movesWindow } from './kit.js'
 import { row, switchRow, number, text, choices, cards, pick, part, path, segments, leaving } from './form.js'
 import { preferences, themes, CLIPS } from './prefs.js'
 
@@ -478,6 +478,7 @@ export function sheetKey(e) {
 export function sheets(behind, knob) {
   const veil = h('div.veil', { onpointerdown: e => { e.preventDefault(); nudge() } })
   const host = h('div.sheets', veil), middle = h('div.sheets.middle')
+  movesWindow(host, e => e.clientY < 46)
 
   function nudge() {
     const el = [...live.values()].at(-1)?.el

@@ -1,5 +1,5 @@
 import { h, effect, engine, scope, signal, untracked, connect, connected, emitPage, animate, motion, still, onPage } from './core.js'
-import { icon, button, menu, glide, closePopups, popupOpen, prettyKeys } from './kit.js'
+import { icon, button, menu, glide, closePopups, popupOpen, prettyKeys, movesWindow } from './kit.js'
 import { action, dispatch } from './actions.js'
 import { stage, openEffects } from './stage.js'
 import { deck } from './deck.js'
@@ -122,18 +122,7 @@ const bar = h('header.bar',
     theme, h('span.seat')))
 new ResizeObserver(fitMenus).observe(bar.firstChild)
 effect(() => { bar.classList.toggle('plain', simple()); requestAnimationFrame(fitMenus) })
-// app-region would do this too, but it makes a native window per button and floods the engine when they move
-const empty = e => e.button === 0 && !e.target.closest('button,input,[role]')
-let grab = null
-bar.addEventListener('pointerdown', e => { if (empty(e)) { grab = [e.clientX, e.clientY]; bar.setPointerCapture(e.pointerId) } })
-bar.addEventListener('pointermove', e => {
-  if (!grab || !(e.buttons & 1) || Math.hypot(e.clientX - grab[0], e.clientY - grab[1]) < 4) return
-  grab = null
-  bar.releasePointerCapture(e.pointerId)
-  emitPage('window.drag')
-})
-bar.addEventListener('pointerup', () => { grab = null })
-bar.addEventListener('dblclick', e => { if (empty(e)) emitPage('window.maximize') })
+movesWindow(bar)
 
 // ---- pages, the old one leaves while the new one comes in
 const page = h('div.page')

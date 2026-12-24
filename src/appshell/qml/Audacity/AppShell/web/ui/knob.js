@@ -10,7 +10,7 @@ import { quickExport, sheetOpen } from './sheets.js'
 const PROJECT = 'audacity://project'
 const R = 18                                  // size of the ball
 const AWAY = 44, OFF = 190, FAST = 1.7, BIG = 14
-const SPACE = { x: 26, y: 23 }                // its middle, from the top right corner
+const BAR = { x: 26, y: 23 }, STAGE = { x: 38, y: 38 }   // its middle from the top right corner, in the bar or in the corner of the tracks
 
 const api = () => engine('api')
 const audible = () => !!api()?.hasProject && engine('shell')?.page === PROJECT && (engine('tracks')?.$rows.length ?? 0) > 0
@@ -58,6 +58,7 @@ function between(ax, ay, ra, bx, by, rb) {
 }
 
 export function knob(pickMenu) {
+  let SPACE = untracked(() => api()?.simple) ? STAGE : BAR
   const sign = face()
   const ball = h('button.ball', { 'aria-label': 'Options and window', 'aria-haspopup': 'menu', 'aria-keyshortcuts': 'ArrowDown ArrowUp', 'aria-description': 'Arrow down minimises, arrow up maximises' }, sign.el)
   const goo = document.createElementNS(NS, 'svg'), neck = goo.appendChild(document.createElementNS(NS, 'path')), root = goo.appendChild(document.createElementNS(NS, 'circle'))
@@ -239,7 +240,7 @@ export function knob(pickMenu) {
     ball.classList.add('open')
     ball.setAttribute('aria-expanded', 'true')
     // makes itself at home in the corner of the panel
-    body.to({ x: -8, y: 8, size: 100, tie: 0 }, { k: { all: 300, tie: 900 }, c: { all: 19, tie: 60 } })
+    body.to({ x: SPACE.x - 34, y: 31 - SPACE.y, size: 100, tie: 0 }, { k: { all: 300, tie: 900 }, c: { all: 19, tie: 60 } })
     menu([
       ...(out ? [{ node: out }, '-'] : []),
       // nothing there yet, nothing to save or take back
@@ -299,6 +300,17 @@ export function knob(pickMenu) {
   }
   addEventListener('resize', () => { if (!lifted && !grab && armed !== 'off') home() })
 
+  // the other mode has its place somewhere else, it glides over
+  effect(() => {
+    const to = api()?.simple ? STAGE : BAR, from = SPACE
+    el.style.right = to.x + 'px'
+    el.style.top = to.y + 'px'
+    if (to === from) return
+    SPACE = to
+    if (lifted || grab) return
+    body.set({ x: body.now.x + to.x - from.x, y: body.now.y + from.y - to.y, tie: 0 })
+    body.to({ x: 0, y: 0, size: 100 }, { k: 190, c: 19, then: () => body.set({ tie: 100 }) })
+  })
   effect(() => { engine('shell')?.maximized; if (!untracked(() => grab) && !armed) sign.show('dots') })
   return { el, lift, land, spot }
 }

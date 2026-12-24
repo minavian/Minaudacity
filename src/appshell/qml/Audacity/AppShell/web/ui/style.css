@@ -345,6 +345,8 @@ input:focus-visible { outline: none }
 /* ---- questions and forms */
 .sheets { position: fixed; inset: 46px 0 0; z-index: 50; overflow: hidden; pointer-events: none }
 .sheets.busy { pointer-events: auto }
+:root:has(.bar.plain) .sheets { inset: 0 }
+:root:has(.bar.plain) .sheet { padding-top: 46px }
 .veil { position: absolute; inset: 0; background: color-mix(in srgb, var(--ground) 66%, transparent); opacity: 0; transition: opacity var(--slow) }
 .sheets.busy .veil { opacity: 1 }
 .bar .left > *, .bar .right > * { transition: opacity var(--slow) }
@@ -352,8 +354,10 @@ input:focus-visible { outline: none }
 
 /* ---- simple mode, one button and then only the tracks */
 .bar.plain .left > *, .bar.plain .right > :not(.seat) { display: none !important }
+/* there is no bar, the page takes its place */
+.page > .simple { inset: -46px 0 0 }
 .simple { overflow: hidden; --dock: 128px }
-.simple > .stage { position: absolute; inset: 0 10px var(--dock); opacity: 0; transition: opacity var(--base) }
+.simple > .stage { position: absolute; inset: 10px 10px var(--dock); opacity: 0; transition: opacity var(--base) }
 .simple.up > .stage { opacity: 1 }
 .simple .heads { width: 74px }
 .simple .heads .list { top: 0 }
@@ -363,8 +367,8 @@ input:focus-visible { outline: none }
 .simple .head .flags .btn { width: 40px; height: 40px }
 .simple .playhead { width: 2px; margin-left: -1px }
 .simple .playhead::before { top: 8px }
-.simple .side > div { border: 0; padding: 6px 16px 16px 24px }
-.simple .side header { height: 56px }
+.simple .side > div { border: 0; padding: 0 16px 16px 24px }
+.simple .side header { height: 56px; margin-bottom: 4px; padding-right: 38px }
 .simple .side header h2 { margin: 0 }
 .side .scroll:has(> .easy) { margin-left: -12px; padding-left: 12px }
 .easy { position: relative; margin: 6px 0 10px -12px }

@@ -29,8 +29,9 @@ const fade = (c, a) => { const [r, g, b] = rgb(c); return `rgba(${r | 0},${g | 0
 // the time on screen, moves on w/ every frame while the engine only tells it now and then
 export const live = { time: 0, runs: false, fns: new Set() }
 
+const TOP = 56          // as far down as the round button reaches
 export function stage({ simple = false, onmenu } = {}) {
-  const RULER = simple ? 0 : 44
+  const RULER = simple ? 0 : 44, UNDER = simple ? 52 : RULER + 4   // the scrollbar starts below the round button
   const stripOf = height => !simple && height > 46 ? TITLE : 0
   const canvas = h('canvas', { tabindex: 0, role: 'application', 'aria-label': 'Tracks' })
   const g = canvas.getContext('2d', { alpha: false })
@@ -1077,10 +1078,10 @@ export function stage({ simple = false, onmenu } = {}) {
     barH.style.display = size >= .995 && view.start < .001 ? 'none' : ''
     barH.style.width = Math.max(36, size * (W - 16)) + 'px'
     barH.style.transform = `translateX(${6 + view.start / end * (W - 16)}px)`
-    const all = total + 90, room = H - RULER
+    const all = total + 90, room = H - RULER, run = H - UNDER - 12
     barV.style.display = all <= room ? 'none' : ''
-    barV.style.height = Math.max(30, room / all * (room - 16)) + 'px'
-    barV.style.transform = `translateY(${RULER + 4 + view.y / all * (room - 16)}px)`
+    barV.style.height = Math.max(30, room / all * run) + 'px'
+    barV.style.transform = `translateY(${UNDER + view.y / all * run}px)`
   }
 
   for (const [bar, axis] of [[barH, 'x'], [barV, 'y']]) {
@@ -1090,7 +1091,7 @@ export function stage({ simple = false, onmenu } = {}) {
       if (!from) return
       if (axis === 'x') byHand()
       if (axis === 'x') scrollTo({ start: from.start + (e.clientX - from.p) / (W - 16) * Math.max(engine('api').$p.totalTime, T(W), 1) }, 20)
-      else scrollTo({ y: from.y + (e.clientY - from.p) / (H - RULER - 16) * (total + 90) }, 20)
+      else scrollTo({ y: from.y + (e.clientY - from.p) / (H - UNDER - 12) * (total + 90) }, 20)
     })
     for (const n of ['pointerup', 'pointercancel']) bar.addEventListener(n, () => { from = null; bar.classList.remove('held') })
   }
@@ -1187,6 +1188,8 @@ export function stage({ simple = false, onmenu } = {}) {
     if (z.zone === 'loop') { drag = { zone: 'loop' }; engine('playRegionController').$do('startInteraction', gx(x), e.ctrlKey) }
     else if (z.zone === 'ruler') { drag = { zone: 'ruler', x }; G.$do('rulerSeek', gx(x)) }
     else if (z.zone === 'playhead') { drag = { zone: 'playhead', x }; playhead.classList.add('held') }
+    // simple mode has no bar, the empty top moves the window and still takes a click
+    else if (simple && !z.lane && e.clientY < TOP) drag = { zone: 'window', from: [e.clientX, e.clientY], add: e.ctrlKey || e.shiftKey }
     else if (z.zone === 'resize') { drag = { zone: 'resize', lane: z.lane, last: e.clientY }; resizing = z.lane.id }
     else if (z.zone === 'select') { const t = tl().$p; drag = { zone: 'select', anchor: z.edge === 'left' ? t.selectionEndTime : t.selectionStartTime } }
     else if (z.zone === 'scale') { drag = { zone: 'none' }; scaleMenu(z.lane, { x: e.clientX, y: e.clientY }) }
@@ -1235,6 +1238,7 @@ export function stage({ simple = false, onmenu } = {}) {
       return request()
     }
     if (!G) return
+    if (drag.zone === 'window') { if (Math.hypot(e.clientX - drag.from[0], e.clientY - drag.from[1]) >= 4) { drag = null; canvas.releasePointerCapture(e.pointerId); emitPage('window.drag') } return }
     if (drag.zone === 'pan') byHand()
     if (drag.zone === 'pan') return scrollTo({ start: drag.start - (x - drag.x) / view.zoom, y: drag.top - (y - drag.y) }, 20)
     if (drag.zone === 'resize') {
@@ -1281,6 +1285,7 @@ export function stage({ simple = false, onmenu } = {}) {
     playhead.classList.remove('held')
     if (!G) return
     if (d.zone === 'gain') { if (d.index >= 0 && d.moved) cancelled ? engine('gain').$do('cancelDrag') : engine('gain').$do('setPoint', d.index, T(x), gainV((y - d.box.y) / d.box.h), true) }
+    else if (d.zone === 'window') { if (!cancelled) { G.$do('press', gx(x), gy(y), null, d.add, null); G.$do('release', gx(x), gy(y), null) } }
     else if (d.zone === 'band') G.$do('frequencyMove', gy(y), true)
     else if (cancelled) d.zone === 'edge' ? G.$do('edgeCancel', d.clip.key) : G.$do('cancel')
     else if (d.zone === 'loop') engine('playRegionController').$do('finishInteraction', gx(x))
@@ -1300,6 +1305,7 @@ export function stage({ simple = false, onmenu } = {}) {
   canvas.addEventListener('dblclick', e => {
     const [x, y] = at(e)
     const z = hit(x, y)
+    if (simple && !z.lane && e.clientY < TOP) return emitPage('window.maximize')
     if (z.zone === 'gain') { if (z.gain.index >= 0) engine('gain')?.$do('removePoint', z.gain.index, true); return }
     if (z.zone === 'clip' && z.title && (!simple || z.lane.labels)) return rename(z.lane, z.clip)
     if (z.zone === 'lane' && z.lane.labels) return

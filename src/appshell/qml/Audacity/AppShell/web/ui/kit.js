@@ -1,4 +1,4 @@
-import { h, svg, effect, scope, animate, motion, engine, signal, untracked, spring, still } from './core.js'
+import { h, svg, effect, scope, animate, motion, engine, signal, untracked, spring, still, emitPage } from './core.js'
 
 const layer = () => document.getElementById('layer')
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
@@ -199,6 +199,22 @@ export function bloom(el, from) {
       s.to({ x: to.x, y: to.y, w: d, h: d }, pinned ? { k: 400, c: 37 } : { k: { all: 270, w: 560, h: 520 }, c: { all: 28, w: 45, h: 44 } })
     }
   }
+}
+
+// ---- empty places that take the window along
+// app-region would do this too, but it makes a native window per button and floods the engine when they move
+export function movesWindow(el, where = () => true, big = where) {
+  const empty = e => e.button === 0 && !e.target.closest('button,input,a,[role]:not([role=dialog])')
+  let grab = null
+  el.addEventListener('pointerdown', e => { if (empty(e) && where(e)) { grab = [e.clientX, e.clientY]; el.setPointerCapture(e.pointerId) } })
+  el.addEventListener('pointermove', e => {
+    if (!grab || !(e.buttons & 1) || Math.hypot(e.clientX - grab[0], e.clientY - grab[1]) < 4) return
+    grab = null
+    el.releasePointerCapture(e.pointerId)
+    emitPage('window.drag')
+  })
+  el.addEventListener('pointerup', () => { grab = null })
+  el.addEventListener('dblclick', e => { if (empty(e) && big(e)) emitPage('window.maximize') })
 }
 
 // ---- popups

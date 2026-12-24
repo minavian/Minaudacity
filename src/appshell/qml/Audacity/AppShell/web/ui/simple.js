@@ -1,5 +1,5 @@
 import { h, effect, engine, signal, untracked, animate, motion, still, onCleanup, emitPage, scope } from './core.js'
-import { icon, button, slider, menu, popup, clamp, prettyKeys, popupOpen, turn } from './kit.js'
+import { icon, button, slider, menu, popup, clamp, prettyKeys, popupOpen, turn, movesWindow } from './kit.js'
 import { dispatch, does } from './actions.js'
 import { stage, live } from './stage.js'
 import { side, historyOpen } from './side.js'
@@ -142,7 +142,10 @@ export function simplePage() {
     h('button.btn.quiet', { class: () => engine('effectsSection')?.showEffectsSection ? 'on' : '', 'aria-pressed': () => String(!!engine('effectsSection')?.showEffectsSection), onclick: () => effectsOpen(!engine('effectsSection')?.$p.showEffectsSection) }, icon('effects'), h('span', 'Effects')),
     sound()))
   const floor = h('div.stage', st.head, st.area, side())
-  const page = h('main.simple', floor, bars.canvas, start, dock, orb)
+  const page = h('main.simple' + (untracked(up) ? '.up' : ''), floor, bars.canvas, start, dock, orb)
+  // no bar here, every empty place around the tracks moves the window
+  const top = e => e.clientY < 56 && !st.area.contains(e.target)
+  movesWindow(page, e => top(e) || !floor.contains(e.target), top)
 
   // where the button belongs right now
   function place(docked) {
