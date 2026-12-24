@@ -66,7 +66,7 @@ export function knob(pickMenu) {
   goo.setAttribute('aria-hidden', 'true')
   const words = h('div.told', { 'aria-hidden': 'true' })
   const hint = h('div.hint', { 'aria-hidden': 'true' })
-  const el = h('div.knob', goo, hint, words, ball)
+  const el = h('div.round', goo, hint, words, ball)
 
   // ---- how it moves. tie is what still holds it to its place, 100 is all of it
   const body = spring({ x: 0, y: 0, size: 100, tie: 100 }, draw, { k: 420, c: 24 })

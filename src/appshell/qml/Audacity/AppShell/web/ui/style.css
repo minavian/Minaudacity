@@ -163,15 +163,15 @@ input:focus-visible { outline: none }
 /* only a breath darker than what it lies on */
 :root.light { --ball: color-mix(in srgb, var(--ink) 6%, var(--ground)); --ball-on: color-mix(in srgb, var(--ink) 11%, var(--ground)) }
 :root.light:has(.bar.plain):has(.simple.up:not([inert]), .sheet) { --ball: color-mix(in srgb, var(--ink) 6%, var(--stage)); --ball-on: color-mix(in srgb, var(--ink) 11%, var(--stage)) }
-.knob { position: fixed; right: 26px; top: 23px; width: 0; height: 0; z-index: 101 }
+.round { position: fixed; right: 26px; top: 23px; width: 0; height: 0; z-index: 101 }
 .ball { position: absolute; left: -18px; top: -18px; width: 36px; height: 36px; border-radius: 18px; background: var(--ball); color: var(--ink); display: grid; place-items: center; touch-action: none; transition: background var(--fast), color var(--fast) }
 .ball:hover { background: var(--ball-on) }
 .ball svg { width: 20px; height: 20px; overflow: visible; transition: transform var(--slow) var(--ease) }
 .ball path { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; transition: d 260ms cubic-bezier(.3, 1.5, .5, 1), stroke-width 200ms, opacity 140ms }
 .ball.open svg { transform: rotate(90deg) }
 .goo { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; fill: var(--ball); transition: fill var(--fast) }
-.knob:has(.ball:hover) :is(.goo, .hint) { fill: var(--ball-on); background: var(--ball-on) }
-.knob.off .ball, .knob.off .goo { background: var(--pastel); color: var(--on-pastel); fill: var(--pastel) }
+.round:has(.ball:hover) :is(.goo, .hint) { fill: var(--ball-on); background: var(--ball-on) }
+.round.off .ball, .round.off .goo { background: var(--pastel); color: var(--on-pastel); fill: var(--pastel) }
 .hint { position: absolute; right: -18px; top: -18px; width: 260px; height: 36px; background: var(--ball); color: var(--ink); pointer-events: none; transition: background var(--fast) }
 .hint span { position: absolute; right: 36px; top: 0; height: 36px; padding: 0 4px 0 18px; display: flex; align-items: center; white-space: nowrap }
 .told { position: absolute; right: 30px; top: -15px; height: 30px; pointer-events: none }
