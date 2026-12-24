@@ -322,7 +322,8 @@ function briefParts({ model, m, split, sound, edges }, go) {
         row('Format', pick('Format', () => m()?.formatsList, () => m()?.currentFormat, v => m().$do('setCurrentFormat', v))),
         row('Song details', h('button.btn.line', { onclick: () => m().$do('openMetadataDialog') }, 'Edit'), { when: () => m()?.hasMetadata })),
       sound(), edges()))),
-    name: h('div.name', name, roll(() => now() ? '.' + now().title.toLowerCase() : '', () => formats.indexOf(now()))),
+    // the whole line is the field, not only the bit under the letters
+    name: h('div.name', { onpointerdown(e) { if (e.target === name || e.button) return; e.preventDefault(); name.focus(); name.setSelectionRange(name.value.length, name.value.length) } }, name, roll(() => now() ? '.' + now().title.toLowerCase() : '', () => formats.indexOf(now()))),
     pickers: h('div.pickers', segments('Format', formats, () => m()?.currentFormat, v => m().$do('setCurrentFormat', v)),
       h('button.btn.line.folder', { 'data-tip': () => m()?.directoryPath, 'aria-label': () => 'Folder: ' + (m()?.directoryPath ?? ''), onclick: choose }, icon('folder', 18), h('span', folder))),
     acts: h('div.acts', h('button.btn.quiet.more', { 'aria-expanded': () => String(more()), onclick: () => more(!more.peek()) }, h('span', 'All settings'), icon('down', 16)), act('Export', go, { main: true })) }
