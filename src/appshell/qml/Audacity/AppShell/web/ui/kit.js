@@ -474,7 +474,9 @@ function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
     cover = copyOf(anchor)
     const w = text && wordIn(cover), host = w && (w.closest('.swaps') ?? w), real = [...anchor.querySelectorAll('svg')]
     cover.$word = host
-    cover.$rest = over ? [...cover.children].filter(x => !host || !x.contains(host)) : []
+    // everything on it but the word itself, a second line under it too
+    cover.$rest = []
+    if (over) for (let x = host || cover.firstElementChild; x && x !== cover; x = x.parentElement) cover.$rest.push(...[...x.parentElement.children].filter(y => y !== x || !host))
     cover.$icons = [...cover.querySelectorAll('svg')].map((x, i) => [x, real[i]])
     for (const [x] of cover.$icons) x.style.transition = 'none'
     layer().append(cover)
