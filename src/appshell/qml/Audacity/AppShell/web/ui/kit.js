@@ -95,19 +95,66 @@ document.addEventListener('focusin', e => {
   else hideTip()
 })
 
+const EDGES = ['l', 't', 'r', 'b']
+
 // ---- the pill that glides from one thing to the next
 export function glide(host, selector, extra = '') {
-  const pill = h('div.glide' + extra, { 'aria-hidden': 'true' })
+  const pill = h('div.glide' + extra, { 'aria-hidden': 'true' }), st = pill.style
   host.prepend(pill)
-  const to = el => {
-    if (!el) { pill.classList.remove('on'); return }
-    if (!pill.classList.contains('on')) pill.classList.remove('moving')
-    pill.style.width = el.offsetWidth + 'px'
-    pill.style.height = el.offsetHeight + 'px'
-    pill.style.transform = `translate(${el.offsetLeft}px,${el.offsetTop}px)`
-    pill.offsetWidth
-    pill.classList.add('on', 'moving')
+  let size = null, own = 0, bend = null, ridden = null, timer = 0
+  // every edge keeps its speed when it gets a new goal, the front pulls and the back is dragged along, so a fast sweep flows
+  const s = spring({ l: 0, t: 0, r: 0, b: 0 }, draw)
+  function draw(n) {
+    if (!size) return
+    const w = Math.max(1, n.r - n.l), t = Math.max(1, n.b - n.t), x = w / size.w, y = t / size.h, c = Math.min(bend ?? own, w / 2, t / 2)
+    st.transform = `translate(${n.l}px,${n.t}px) scale(${x},${y})`
+    st.borderRadius = `${c / x}px / ${c / y}px`
   }
+  // where it lies in here once it has come to rest, it may still be on its way in
+  function boxIn(el) {
+    const a = host.getBoundingClientRect(), r = el.getBoundingClientRect(), c = getComputedStyle(el).transform, m = c && c !== 'none' ? new DOMMatrixReadOnly(c) : { a: 1, d: 1, e: 0, f: 0 }
+    const w = r.width / m.a, t = r.height / m.d, x = r.left + r.width / 2 - m.e - w / 2 - a.left - host.clientLeft + host.scrollLeft, y = r.top + r.height / 2 - m.f - t / 2 - a.top - host.clientTop + host.scrollTop
+    const fine = v => Math.round(v * 64) / 64
+    return { l: fine(x), t: fine(y), r: fine(x + w), b: fine(y + t) }
+  }
+  function fit(at) {
+    size = { w: at.r - at.l, h: at.b - at.t }
+    if (!own) { const was = st.borderRadius; st.borderRadius = ''; own = parseFloat(getComputedStyle(pill).borderTopLeftRadius) || 0; st.borderRadius = was }
+    st.width = size.w + 'px'
+    st.height = size.h + 'px'
+  }
+  const plain = () => { ridden = bend = null; st.backgroundColor = st.opacity = st.transition = '' }
+  const to = el => {
+    clearTimeout(timer)
+    if (!el) { pill.classList.remove('on'); return }
+    if (el === ridden) return
+    const at = boxIn(el), seen = size && +getComputedStyle(pill).opacity > .04
+    plain()
+    if (at.r - at.l < 1) { size = null; pill.classList.remove('on'); return }
+    fit(at)
+    if (seen) {
+      const k = {}, c = {}
+      for (const e of EDGES) { const by = at[e] - s.now[e], ahead = (e === 'r' || e === 'b' ? by : -by) > 0; k[e] = ahead ? 1100 : 620; c[e] = 2 * Math.sqrt(k[e]) * (ahead ? .9 : 1) }
+      s.to(at, { k, c })
+      draw(s.now)
+    } else { s.stop(); s.set(at) }
+    pill.classList.add('on')
+  }
+  // a line or a gap between two of them is no reason to go away
+  to.leave = () => { clearTimeout(timer); timer = setTimeout(() => to(null), 110) }
+  // a list that opens or closes takes it along, until something else is pointed at
+  to.ride = (what, at, corner, colour, shown = 1) => {
+    if (!size) fit(boxIn(what))
+    s.stop()
+    ridden = what
+    bend = corner
+    Object.assign(st, { backgroundColor: colour, opacity: shown, transition: 'none' })
+    pill.classList.add('on')
+    s.set(at)
+  }
+  to.free = () => { if (ridden) { plain(); draw(s.now) } }
+  to.rides = () => ridden
+  to.at = () => size && pill.classList.contains('on') ? { ...s.now } : null
   if (selector) {
     host.addEventListener('pointerover', e => { const el = e.target.closest(selector); if (el && host.contains(el)) to(el) })
     host.addEventListener('pointerleave', () => to(null))
@@ -305,7 +352,6 @@ export function bloom(el, from) {
 }
 
 // ---- lists and small boxes swell out of what was pressed and get pulled back into it, every edge is a spring of its own
-const EDGES = ['l', 't', 'r', 'b']
 // halfway from one colour to another the browser counts in oklab, a pixel knows better
 const pixel = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })
 const nums = c => {
@@ -691,7 +737,7 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
     const list = h('div.items')
     const marks = untracked(() => [...items].some(i => i?.checkable || i?.selectable || ticked(i) || also[i?.id]))
     const el = h((marks ? 'div.menu.marks' : 'div.menu') + cls, { role: 'menu', tabindex: -1 }, list)
-    const to = glide(list)
+    const to = el.$pill = glide(list)
     const rows = []
 
     const openChild = (row, focus) => {
@@ -758,7 +804,7 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
     }
     if (list.lastChild?.tagName === 'HR') list.lastChild.remove()
     // over something that is no entry, none is marked
-    if (cls) list.addEventListener('pointerover', e => { if (!e.target.closest('.item')) { clearTimeout(timer); to(null) } })
+    if (cls) list.addEventListener('pointerover', e => { if (!e.target.closest('.item')) { clearTimeout(timer); to.leave() } })
 
     let typed = '', typedAt = 0
     el.addEventListener('keydown', e => {

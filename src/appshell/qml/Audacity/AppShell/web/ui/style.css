@@ -97,8 +97,7 @@ input:focus-visible { outline: none }
 .switch[aria-checked=true]:active::after { transform: translateX(12px) }
 
 /* the pill that glides under whatever is pointed at */
-.glide { position: absolute; left: 0; top: 0; width: 0; height: 0; border-radius: var(--r1); background: var(--hover); opacity: 0; pointer-events: none; transition: opacity var(--fast) }
-.glide.moving { transition: transform var(--base) var(--ease), width var(--base) var(--ease), height var(--base) var(--ease), opacity var(--fast) }
+.glide { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; border-radius: var(--r1); background: var(--hover); opacity: 0; pointer-events: none; transition: opacity var(--fast) }
 .glide.on { opacity: 1 }
 
 .menu {
