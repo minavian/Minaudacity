@@ -250,12 +250,16 @@ document.addEventListener('click', e => { if (swallow?.contains(e.target)) { e.s
 addEventListener('blur', () => closePopups(open.findLastIndex(p => p.keep) + 1))
 addEventListener('resize', () => closePopups())
 
-function place(el, at, side) {
+function place(el, at, side, from) {
   const w = el.offsetWidth, t = el.offsetHeight
   let x, y, origin
   if (side === 'beside') {
-    const right = at.right + w + 6 < innerWidth
-    x = right ? at.right + 2 : at.left - w - 2
+    // a gap keeps the two apart, they have the same tone
+    const card = from?.getBoundingClientRect() ?? at, left = card.left - w - 5
+    // goes on the way the one before went, so it doesn't land on the first
+    const right = card.right + w + 10 < innerWidth && !(from?.dataset.way === 'left' && left >= 10)
+    x = right ? card.right + 5 : Math.max(10, left)
+    el.dataset.way = right ? 'right' : 'left'
     y = clamp(at.top - 7, 10, innerHeight - t - 10)
     origin = `${right ? 0 : 100}% ${at.top - y + 16}px`
   } else if (at.width === undefined) {
@@ -279,7 +283,10 @@ export function popup(el, at, { side = 'start', onclose, dispose, level = 0, ent
   const back = document.activeElement
   const anchor = at.nodeType ? at : null
   layer().append(el)
-  if (!enter) place(el, anchor ? at.getBoundingClientRect() : at, side)
+  if (!enter) place(el, anchor ? at.getBoundingClientRect() : at, side, anchor?.closest('.menu'))
+  const mine = side === 'beside' && { l: el.offsetLeft, r: el.offsetLeft + el.offsetWidth }
+  const covered = mine ? open.map(p => p.el).filter(m => m.offsetLeft < mine.r && m.offsetLeft + m.offsetWidth > mine.l) : []
+  for (const m of covered) m.classList.add('under')
   enter ? enter(el) : animate(el, [{ opacity: 0, transform: `scale(.94) translateY(${side === 'beside' ? 0 : -4}px)` }, { opacity: 1, transform: 'none' }])
   const p = {
     el, anchor, keep,
@@ -291,6 +298,7 @@ export function popup(el, at, { side = 'start', onclose, dispose, level = 0, ent
       onclose?.()
       el.style.pointerEvents = 'none'
       el.dataset.gone = ''
+      for (const m of covered) m.classList.remove('under')
       if (leave) leave(el, () => el.remove())
       else animate(el, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], motion.fast, { easing: motion.out }).finished.then(() => el.remove(), () => el.remove())
       if (inside) { hush = true; back?.focus?.({ preventScroll: true }); hush = false }
@@ -330,6 +338,8 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
         side: 'beside', pick, level: level + 1, base, focusFirst: focus, arrows,
         onclose: () => { row.el.setAttribute('aria-expanded', 'false'); if (child?.row === row) child = null }
       })
+      // got there, the rows it crossed on the way don't count
+      child.menu.el.addEventListener('pointerenter', () => { if (child?.row === row) { clearTimeout(timer); to(row.el) } })
     }
 
     let lastLine = true
@@ -370,7 +380,7 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
         if (!el.contains(document.activeElement) || !document.activeElement.matches('input')) row.el.focus({ preventScroll: true })
         else to(row.el)
         clearTimeout(timer)
-        timer = setTimeout(() => untracked(parent) && item.enabled !== false ? openChild(row, false) : closePopups(level + 1), 130)
+        timer = setTimeout(() => untracked(parent) && item.enabled !== false ? openChild(row, false) : closePopups(level + 1), child ? 260 : 130)
       })
       row.el.addEventListener('focus', () => to(row.el))
       rows.push(row)
