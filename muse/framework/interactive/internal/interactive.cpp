@@ -25,6 +25,7 @@
 #include <QColorDialog>
 #include <QDialog>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QMetaProperty>
 #include <QMetaType>
@@ -45,6 +46,11 @@
 #include "muse_framework_config.h"
 
 #include "log.h"
+
+#ifdef Q_OS_WIN
+// the only thing needed from windows.h
+extern "C" __declspec(dllimport) int __stdcall EnableWindow(struct HWND__* hwnd, int enable);
+#endif
 
 using namespace muse;
 using namespace muse::interactive;
@@ -353,13 +359,75 @@ static QString filterToString(const std::vector<std::string>& filter)
     return result.join(";;");
 }
 
+// a file window has to belong to the window it was opened from, or windows brings some other app to the front once it closes
+static QWindow* giveOwner(QFileDialog* dlg, QWindow* mainWindow)
+{
+    QWindow* owner = qApp->modalWindow();
+    if (!owner || !owner->isVisible()) {
+        owner = qApp->focusWindow();
+    }
+    if (!owner || !owner->isVisible() || !owner->isTopLevel() || (owner->flags() & Qt::Popup) == Qt::Popup) {
+        owner = mainWindow;
+    }
+
+    (void)dlg->winId();
+    if (owner && dlg->windowHandle()) {
+        dlg->windowHandle()->setTransientParent(owner);
+    }
+    return owner;
+}
+
+// qt keeps the owner locked until the file window is long gone, so it can't come to the front in time,
+// the file window locks and unlocks it by itself when it finds it unlocked. call it between show and exec
+static void leaveLockToFileWindow(QWindow* owner)
+{
+#ifdef Q_OS_WIN
+    if (owner) {
+        EnableWindow(reinterpret_cast<HWND__*>(owner->winId()), 1);
+    }
+#else
+    UNUSED(owner);
+#endif
+}
+
+static QStringList askForFiles(QWindow* mainWindow, const std::string& title, const io::path_t& start,
+                               const std::vector<std::string>& filter, QFileDialog::FileMode mode, QFileDialog::AcceptMode accept,
+                               QFileDialog::Options options)
+{
+    QFileDialog dlg(nullptr, QString::fromStdString(title), QString(), filterToString(filter));
+    dlg.setOptions(options);
+    dlg.setAcceptMode(accept);
+    dlg.setFileMode(mode);
+
+    const QString path = start.toQString();
+    if (!path.isEmpty()) {
+        const QFileInfo info(path);
+        if (info.isDir()) {
+            dlg.setDirectory(path);
+        } else {
+            dlg.setDirectory(info.absolutePath());
+            // a folder that isn't there yet is no name of a file to open
+            if (accept == QFileDialog::AcceptSave || info.exists()) {
+                dlg.selectFile(info.fileName());
+            }
+        }
+    }
+
+    QWindow* owner = giveOwner(&dlg, mainWindow);
+    dlg.setWindowModality(Qt::ApplicationModal);
+    dlg.show();
+    leaveLockToFileWindow(owner);
+
+    return dlg.exec() == QDialog::Accepted ? dlg.selectedFiles() : QStringList();
+}
+
 #endif
 
 async::Promise<io::path_t> Interactive::selectOpeningFile(const std::string& title, const io::path_t& dir,
                                                           const std::vector<std::string>& filter)
 {
 #ifndef Q_OS_LINUX
-    return async::make_promise<io::path_t>([title, dir, filter](auto resolve, auto reject) {
+    return async::make_promise<io::path_t>([this, title, dir, filter](auto resolve, auto reject) {
         QFileDialog* dlg = new QFileDialog(nullptr, QString::fromStdString(title), dir.toQString(), filterToString(filter));
 
         dlg->setFileMode(QFileDialog::ExistingFile);
@@ -379,7 +447,9 @@ async::Promise<io::path_t> Interactive::selectOpeningFile(const std::string& tit
             (void)resolve(file);
         });
 
+        QWindow* owner = giveOwner(dlg, mainWindow()->qWindow());
         dlg->open();
+        leaveLockToFileWindow(owner);
 
         return async::Promise<io::path_t>::Result::unchecked();
     }, async::PromiseType::AsyncByBody);
@@ -406,10 +476,8 @@ io::path_t Interactive::selectOpeningFileSync(const std::string& title, const io
                                               const int options)
 {
 #ifndef Q_OS_LINUX
-    const QFileDialog::Options qoptions = QFileDialog::Options::fromInt(options);
-    QString result = QFileDialog::getOpenFileName(nullptr, QString::fromStdString(title), dir.toQString(), filterToString(
-                                                      filter), nullptr, qoptions);
-    return result;
+    return askForFiles(mainWindow()->qWindow(), title, dir, filter, QFileDialog::ExistingFile, QFileDialog::AcceptOpen,
+                       QFileDialog::Options::fromInt(options)).value(0);
 #else
     UriQuery q = makeSelectFileQuery(FileDialogMode::OpenFile, title, dir, filter, options);
 
@@ -426,9 +494,8 @@ io::paths_t Interactive::selectOpeningFilesSync(const std::string& title, const 
                                                 const int options)
 {
 #ifndef Q_OS_LINUX
-    const QFileDialog::Options qoptions = QFileDialog::Options::fromInt(options);
-    const QStringList result = QFileDialog::getOpenFileNames(nullptr, QString::fromStdString(title), dir.toQString(), filterToString(
-                                                                 filter), nullptr, qoptions);
+    const QStringList result = askForFiles(mainWindow()->qWindow(), title, dir, filter, QFileDialog::ExistingFiles,
+                                           QFileDialog::AcceptOpen, QFileDialog::Options::fromInt(options));
 
     io::paths_t paths;
     paths.reserve(result.size());
@@ -449,9 +516,7 @@ io::path_t Interactive::selectSavingFileSync(const std::string& title, const io:
 #ifndef Q_OS_LINUX
     QFileDialog::Options options;
     options.setFlag(QFileDialog::DontConfirmOverwrite, !confirmOverwrite);
-    QString result = QFileDialog::getSaveFileName(nullptr, QString::fromStdString(title), dir.toQString(), filterToString(
-                                                      filter), nullptr, options);
-    return result;
+    return askForFiles(mainWindow()->qWindow(), title, dir, filter, QFileDialog::AnyFile, QFileDialog::AcceptSave, options).value(0);
 #else
 
     UriQuery q
@@ -469,8 +534,8 @@ io::path_t Interactive::selectSavingFileSync(const std::string& title, const io:
 io::path_t Interactive::selectDirectory(const std::string& title, const io::path_t& dir)
 {
 #ifndef Q_OS_LINUX
-    QString result = QFileDialog::getExistingDirectory(nullptr, QString::fromStdString(title), dir.toQString());
-    return result;
+    return askForFiles(mainWindow()->qWindow(), title, dir, {}, QFileDialog::Directory, QFileDialog::AcceptOpen,
+                       QFileDialog::ShowDirsOnly).value(0);
 #else
 
     UriQuery q("muse://interactive/selectdir");
