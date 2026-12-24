@@ -270,6 +270,8 @@ function place(el, at, side, from) {
     const below = at.bottom + t + 16 < innerHeight || at.top < innerHeight / 3
     x = clamp(side === 'end' ? at.right - w : side === 'middle' ? at.left + at.width / 2 - w / 2 : at.left, 10, innerWidth - w - 10)
     y = below ? at.bottom + 7 : Math.max(10, at.top - t - 9)
+    // a long list ends inside the window and scrolls
+    if (below && y + t > innerHeight - 10) el.style.maxHeight = innerHeight - y - 10 + 'px'
     origin = `${at.left + at.width / 2 - x}px ${below ? 0 : 100}%`
   }
   el.style.left = x + 'px'
