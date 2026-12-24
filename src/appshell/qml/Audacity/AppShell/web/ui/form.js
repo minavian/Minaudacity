@@ -1,5 +1,6 @@
 import { h, effect, engine, untracked, onCleanup } from './core.js'
 import { icon, menu, glide, toggle, clamp, levelOf, words, headed, stir, goes, comes } from './kit.js'
+import { softEnds } from './typing.js'
 
 // parts of the preferences, export and the small forms
 
@@ -130,7 +131,8 @@ export function text(label, get, set, { hint = '', live = false, readOnly = fals
     onblur() { if (!live && !leaving(input)) set(input.value) },
     onkeydown(e) { if (e.key === 'Enter') { if (!live) set(input.value); onenter?.(input.value) } }
   })
-  effect(() => { const t = get() ?? ''; if (document.activeElement !== input) input.value = t })
+  const ends = softEnds(input)
+  effect(() => { const t = get() ?? ''; if (document.activeElement !== input) { input.value = t; ends() } })
   return input
 }
 

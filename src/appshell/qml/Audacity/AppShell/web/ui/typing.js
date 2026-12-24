@@ -1,28 +1,29 @@
 import { still } from './core.js'
 
 // typing, deleting and selecting glide in every text field. the field keeps doing the work, a copy of its words is
-// drawn right on top of it while it has the focus: letters fade in and out, the cursor and the marked part slide
+// drawn right on top of it while it has the focus: letters fade in and out, the cursor and the marked part slide.
+// one that is too long for its field keeps the copy, so it has soft ends and doesn't change when it is clicked
 
 const IN = 180, GLIDE = 32, PICK = 28   // ms, how long a letter takes to come and how fast the rest follows
-const COPIED = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontStretch', 'fontVariantNumeric', 'fontFeatureSettings', 'fontVariationSettings', 'fontOpticalSizing', 'letterSpacing', 'wordSpacing', 'textTransform', 'textRendering', 'textAlign', 'color',
-  'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth']
+const COPIED = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontStretch', 'fontVariantNumeric', 'fontFeatureSettings', 'fontVariationSettings', 'fontOpticalSizing', 'letterSpacing', 'wordSpacing', 'textTransform', 'textRendering', 'textAlign']
+const EDGES = ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth']
 const PLAIN = /^(text|search|)$/
 const own = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')
 // a tag of its own, or the rules for spans in a row or a heading get at it
 const make = (name, ...kids) => { const el = document.createElement('type-bit'); el.className = name; el.append(...kids); return el }
-const AIR = 8, TALL = 20   // px around the field, so the round corners of the mark have room, same numbers in the css
+const AIR = 8, TALL = 20, SOFT = 24, clamp = (v, a, b) => Math.min(b, Math.max(a, v))   // px around the field, and how long the ends of a long text fade
 const letter = c => !!c && /\S/.test(c)
 const all = new WeakMap()
 let count = 0
 
 function overlay(input) {
-  const line = make('t-line'), copy = make('t-line'), pick = make('t-pick', copy), caret = make('t-caret'), row = make('t-row', line), view = make('t-view', row), el = make('typed', view, pick, caret), name = '--typing' + ++count
+  const line = make('t-line'), copy = make('t-line'), hold = make('t-hold', copy), pick = make('t-pick', hold), caret = make('t-caret'), row = make('t-row', line), view = make('t-view', row), sheet = make('t-sheet', view), el = make('typed', sheet, pick, caret), name = '--typing' + ++count
   el.setAttribute('aria-hidden', 'true')
   let value = '', born = [], fresh = false
   let from = 0, off = 0                // the words behind the last change and how far they still have to go
   let tail = null, at = null, height = 0, bar = null, slid = null, base = null, typed = 0
   let hugs = false, wide = null, after = 0    // a field as wide as its words pushes what stands behind it
-  let frame = 0, last = 0, on = false
+  let frame = 0, last = 0, on = false, held = false, spot = '', pad = [0, 0]
 
   // ---- the words
   function spans(host, now) {
@@ -112,7 +113,7 @@ function overlay(input) {
   function draw(now) {
     frame = 0
     if (!input.isConnected) return drop()
-    const dt = last ? Math.min(now - last, 50) : 6, calm = still.peek(), near = ms => calm ? 1 : 1 - Math.exp(-dt / ms)
+    const dt = last ? clamp(now - last, 0, 50) : 6, calm = still.peek(), near = ms => calm ? 1 : 1 - Math.exp(-dt / ms)
     last = now
     sync()
     let moving = false
@@ -122,6 +123,7 @@ function overlay(input) {
     if (fresh) { moving = true; if (!born.some(b => now - b < IN)) words(now) }
 
     // a long text scrolls under the field's edge
+    if (on) reveal()
     const scroll = input.scrollLeft
     slid = slid === null ? scroll : go(slid, scroll, GLIDE)
     row.style.transform = copy.style.transform = ''
@@ -130,9 +132,6 @@ function overlay(input) {
     base = base === null ? lead : go(base, lead, GLIDE)
     const shift = base - lead - slid
     row.style.transform = copy.style.transform = shift ? `translateX(${shift}px)` : ''
-    const long = input.scrollWidth > input.clientWidth + 1
-    el.classList.toggle('long', long)
-
     if (hugs) {
       if (wide !== null && !calm) after += wide - box.width
       wide = box.width
@@ -140,29 +139,53 @@ function overlay(input) {
       for (const n of behind()) n.style.translate = after ? after + 'px' : ''
     }
 
+    // cut off softly where there is more, and the end moves w/ what stands behind it
+    const long = input.scrollWidth > input.clientWidth + 1, right = box.width + after
+    const fl = clamp(slid, 0, SOFT), fr = long ? clamp(input.scrollWidth - input.clientWidth - after - slid, 0, SOFT) : 0
+    sheet.style.setProperty('--more', Math.max(AIR, after) + 'px')
+    const l0 = pad[0] + Math.min(AIR, fl), r0 = AIR + right - pad[1] + AIR - Math.min(AIR, fr)
+    // only the words, the mark keeps its round corners
+    sheet.style.maskImage = hold.style.maskImage = fl > .5 || fr > .5 ? `linear-gradient(90deg, transparent ${l0}px, #000 ${l0 + fl}px, #000 ${r0 - fr}px, transparent ${r0}px)` : ''
+
     const some = marks()
     height = words0.height
     const top = words0.top - box.top
     if (bar && !bar.out) {
       bar.l = go(bar.l, bar.to.l, PICK); bar.r = go(bar.r, bar.to.r, PICK)
       // stays as wide as it was once the field gets smaller, so it fades out in one piece
-      pick.style.width = box.width + AIR * 2 + 'px'
+      pick.style.width = box.width + AIR + Math.max(AIR, after) + 'px'
       copy.style.left = AIR + lead + 'px'
       copy.style.top = TALL + top + 'px'
-      const edge = view.getBoundingClientRect(), air = Math.min(3, height * .1), l = Math.max(lead + shift + bar.l, long ? edge.left - box.left - air : -AIR), r = Math.min(lead + shift + bar.r, long ? edge.right - box.left + air : 1e5)
+      const air = Math.min(3, height * .1), l = Math.max(lead + shift + bar.l, long ? pad[0] - air : -AIR), r = Math.min(lead + shift + bar.r, long ? right - pad[1] + air : 1e5)
       pick.style.clipPath = `inset(${TALL + top}px calc(100% - ${AIR + r}px) ${TALL + box.height - top - height}px ${AIR + l}px round ${Math.min(7, height / 4)}px)`
     }
 
     const here = on && !some && !input.readOnly
     if (here) {
-      const x0 = lead + shift + x(input.selectionEnd ?? value.length)
+      const x0 = clamp(lead + shift + x(input.selectionEnd ?? value.length), 0, long ? right - pad[1] : 1e5)
       if (at === null) at = x0
       at = go(at, x0, GLIDE)
       caret.style.height = height * .8 + 'px'
       caret.style.transform = `translate(${at}px,${top + height * .1}px)`
     } else at = null
     caret.classList.toggle('on', here)
-    if (moving || now - typed < 500) { caret.classList.add('busy'); wake() } else { caret.classList.remove('busy'); last = 0 }
+    if (moving || now - typed < 500) { caret.classList.add('busy'); wake() } else {
+      caret.classList.remove('busy'); last = 0
+      // the field shows its own words again once nothing moves
+      if (!on && !long) drop()
+    }
+  }
+
+  // the cursor stays in sight w/ a few letters around it, not while the mouse is still marking
+  function reveal() {
+    const a = input.selectionStart, b = input.selectionEnd, key = [a, b, value.length].join()
+    if (held || key === spot || a === null) return
+    spot = key
+    const max = input.scrollWidth - input.clientWidth
+    if (max < 1 || a !== b && !a && b === value.length) return
+    const at = x(input.selectionDirection === 'backward' ? a : b), room = input.clientWidth - pad[0] - pad[1], keep = SOFT + 4
+    if (at - input.scrollLeft > room - keep) input.scrollLeft = Math.min(max, at - room + keep)
+    else if (at - input.scrollLeft < keep) input.scrollLeft = Math.max(0, at - keep)
   }
   const wake = () => { if (!frame) frame = requestAnimationFrame(draw) }
   const stir = () => { typed = performance.now(); wake() }
@@ -170,6 +193,11 @@ function overlay(input) {
   function look() {
     const s = getComputedStyle(input)
     for (const p of COPIED) el.style[p] = s[p]
+    // one that has the colour of what is around it goes along when the theme changes
+    const seen = input.classList.contains('typing') ? '' : s.color
+    if (seen) el.style.color = seen === getComputedStyle(input.parentElement).color ? '' : seen
+    for (const p of EDGES) view.style[p] = s[p]
+    pad = [parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth), parseFloat(s.paddingRight) + parseFloat(s.borderRightWidth)]
     view.style.justifyContent = { center: 'safe center', right: 'flex-end', end: 'flex-end' }[s.textAlign] ?? ''
     el.style.zIndex = s.zIndex
     hugs = s.fieldSizing === 'content'
@@ -177,7 +205,10 @@ function overlay(input) {
     el.style.setProperty('position-anchor', name)
     wake()
   }
-  const size = new ResizeObserver(wake)
+  // right away, or it stands at its new place for a frame before it starts to glide
+  const size = new ResizeObserver(() => { if (input.isConnected) look(); cancelAnimationFrame(frame); draw(performance.now()) })
+  const press = () => { held = true; addEventListener('pointerup', free, true); addEventListener('pointercancel', free, true) }
+  const free = () => { held = false; removeEventListener('pointerup', free, true); removeEventListener('pointercancel', free, true); stir() }
   const watched = ['input', 'keydown', 'keyup', 'pointerdown', 'pointerup', 'pointermove', 'select', 'scroll', 'wheel']
 
   function drop() {
@@ -185,6 +216,7 @@ function overlay(input) {
     cancelAnimationFrame(frame); frame = 0
     size.disconnect()
     for (const e of watched) input.removeEventListener(e, stir)
+    input.removeEventListener('pointerdown', press)
     for (const n of behind()) n.style.translate = ''
     delete input.value
     input.classList.remove('typing', 'emptied')
@@ -195,8 +227,9 @@ function overlay(input) {
 
   return {
     stir,
-    start() {
-      on = true
+    start(focused = true) {
+      on = focused
+      spot = ''
       if (el.isConnected) return stir()
       value = own.get.call(input)
       born = Array(value.length).fill(-1e9)
@@ -206,16 +239,18 @@ function overlay(input) {
       input.classList.add('typing')
       // the app may put something in while it is open
       Object.defineProperty(input, 'value', { configurable: true, enumerable: true, get: () => own.get.call(input), set(v) { own.set.call(input, v); wake() } })
-      size.observe(input);
+      input.addEventListener('pointerdown', press)
       for (const e of watched) input.addEventListener(e, stir, { passive: true })
-      stir()
+      typed = performance.now()
+      draw(typed)
+      // not from inside of another observer, the browser complains about a loop then
+      requestAnimationFrame(() => { if (el.isConnected) size.observe(input) })
     },
     stop() {
       on = false
+      if (!input.isConnected) return drop()
+      input.scrollLeft = 0
       stir()
-      // the field shows its own words again once nothing moves, a cut off one at once since it gets its dots back
-      if (!input.isConnected || input.scrollWidth > input.clientWidth + 1 || still.peek()) return drop()
-      setTimeout(() => { if (!on) drop() }, 230)
     }
   }
 }
@@ -291,10 +326,21 @@ function marking() {
   addEventListener('resize', later)
 }
 
+const able = CSS.supports('left: anchor(left)')
+const over = input => { let o = all.get(input); if (!o) all.set(input, o = overlay(input)); return o }
+
+// a field that may be too short for its words gets its soft ends w/o being clicked, call what comes back after each change
+export function softEnds(input) {
+  if (!able) return () => {}
+  const check = () => { if (input.isConnected && input.offsetWidth && !all.has(input) && input.scrollWidth > input.clientWidth + 1) over(input).start(false) }
+  new ResizeObserver(check).observe(input)
+  return check
+}
+
 export function smoothTyping() {
-  if (!CSS.supports('left: anchor(left)')) return
+  if (!able) return
   const fits = e => e instanceof HTMLInputElement && PLAIN.test(e.type)
-  document.addEventListener('focusin', e => { if (!fits(e.target)) return; let o = all.get(e.target); if (!o) all.set(e.target, o = overlay(e.target)); o.start() })
+  document.addEventListener('focusin', e => { if (fits(e.target)) over(e.target).start() })
   document.addEventListener('focusout', e => all.get(e.target)?.stop())
   document.addEventListener('selectionchange', () => all.get(document.activeElement)?.stir())
   marking()
