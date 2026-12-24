@@ -7,7 +7,8 @@ const tiles = new Map()
 const clips = new Map()
 let loading = 0
 let repaint = () => {}
-export const onTile = fn => { repaint = fn }
+// the old view closes after the new one is there, it only takes its own back
+export const onTile = fn => { repaint = fn; return () => { if (repaint === fn) repaint = () => {} } }
 
 // sound that changed runs over from the old shape to the new one, a little later further right
 const MORPH = 340, SWEEP = 170
@@ -23,11 +24,14 @@ async function load(entry, url, rec, version, upTo, full) {
   entry.loading = version
   ++loading
   try {
-    const data = await (await fetch(url)).arrayBuffer()
-    entry.data = new Int16Array(data)
-    entry.version = version
-    entry.upTo = upTo
-    entry.full = full
+    const data = new Int16Array(await (await fetch(url)).arrayBuffer()), now = performance.now()
+    if (entry.solid && !grows && entry.samples === samples && !still.peek() && !same(entry.data, data)) {
+      if (rec.bornFor !== version) { rec.bornFor = version; rec.born = now }
+      // one that comes in later, from scrolling, is just there
+      if (now - rec.born < 260) Object.assign(entry, { was: entry.data, wasVersion: entry.version, born: rec.born })
+      movesTill = Math.max(movesTill, rec.born + MORPH + SWEEP + 40)
+    }
+    Object.assign(entry, { data, version, upTo, full, samples, solid: !grows })
   } catch { entry.data ??= new Int16Array(0) }
   entry.loading = null
   --loading
@@ -48,7 +52,7 @@ function tile(rec, ch, level, index, want) {
       if (tiles.size > 6000) tiles.delete(tiles.keys().next().value)
     }
     const end = (index + 1) * COLS * 2 ** level
-    load(e, '/wave/' + key, rec.version, Math.min(rec.samples, end), rec.samples >= end)
+    load(e, '/wave/' + key, rec, rec.version, Math.min(rec.samples, end), rec.samples >= end)
   }
   return e?.data ? e : null
 }

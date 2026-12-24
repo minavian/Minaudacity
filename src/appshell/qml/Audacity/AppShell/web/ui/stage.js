@@ -77,7 +77,7 @@ export function stage({ simple = false, onmenu } = {}) {
   const recording = () => !!engine('playback')?.$p.isRecording
   const playing = () => { const p = engine('playback')?.$p; return !!p?.isPlaying && !p.isPaused }
   const endOf = c => c.tip ?? c.end
-  onTile(request)
+  const quiet = onTile(request)
 
   // ---- what is on the stage, rebuilt when the engine sent something
   function build() {
@@ -370,6 +370,7 @@ export function stage({ simple = false, onmenu } = {}) {
     chase(time, dt)
     if (view.y !== want.y) { view.y += (want.y - view.y) * k; if (Math.abs(view.y - want.y) < .2) view.y = want.y; moving = true }
 
+    if (moves(time)) moving = true
     let y = 0
     for (const l of scene) {
       const h = resizing === l.id ? l.goal : ease(l.h, l.goal, 1 - Math.exp(-dt / 70))
@@ -1267,7 +1268,7 @@ export function stage({ simple = false, onmenu } = {}) {
   }
   const watch = new ResizeObserver(() => size(false))
   watch.observe(area)
-  onCleanup(() => { watch.disconnect(); cancelAnimationFrame(frame); frame = -1; onTile(() => {}); live.runs = false; for (const [id, height] of kept) { const v = engine('track:' + id)?.view; v?.$do('changeTrackHeight', height - v.$p.trackHeight) } })
+  onCleanup(() => { watch.disconnect(); cancelAnimationFrame(frame); frame = -1; quiet(); live.runs = false; for (const [id, height] of kept) { const v = engine('track:' + id)?.view; v?.$do('changeTrackHeight', height - v.$p.trackHeight) } })
 
   return { area, fit, shape, end: () => X(engine('api')?.$p.totalTime ?? 0) <= W + 1, head: headPanel({ simple, onmenu, heads, headList, tracks, resize: id => { resizing = id; request() }, request, sceneOf: () => scene, viewY: () => view.y }), rename, focus: () => canvas.focus({ preventScroll: true }) }
 }
