@@ -38,7 +38,8 @@ export function home() {
   page.addEventListener('drop', e => { if (!takes(e)) return; calm(); emitPage('files.open', {}, [...e.dataTransfer.files]) })
 
   requestAnimationFrame(() => {
-    animate(title, [{ opacity: 0, transform: 'translate(-3vw, 0)', letterSpacing: '-.09em' }, { opacity: 1, transform: 'none', letterSpacing: '-.055em' }], 700)
+    // it ends at whatever spacing the font has, every font has its own
+    animate(title, [{ opacity: 0, transform: 'translate(-3vw, 0)', letterSpacing: 'calc(-.09em * var(--snug))' }, { opacity: 1, transform: 'none' }], 700)
     ;[...start.children, ...list.children].forEach((el, i) => animate(el, [{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], motion.slow, { delay: 60 + i * 35, fill: 'backwards' }))
   })
   return page
