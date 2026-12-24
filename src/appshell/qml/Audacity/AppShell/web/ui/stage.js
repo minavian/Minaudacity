@@ -592,7 +592,7 @@ export function stage({ simple = false, onmenu } = {}) {
     const wave = mix(theme.dark ? mix(tone, theme.ink, .22) : mix(tone, theme.ink, .7), theme.stage, sel)
     g.save()
     g.beginPath()
-    const r = Math.min(simple ? 18 : 10, w / 2, h1 / 2), tip = r * (1 - fresh * .8)
+    const r = Math.max(0, Math.min(simple ? 18 : 10, w / 2, h1 / 2)), tip = r * (1 - fresh * .8)
     g.roundRect(a, y0 + grow / 2, w, h1 - grow, [r, tip, tip, r])
     g.fillStyle = back
     g.fill()
