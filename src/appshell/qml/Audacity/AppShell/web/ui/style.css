@@ -188,7 +188,7 @@ input:focus-visible { outline: none }
 .hub .colors { padding: 8px 6px 2px 8px }
 .hub .items > .item:first-of-type { margin-right: 0 }
 .hub:not(:has(.quick)) { padding-top: 46px }
-.quick { display: grid; gap: 16px; padding: 0 10px 0 12px }
+.quick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 0 10px 0 12px }
 .quick .name, .take .name { display: flex; align-items: baseline; border-bottom: 1.5px solid var(--line); transition: border-color var(--base) }
 .quick .name { margin-right: 40px }
 .quick .name:focus-within, .take .name:focus-within { border-color: var(--ink) }
