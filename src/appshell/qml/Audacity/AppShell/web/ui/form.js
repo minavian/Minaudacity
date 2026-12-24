@@ -1,5 +1,5 @@
 import { h, effect, engine, untracked, onCleanup } from './core.js'
-import { icon, menu, glide, toggle, clamp, levelOf } from './kit.js'
+import { icon, menu, glide, toggle, clamp, levelOf, words, headed, stir, goes, comes } from './kit.js'
 
 // parts of the preferences, export and the small forms
 
@@ -11,20 +11,21 @@ const option = (o, i) => o && typeof o === 'object'
 export function pick(label, options, get, set, { byIndex = false, enabled, two = false } = {}) {
   const list = () => (options() ?? []).map(option)
   const at = () => byIndex ? get() : list().findIndex(o => o.value === get())
+  const choose = (i, o) => { headed(i - untracked(at)); set(byIndex ? i : o.value) }
   const b = h(two ? 'button.pick.two' : 'button.pick', {
     'aria-label': label, 'aria-haspopup': 'listbox', disabled: () => enabled ? !enabled() : false,
     onclick() {
       const now = untracked(at)
-      menu(untracked(list).map((o, i) => ({ title: o.item ?? o.title, note: o.note, enabled: true, checked: i === now, selectable: true, selected: i === now, run: () => set(byIndex ? i : o.value) })), b, { side: 'end', level: levelOf(b) })
+      menu(untracked(list).map((o, i) => ({ title: o.item ?? o.title, note: o.note, enabled: true, checked: i === now, selectable: true, selected: i === now, run: () => choose(i, o) })), b, { side: 'end', level: levelOf(b) })
     },
     onkeydown(e) {
       const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]
       if (!d) return
       e.preventDefault(); e.stopPropagation()
       const all = untracked(list), i = clamp(untracked(at) + d, 0, all.length - 1)
-      if (all[i]) set(byIndex ? i : all[i].value)
+      if (all[i]) choose(i, all[i])
     }
-  }, two ? h('span', h('b', () => list()[at()]?.title ?? ''), h('small', () => list()[at()]?.note ?? '')) : h('span', () => list()[at()]?.title ?? ''), icon('down', 16))
+  }, two ? h('span', h('b', () => list()[at()]?.title ?? ''), h('small', () => list()[at()]?.note ?? '')) : words(() => list()[at()]?.title, { order: at, around: () => b }), icon('down', 16))
   return b
 }
 
@@ -33,16 +34,17 @@ export function segments(label, options, get, set, { enabled = () => true } = {}
   const host = h('div.segments', { role: 'radiogroup', 'aria-label': label })
   const slide = glide(host)
   const list = options.map(option)
+  const go = (i, v) => { headed(i - list.findIndex(o => o.value === untracked(get))); set(v) }
   const buttons = list.map((o, i) => h('button', {
     role: 'radio', disabled: () => !enabled(o.value), 'aria-checked': () => String(get() === o.value), tabindex: () => get() === o.value || (!list.some(x => x.value === get()) && !i) ? 0 : -1,
-    onclick: () => set(o.value),
+    onclick: () => go(i, o.value),
     onkeydown(e) {
       const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
       if (!d) return
       e.preventDefault(); e.stopPropagation()
       const next = list[(i + d + list.length) % list.length]
       if (!enabled(next.value)) return
-      set(next.value)
+      go(list.indexOf(next), next.value)
       buttons[list.indexOf(next)].focus()
     }
   }, o.title))
@@ -138,8 +140,18 @@ export function path(label, get, set, browse) {
 
 // label on the left, control on the right
 export function row(label, control, { note, when, tall = false } = {}) {
-  return h('div.entry' + (tall ? '.tall' : ''), { style: () => ({ display: !when || when() ? '' : 'none' }) },
-    h('div.label', h('span', label), note ? h('small', note) : null), h('div.control', control))
+  const el = h('div.entry' + (tall ? '.tall' : ''), h('div.label', typeof label === 'function' ? words(label) : h('span', label), note ? h('small', note) : null), h('div.control', control))
+  if (!when) return el
+  let on = null
+  effect(() => {
+    const is = !!when(), first = on === null
+    if (is === on) return
+    on = is
+    const put = () => { el.style.display = on ? '' : 'none' }
+    if (first) put()
+    else untracked(() => stir(el, look => { comes(el); is ? put() : goes(el, look, put) }))
+  })
+  return el
 }
 export const switchRow = (label, get, set, more) => row(label, toggle(label, get, set), more)
 

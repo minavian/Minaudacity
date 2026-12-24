@@ -559,7 +559,7 @@ input:focus-visible { outline: none }
 .summary strong { font-weight: 400; font-size: 17px; color: var(--ink); overflow-wrap: anywhere }
 .links { display: grid; justify-items: start; gap: 2px; margin-left: -14px }
 
-.part { padding: 30px 0 6px; max-width: 860px }
+.part { position: relative; padding: 30px 0 6px; max-width: 860px }
 .part + .part, .leaf > div > .part { border-top: 1px solid var(--line) }
 .part h2 { font: 400 20px/1.2 var(--display); letter-spacing: calc(-.02em * var(--snug)); margin-bottom: 14px }
 .entry { display: flex; align-items: center; justify-content: space-between; gap: 32px; min-height: 48px; padding: 6px 0 }
@@ -574,12 +574,20 @@ input:focus-visible { outline: none }
 .pick { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; height: 36px; max-width: 100%; min-width: 132px; padding: 0 12px 0 16px; border-radius: var(--pill); background: var(--hover); text-align: left; transition: background var(--fast), transform var(--base) var(--ease) }
 .pick:hover { background: var(--press) }
 .pick:active { transform: scale(.98) }
+/* words that roll over, one lies on the other for a moment */
+.swaps { position: relative; display: block; min-width: 0; overflow: visible }
+.swaps > b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: inherit }
+.swaps > [data-gone] { position: absolute; left: 0; top: 0 }
+.flows .swaps { overflow: clip visible }
+.flows .swaps > b { text-overflow: clip; overflow: visible }
+.pick .swaps { flex: 1 1 auto; overflow: visible }
+.pick.flows .swaps { overflow: clip visible }
 .pick:disabled { opacity: .4; pointer-events: none }
 .pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .pick .icon { color: var(--ink3); transition: transform var(--base) var(--ease) }
 .pick:hover .icon { transform: translateY(1.5px) }
 .segments { position: relative; display: flex; flex-wrap: wrap; padding: 3px; border-radius: 18px; background: var(--hover) }
-.segments button { position: relative; height: 30px; padding: 0 15px; border-radius: var(--pill); color: var(--ink2); white-space: nowrap; transition: color var(--base) }
+.segments button { position: relative; height: 30px; padding: 0 15px; border-radius: var(--pill); color: var(--ink2); white-space: nowrap; transition: color var(--base), opacity var(--base) }
 .segments button:hover { color: var(--ink) }
 .segments button[aria-checked=true] { color: var(--stage) }
 .segments button:disabled { opacity: .38; pointer-events: none }
@@ -608,6 +616,8 @@ input.text::placeholder { color: var(--ink3) }
 .reveal { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows var(--slow) var(--ease), opacity var(--base), visibility 0s var(--slow) }
 .reveal > div { overflow: hidden; min-height: 0 }
 .reveal.open { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition: grid-template-rows var(--slow) var(--ease), opacity var(--base) }
+/* once it is open nothing is cut off, rows on their way may still hang out below */
+.reveal.open > div { overflow: visible; transition: overflow 0s var(--slow) allow-discrete }
 .reveal .choices { padding: 14px 2px 6px }
 
 .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 250px)); gap: 20px; padding: 2px }

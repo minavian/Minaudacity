@@ -1,5 +1,5 @@
-import { h, effect, scope, engine, signal, untracked, animate, motion, emitPage } from './core.js'
-import { icon, button, slider, timeText, readTime, closePopups, clamp, roll, bloom, movesWindow } from './kit.js'
+import { h, effect, scope, engine, signal, untracked, animate, motion, emitPage, onCleanup } from './core.js'
+import { icon, button, slider, timeText, readTime, closePopups, clamp, roll, bloom, movesWindow, stir, goes } from './kit.js'
 import { row, switchRow, number, text, choices, cards, pick, part, path, segments, leaving } from './form.js'
 import { preferences, themes, CLIPS } from './prefs.js'
 
@@ -230,25 +230,45 @@ function exportParts(model) {
   const m = () => model.main
   const split = () => m()?.separateFilesExport
   const options = h('div.dynamic')
+  // a row that is still there w/ the next format stays the same one, only its words change
+  const kind = o => o.type === 0 || o.type === 3 ? o.type + '' : [o.type, o.title, o.min, o.max].join()
+  const make = (first, i) => {
+    const now = signal(first), at = signal(i), o = k => now()?.[k], title = () => o('title')
+    const set = v => engine('api').$do('setRow', model.options, at.peek(), 'value', v), get = () => o('value'), on = () => !o('readOnly')
+    const s = scope(() => first.type === 0 ? row(title, optionPick(o, set, on))
+      : first.type === 1 ? switchRow(first.title, () => !!get(), set)
+        : first.type === 2 ? row(first.title, first.max - first.min < 20 ? h('div.both.slide', slider({ label: first.title, min: first.min, max: first.max, get, set, done: set }), h('span.num', () => String(get())))
+          : number(first.title, get, set, { min: first.min, max: first.max, enabled: on }))
+          : row(title, h('span', () => String(get() ?? ''))))
+    return { el: s.value, dispose: s.dispose, now, at, kind: kind(first) }
+  }
+  let shown = []
   effect(() => {
-    const rows = model.options?.$rows ?? []
-    options.replaceChildren(...rows.map((o, i) => {
-      if (o.hidden) return ''
-      const set = v => engine('api').$do('setRow', model.options, i, 'value', v)
-      const get = () => o.value
-      const on = () => !o.readOnly
-      const c = o.type === 0 ? segmentsOrPick(o, set, on)
-        : o.type === 1 ? null
-          : o.type === 2 ? (o.max - o.min < 20 ? h('div.both.slide', slider({ label: o.title, min: o.min, max: o.max, get, set, done: set }), h('span.num', String(o.value))) : number(o.title, get, set, { min: o.min, max: o.max, enabled: on }))
-            : h('span', String(o.value ?? ''))
-      return o.type === 1 ? switchRow(o.title, () => !!o.value, v => set(v)) : row(o.title, c)
-    }))
+    const list = m()?.customFFmpegOptionsVisible ? [] : (model.options?.$rows ?? []).map((o, i) => ({ o, i })).filter(x => !x.o.hidden)
+    untracked(() => {
+      const free = new Set(shown), next = list.map(({ o }) => { const s = [...free].find(s => s.kind === kind(o) && s.now.peek().title === o.title); free.delete(s); return s })
+      list.forEach(({ o }, n) => { if (!next[n]) { const s = [...free].find(s => s.kind === kind(o)); free.delete(s); next[n] = s } })
+      const same = !free.size && next.length === shown.length && next.every((s, n) => s === shown[n])
+      const put = look => {
+        for (const s of free) { s.dispose(); goes(s.el, look, () => s.el.remove()) }
+        list.forEach(({ o, i }, n) => {
+          const s = next[n] ??= make(o, i)
+          s.now(o); s.at(i)
+          let before = n ? next[n - 1].el.nextSibling : options.firstChild
+          while (before?.$ghost) before = before.nextSibling
+          if (s.el !== before) options.insertBefore(s.el, before)
+        })
+      }
+      same ? put(null) : stir(options, put)
+      shown = next
+    })
   })
+  onCleanup(() => { for (const s of shown) s.dispose() })
   const sound = () => part('Sound',
     row('Channels', segments('Channels', CHANNELS, () => m()?.exportChannelsType, v => m().$do('setExportChannelsType', v), { enabled: v => { const n = m()?.maxExportChannels ?? 0; return v === 3 ? n > 2 && !split() : n >= v } })),
     row('Channel mapping', h('button.btn.line', { onclick: () => m().$do('openCustomMappingDialog') }, 'Edit mapping'), { when: () => m()?.exportChannelsType === 3 }),
     row('Sample rate', pick('Sample rate', () => m()?.exportSampleRateList, () => m()?.exportSampleRate, v => m().$do('setExportSampleRate', v))),
-    h('div', { style: () => ({ display: m()?.customFFmpegOptionsVisible ? 'none' : '' }) }, options),
+    options,
     row('FFmpeg format', h('div.both', h('span.sample', () => [model.ffmpeg?.ffmpegFormat, model.ffmpeg?.ffmpegCodec].filter(Boolean).join(', ')), h('button.btn.line', { onclick: () => m().$do('openCustomFFmpegDialog') }, 'Edit options')), { when: () => m()?.customFFmpegOptionsVisible }),
     row('', h('span.sample', 'The real bit rate may vary'), { when: () => m()?.oggFormatOptionsVisible }))
   const edges = () => part('Edges',
@@ -270,8 +290,8 @@ function exporting({ model, reject }) {
       part('What', row('Export', pick('What to export', () => m()?.processList, () => m()?.currentProcess, v => m().$do('setCurrentProcess', v)))),
       part('File',
         row('Files will be named', h('span.sample', () => m()?.fileNamePreview ?? ''), { when: split }),
-        h('div', { style: () => ({ display: split() ? 'none' : '' }) }, row('Name', text('File name', () => m()?.filename, v => m().$do('setFilename', v), { live: true }))),
-        h('div', { style: () => ({ display: split() ? '' : 'none' }) }, row('Start of the name', text('File name prefix', () => m()?.fileNamePrefix, v => m().$put('fileNamePrefix', v), { live: true }))),
+        row('Name', text('File name', () => m()?.filename, v => m().$do('setFilename', v), { live: true }), { when: () => !split() }),
+        row('Start of the name', text('File name prefix', () => m()?.fileNamePrefix, v => m().$put('fileNamePrefix', v), { live: true }), { when: split }),
         switchRow('Number the files', () => m()?.includeNumbers, v => m().$put('includeNumbers', v), { when: split }),
         row('Folder', path('Folder', () => m()?.directoryPath, v => m().$do('setFilePickerPath', v), async () => { const f = await model.files.$call('selectAny'); if (f) m().$do('setFileDialogPath', f) })),
         row('Format', pick('Format', () => m()?.formatsList, () => m()?.currentFormat, v => m().$do('setCurrentFormat', v)))),
@@ -349,8 +369,9 @@ function early(o) {
   if (!patience.has(o.$id)) { patience.set(o.$id, now); setTimeout(() => waited(waited.peek() + 1), 1500) }
   return now - patience.get(o.$id) < 1480
 }
-function segmentsOrPick(o, set, on) {
-  return pick(o.title, () => o.names, () => o.values?.findIndex(v => v === o.value) >= 0 ? o.values.findIndex(v => v === o.value) : o.value, i => set(o.values?.[i] ?? i), { byIndex: true, enabled: on })
+function optionPick(o, set, on) {
+  const at = () => o('values')?.findIndex(v => v === o('value')) ?? -1
+  return pick(() => o('title'), () => o('names'), () => at() >= 0 ? at() : o('value'), i => set(untracked(() => o('values'))?.[i] ?? i), { byIndex: true, enabled: on })
 }
 
 function exportingLabels({ model, reject, accept }) {

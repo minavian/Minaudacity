@@ -140,6 +140,107 @@ export function roll(get, order = () => 0) {
   return el
 }
 
+// ---- the pull of a spring as a curve, so the browser can run it by itself at the full rate of the screen
+const TIME = 520
+const SPRING = (() => {
+  const a = 14.4, b = 9.4, at = t => 1 - Math.exp(-a * t) * (Math.cos(b * t) + a / b * Math.sin(b * t))
+  return `linear(${Array.from({ length: 41 }, (_, i) => i === 40 ? 1 : +at(i / 40 * TIME / 1000).toFixed(4)).join(',')})`
+})()
+
+// everything that changes at once goes the same way, up or down by what was just chosen
+let way = 1, chosen = -1e9
+export const headed = d => { if (d) { way = d < 0 ? -1 : 1; chosen = performance.now() } }
+const wayOr = d => performance.now() - chosen < 900 ? way : d
+
+// ---- words that roll over to the next ones, what is around them takes its new width along
+let turning = 0
+const wide = el => parseFloat(getComputedStyle(el).width)
+export function words(get, { order = () => 0, around } = {}) {
+  const el = h('span.swaps')
+  let face = null, stood = 0
+  effect(() => {
+    const now = String(get() ?? ''), at = untracked(order), d = wayOr(at < stood ? -1 : 1)
+    stood = at
+    if (face?.textContent === now) return
+    const old = face, moves = old && el.offsetWidth && !still.peek(), box = moves && around?.(), from = box ? wide(box) : 0
+    face = h('b', now)
+    if (!moves) return el.replaceChildren(face)
+    const { opacity, transform } = getComputedStyle(old)
+    old.style.width = wide(old) + 'px'
+    old.dataset.gone = ''
+    el.append(face)
+    // one after the other, from the top down
+    if (!turning) requestAnimationFrame(() => { turning = 0 })
+    const wait = Math.min(turning++, 7) * 24
+    const gone = () => old.remove()
+    animate(old, [{ opacity, transform }, { opacity: 0, transform: `translateY(${-.6 * d}em)` }], 110, { delay: wait, easing: 'cubic-bezier(.3,0,.8,.7)', fill: 'both' }).finished.then(gone, gone)
+    animate(face, [{ opacity: 0, transform: `translateY(${.8 * d}em)` }, { opacity: 1, offset: .4 }, { opacity: 1, transform: 'none' }], TIME, { delay: wait + 85, easing: SPRING, fill: 'backwards' })
+    if (!box) return
+    box.$wide?.cancel()
+    const to = wide(box)
+    if (Math.abs(to - from) < .5) return
+    box.classList.add('flows')
+    const run = box.$wide = animate(box, [{ width: from + 'px' }, { width: to + 'px' }], TIME, { delay: wait, easing: SPRING, fill: 'backwards' })
+    const done = () => { if (box.$wide === run) { box.$wide = null; box.classList.remove('flows') } }
+    run.finished.then(done, done)
+  })
+  return el
+}
+
+// ---- rows that come and go, the rest glides to its new place, on top of the glide it may still be in
+const PIECES = '.items > :not(.glide), .part, .part > h2, .entry', HOLDS = '.part, .items > *'
+const looks = new Map()
+export function stir(el, change) {
+  const root = el.isConnected && !still.peek() ? el.closest('.menu, .sheet > .body, .ask') : null
+  if (!root) return change(null)
+  let look = looks.get(root)
+  if (!look) {
+    looks.set(root, look = { tops: new Map(), top: root.getBoundingClientRect().top, height: root.offsetHeight })
+    for (const p of root.querySelectorAll(PIECES)) { const r = p.getBoundingClientRect(); if (r.height && !p.$ghost) look.tops.set(p, r.top) }
+    // all changes of one go are in by then, nothing was painted yet
+    queueMicrotask(() => { looks.delete(root); if (root.isConnected) glideOn(root, look) })
+  }
+  change(look)
+}
+
+function glideOn(root, { tops, top, height }) {
+  root.$tall?.cancel()
+  root.$tall = null
+  const all = [...root.querySelectorAll(PIECES)].filter(p => !p.$ghost).map(p => [p, p.getBoundingClientRect()]).filter(([, r]) => r.height)
+  const lift = top - root.getBoundingClientRect().top, now = root.offsetHeight, by = new Map()
+  let late = 0
+  for (const [p, r] of all) {
+    if (!tops.has(p)) {
+      const d = wayOr(1)
+      animate(p, [{ opacity: 0, transform: `translateY(${16 * d}px)` }, { opacity: 1, offset: .5 }, { opacity: 1, transform: 'none' }], TIME, { delay: 120 + late++ * 34, easing: SPRING, fill: 'backwards' })
+      continue
+    }
+    const d = tops.get(p) - r.top - lift, rest = d - (by.get(p.parentElement.closest(HOLDS)) ?? 0)
+    by.set(p, d)
+    if (Math.abs(rest) > .3) animate(p, [{ transform: `translateY(${rest}px)` }, { transform: 'translateY(0)' }], TIME, { easing: SPRING, composite: 'add' })
+  }
+  if (now !== height && !root.matches('.body')) root.$tall = animate(root, [{ height: height + 'px' }, { height: now + 'px' }], TIME, { easing: SPRING })
+}
+
+// fades out where it stood, the others close up under it
+export function goes(el, look, end) {
+  const part = el.parentElement?.closest('.part'), at = look?.tops.get(el)
+  if (at === undefined || !look.tops.has(part)) return end()
+  Object.assign(el.style, { position: 'absolute', left: 0, right: 0, top: at - look.tops.get(part) - part.clientTop + 'px' })
+  el.dataset.gone = ''
+  el.inert = true
+  const run = el.$ghost = animate(el, [{ opacity: 1 }, { opacity: 0, transform: `translateY(${-10 * wayOr(1)}px)` }], 150, { easing: 'cubic-bezier(.4,0,.9,.6)', fill: 'forwards' })
+  run.finished.then(() => { comes(el); end() }, () => {})
+}
+export function comes(el) {
+  if (!el.$ghost) return
+  el.$ghost.cancel()
+  el.$ghost = null
+  el.inert = false
+  delete el.dataset.gone
+  Object.assign(el.style, { position: '', left: '', right: '', top: '' })
+}
+
 // ---- a digit that turns over to the next one, too quick for the eye it only changes
 export function turn(cell, c, up = true) {
   const now = performance.now(), since = now - (cell.$turned ?? -1e9)
