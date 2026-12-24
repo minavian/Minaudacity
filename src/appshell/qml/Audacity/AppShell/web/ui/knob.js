@@ -1,5 +1,5 @@
 import { h, effect, engine, untracked, animate, motion, still, spring, emitPage } from './core.js'
-import { icon, button, menu, bloom, clamp } from './kit.js'
+import { icon, button, menu, bloom, clamp, popupOpen } from './kit.js'
 import { action, dispatch, does } from './actions.js'
 import { tints } from './form.js'
 import { quickExport, sheetOpen } from './sheets.js'
@@ -59,19 +59,20 @@ function between(ax, ay, ra, bx, by, rb) {
 
 export function knob(pickMenu) {
   const sign = face()
-  const ball = h('button.ball', { 'aria-label': 'Options and window', 'aria-haspopup': 'menu', 'aria-keyshortcuts': 'ArrowDown ArrowUp', 'data-tip': 'Tap for options, slide down to minimise, up to maximise, pull hard to close' }, sign.el)
+  const ball = h('button.ball', { 'aria-label': 'Options and window', 'aria-haspopup': 'menu', 'aria-keyshortcuts': 'ArrowDown ArrowUp', 'aria-description': 'Arrow down minimises, arrow up maximises' }, sign.el)
   const goo = document.createElementNS(NS, 'svg'), neck = goo.appendChild(document.createElementNS(NS, 'path')), root = goo.appendChild(document.createElementNS(NS, 'circle'))
   goo.classList.add('goo')
   goo.setAttribute('aria-hidden', 'true')
   const words = h('div.told', { 'aria-hidden': 'true' })
-  const el = h('div.knob', goo, words, ball)
+  const hint = h('div.hint', { 'aria-hidden': 'true' })
+  const el = h('div.knob', goo, hint, words, ball)
 
   // ---- how it moves. tie is what still holds it to its place, 100 is all of it
   const body = spring({ x: 0, y: 0, size: 100, tie: 100 }, draw, { k: 420, c: 24 })
   function draw(s, v) {
     const speed = Math.hypot(v.x, v.y), long = Math.min(.24, speed / 6000), turn = Math.atan2(v.y, v.x)
     ball.style.transform = `translate(${s.x}px,${s.y}px) rotate(${turn}rad) scale(${1 + long},${1 - long * .75}) rotate(${-turn}rad) scale(${s.size / 100})`
-    words.style.transform = `translate(${s.x}px,${s.y}px)`
+    words.style.transform = hint.style.transform = `translate(${s.x}px,${s.y}px)`
     const far = Math.hypot(s.x, s.y), tie = clamp(s.tie / 100, 0, 1)
     if (far < 1.5 || tie < .02) { goo.style.display = 'none'; return }
     goo.style.display = ''
@@ -123,6 +124,59 @@ export function knob(pickMenu) {
     waiting = setTimeout(() => { reveal(); if (!lifted) home() }, 1600)
   }
   const reveal = () => { for (const a of document.getElementById('app').getAnimations()) if (a.playState === 'finished') a.cancel() }
+
+  // ---- staying close for a second it nudges each way and opens up to say what that does
+  const HINTS = [['big', -1], ['off', 1]]
+  const says = { big: 'Slide up to maximise', back: 'Slide up to make smaller', off: 'Slide down hard to close' }
+  const pill = spring({ w: R * 2 }, s => {
+    hint.style.display = s.w > R * 2 + .5 ? '' : 'none'
+    hint.style.clipPath = `inset(0 0 0 ${Math.max(0, hint.offsetWidth - s.w)}px round ${R}px)`
+  }, { k: 260, c: 23 })
+  hint.style.display = 'none'
+  let near = false, timers = []
+  const later = (fn, t) => timers.push(setTimeout(fn, t))
+  const free = () => near && !grab && !shown && !lifted && !armed && !sheetOpen() && !popupOpen()
+  function say([to, way]) {
+    if (!free()) return hush()
+    const name = to === 'big' && untracked(() => engine('shell')?.maximized) ? 'back' : to
+    swap(h('span', says[name]), way)
+    sign.show(name)
+    pill.to({ w: hint.lastChild.offsetWidth + R * 2 }, { k: 260, c: 23 })
+    if (still.peek()) return
+    // it goes as one piece, nothing stays behind
+    body.set({ tie: 0 })
+    // twice, once is easy to miss
+    for (const t of [0, 430]) later(() => { if (!free()) return; body.speed.y += way < 0 ? -190 : 330; body.to({ y: 0 }, { k: 420, c: 17 }) }, t)
+  }
+  function swap(next, way) {
+    for (const w of hint.children) if (!w.dataset.gone) { w.dataset.gone = 1; const f = () => w.remove(); animate(w, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${10 * way}px)` }], 130, { fill: 'forwards' }).finished.then(f, f) }
+    if (!next) return
+    hint.style.display = ''
+    hint.append(next)
+    animate(next, [{ opacity: 0, transform: `translateY(${-14 * way}px)` }, { opacity: 1, transform: 'none' }], 300, { delay: 70, fill: 'backwards' })
+  }
+  function hush() {
+    for (const t of timers.splice(0)) clearTimeout(t)
+    if (!hint.children.length) return
+    swap(null, -1)
+    body.to({ tie: 100 })
+    pill.to({ w: R * 2 }, { k: 420, c: 38 })
+    if (!armed) sign.show('dots')
+  }
+  addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return
+    const d = Math.hypot(e.clientX - (innerWidth - SPACE.x), e.clientY - SPACE.y)
+    // another button next to it is not about this one
+    const is = d < (near ? 74 : 58) && !e.buttons && (e.target === ball || ball.contains(e.target) || !e.target.closest?.('button, input, a'))
+    if (is === near) return
+    near = is
+    hush()
+    if (near) { later(() => say(HINTS[0]), 1000); later(() => say(HINTS[1]), 2900); later(hush, 5000) }
+  })
+  const away = () => { near = false; hush() }
+  document.documentElement.addEventListener('pointerleave', away)
+  addEventListener('blur', away)
+  addEventListener('pointerdown', hush, true)
 
   // ---- the hand
   let grab = null
@@ -220,6 +274,7 @@ export function knob(pickMenu) {
   function lift() {
     clearTimeout(waiting)
     reveal()
+    hush()
     lifted = true
     if (grab) grab = null
     const s = body.now, from = { x: innerWidth - SPACE.x + s.x, y: SPACE.y + s.y, d: Math.max(12, R * 2 * s.size / 100), vx: body.speed.x, vy: body.speed.y, tint: getComputedStyle(ball).backgroundColor }

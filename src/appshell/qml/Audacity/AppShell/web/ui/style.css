@@ -161,8 +161,10 @@ input:focus-visible { outline: none }
 .ball path { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; transition: d 260ms cubic-bezier(.3, 1.5, .5, 1), stroke-width 200ms, opacity 140ms }
 .ball.open svg { transform: rotate(90deg) }
 .goo { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; fill: var(--ball); transition: fill var(--fast) }
-.knob:has(.ball:hover) .goo { fill: color-mix(in srgb, var(--ink) 15%, var(--ground)) }
+.knob:has(.ball:hover) :is(.goo, .hint) { fill: color-mix(in srgb, var(--ink) 15%, var(--ground)); background: color-mix(in srgb, var(--ink) 15%, var(--ground)) }
 .knob.off .ball, .knob.off .goo { background: var(--pastel); color: var(--on-pastel); fill: var(--pastel) }
+.hint { position: absolute; right: -18px; top: -18px; width: 260px; height: 36px; background: var(--ball); color: var(--ink); pointer-events: none; transition: background var(--fast) }
+.hint span { position: absolute; right: 36px; top: 0; height: 36px; padding: 0 4px 0 18px; display: flex; align-items: center; white-space: nowrap }
 .told { position: absolute; right: 30px; top: -15px; height: 30px; pointer-events: none }
 .told span { position: absolute; right: 0; top: 0; height: 30px; padding: 0 13px; border-radius: 15px; display: flex; align-items: center; background: var(--ink); color: var(--stage); white-space: nowrap }
 :root.still .ball path { transition: none }
