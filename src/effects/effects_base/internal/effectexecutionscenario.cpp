@@ -357,8 +357,33 @@ muse::Ret EffectExecutionScenario::doPerformEffect(au3::Au3Project& project, con
     //! ============================================================================
     //! NOTE Step 5 - modify settings by user
     //! ============================================================================
+    // ends after the history is written, so the drawn wave goes from the preview straight to the result
+    struct PreviewEnd {
+        std::shared_ptr<IGainPreview> preview;
+        ~PreviewEnd()
+        {
+            if (preview) {
+                preview->end();
+            }
+        }
+    } previewEnd;
+
     {
         if (effect->IsInteractive() && (flags& EffectManager::kConfigured) == 0) {
+            if (const std::shared_ptr<IGainPreview> preview = gainPreview()) {
+                std::vector<long long> tracks;
+                if (numSelectedClips != 0) {
+                    for (const trackedit::ClipKey& key : selectedClips) {
+                        tracks.push_back(key.trackId);
+                    }
+                } else {
+                    const auto selectedTracks = selectionController()->selectedTracks();
+                    tracks.assign(selectedTracks.begin(), selectedTracks.end());
+                }
+                preview->begin(tp.t0, tp.t1, tracks);
+                previewEnd.preview = preview;
+            }
+
             const auto access = std::make_shared<SimpleEffectSettingsAccess>(*settings);
             EffectInstanceId instanceId = effectInstancesRegister()->regInstance(effectId, pInstanceEx, access);
             muse::Ret ret = effectViewController()->showEffect(effectId, instanceId);

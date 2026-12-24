@@ -19,6 +19,7 @@ set(MODULE_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ieffectsuiengine.h
     ${CMAKE_CURRENT_LIST_DIR}/ieffectviewcontroller.h
     ${CMAKE_CURRENT_LIST_DIR}/ieffectinstancesregister.h
+    ${CMAKE_CURRENT_LIST_DIR}/igainpreview.h
     ${CMAKE_CURRENT_LIST_DIR}/ieffectexecutionscenario.h
     ${CMAKE_CURRENT_LIST_DIR}/irealtimeeffectservice.h
     ${CMAKE_CURRENT_LIST_DIR}/imissingeffectchecker.h
@@ -65,6 +66,7 @@ set(MODULE_SRC
     ${CMAKE_CURRENT_LIST_DIR}/internal/effectviewcontroller.h
     ${CMAKE_CURRENT_LIST_DIR}/internal/effectinstancesregister.cpp
     ${CMAKE_CURRENT_LIST_DIR}/internal/effectinstancesregister.h
+    ${CMAKE_CURRENT_LIST_DIR}/internal/gainpreview.h
     ${CMAKE_CURRENT_LIST_DIR}/internal/effectexecutionscenario.cpp
     ${CMAKE_CURRENT_LIST_DIR}/internal/effectexecutionscenario.h
     ${CMAKE_CURRENT_LIST_DIR}/internal/knownaudiopluginsconfigurator.cpp

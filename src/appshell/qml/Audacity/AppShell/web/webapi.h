@@ -18,6 +18,7 @@
 
 #include "appshell/iapplicationactioncontroller.h"
 #include "context/iglobalcontext.h"
+#include "effects/effects_base/igainpreview.h"
 #include "project/ithumbnailcreator.h"
 #include "projectscene/iprojectsceneconfiguration.h"
 #include "record/irecordcontroller.h"
@@ -53,9 +54,11 @@ class WebApi : public QObject, public muse::Contextable, public muse::async::Asy
 
     Q_PROPERTY(bool simple READ simple WRITE setSimple NOTIFY simpleChanged)
     Q_PROPERTY(bool recordingPaused READ recordingPaused NOTIFY recordingChanged)
+    Q_PROPERTY(QVariantMap gainPreview READ gainPreviewState NOTIFY gainPreviewChanged)
 
     muse::GlobalInject<muse::ui::IUiConfiguration> uiConfiguration;
     muse::GlobalInject<projectscene::IProjectSceneConfiguration> projectSceneConfiguration;
+    muse::GlobalInject<effects::IGainPreview> gainPreview;
 
     muse::ContextInject<muse::actions::IActionsDispatcher> dispatcher { this };
     muse::ContextInject<muse::ui::IUiActionsRegister> actionsRegister { this };
@@ -100,6 +103,9 @@ public:
     void setSimple(bool simple);
     bool recordingPaused() const;
 
+    //! NOTE what amplify would do to the sound while its window is open
+    QVariantMap gainPreviewState() const;
+
     Q_INVOKABLE void init();
 
     Q_INVOKABLE void dispatch(const QString& action);
@@ -130,6 +136,7 @@ signals:
     void fontChanged();
     void simpleChanged();
     void recordingChanged();
+    void gainPreviewChanged();
 
 private:
     void onProjectChanged();

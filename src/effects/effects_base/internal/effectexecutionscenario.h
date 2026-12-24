@@ -10,6 +10,7 @@
 
 #include "context/iglobalcontext.h"
 #include "../ieffectinstancesregister.h"
+#include "../igainpreview.h"
 #include "../ieffectsprovider.h"
 #include "ieffectsconfiguration.h"
 #include "ieffectviewcontroller.h"
@@ -41,6 +42,7 @@ class EffectExecutionScenario : public IEffectExecutionScenario, public muse::Co
     muse::GlobalInject<spectrogram::IGlobalSpectrogramConfiguration> spectrogramConfiguration;
     muse::GlobalInject<IEffectsProvider> effectsProvider;
     muse::GlobalInject<IEffectInstancesRegister> effectInstancesRegister;
+    muse::GlobalInject<IGainPreview> gainPreview;
 
     muse::ContextInject<IEffectViewController> effectViewController{ this };
     muse::ContextInject<context::IGlobalContext> globalContext{ this };

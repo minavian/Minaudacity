@@ -370,7 +370,9 @@ export function stage({ simple = false, onmenu } = {}) {
     chase(time, dt)
     if (view.y !== want.y) { view.y += (want.y - view.y) * k; if (Math.abs(view.y - want.y) < .2) view.y = want.y; moving = true }
 
+    if (louder(dt)) moving = true
     if (moves(time)) moving = true
+
     let y = 0
     for (const l of scene) {
       const h = resizing === l.id ? l.goal : ease(l.h, l.goal, 1 - Math.exp(-dt / 70))
@@ -613,6 +615,39 @@ export function stage({ simple = false, onmenu } = {}) {
     g.globalAlpha = 1
   }
   const rgbOf = c => c
+  // ---- how loud amplify would make it, shown on the wave while its window is open
+  const lift = { on: false, version: 0, to: 1, now: 1, tone: 0, done: 0, from: 0, until: 0, tracks: [] }
+  const lifted = new Set()
+  function louder(dt) {
+    const api = engine('api')?.$p, p = api?.gainPreview
+    if (!p) return false
+    if (p.active) {
+      if (!lift.on) { drop(); Object.assign(lift, { on: true, done: 0, now: 1, version: api.audioVersion }) }
+      Object.assign(lift, { to: p.gain, from: p.from, until: p.to, tracks: p.tracks })
+    } else if (lift.on) {
+      lift.on = false
+      if (api.audioVersion !== lift.version) lift.done = performance.now()
+      else lift.to = 1
+    }
+    if (!lift.on && !lift.done && !lifted.size) return false
+    const near = tau => still.peek() ? 1 : 1 - Math.exp(-dt / tau), way = Math.log(lift.to / lift.now)
+    lift.now = Math.abs(way) < .0008 ? lift.to : lift.now * Math.exp(way * near(55))
+    const tone = lift.on ? 1 : 0
+    lift.tone = Math.abs(tone - lift.tone) < .004 ? tone : lift.tone + (tone - lift.tone) * near(lift.on ? 70 : 150)
+    for (const l of scene) if (!l.labels && !l.gone && lift.tracks.includes(l.id)) for (const c of l.clips) {
+      if (c.end <= lift.from || c.start >= lift.until) continue
+      const rec = clipInfo(l.id, c, api.audioVersion ?? 0)
+      if (!rec.ready) continue
+      if (!rec.lift) { if (!lift.on) continue; rec.lift = { version: rec.version } }
+      lifted.add(rec)
+      Object.assign(rec.lift, { gain: lift.now, a: Math.round((lift.from - rec.origin) * rec.perSec), b: Math.round((lift.until - rec.origin) * rec.perSec) })
+    }
+    // applied: the stored peaks take over once they are here, called off: back to how it was
+    if (!lift.on && (lift.done ? performance.now() - lift.done > 1400 && !lift.tone : lift.now === 1)) drop()
+    return lift.on ? way !== 0 || lift.tone < 1 : lifted.size > 0
+  }
+  function drop() { for (const rec of lifted) rec.lift = null; lifted.clear(); Object.assign(lift, { done: 0, now: 1, to: 1, tone: 0 }) }
+
   const looks = new Map() // spectrogram settings of a track, counted up when they change
 
   // ---- gain curve

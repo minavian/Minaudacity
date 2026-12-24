@@ -18,6 +18,7 @@
 #include "internal/effectsconfiguration.h"
 #include "internal/effectsactionscontroller.h"
 #include "internal/effectinstancesregister.h"
+#include "internal/gainpreview.h"
 #include "internal/effectexecutionscenario.h"
 #include "internal/effectviewcontroller.h"
 #include "internal/realtimeeffectservice.h"
@@ -65,6 +66,7 @@ void EffectsModule::registerExports()
     globalIoc()->registerExport<IParameterExtractorRegistry>(mname, new ParameterExtractorRegistry());
     globalIoc()->registerExport<IEffectLoadersRegister>(mname, new EffectLoadersRegister());
     globalIoc()->registerExport<IEffectInstancesRegister>(mname, new EffectInstancesRegister());
+    globalIoc()->registerExport<IGainPreview>(mname, new GainPreview());
 }
 
 void EffectsModule::resolveImports()

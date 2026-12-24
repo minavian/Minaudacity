@@ -19,6 +19,14 @@ void AmplifyViewModel::doReload()
 {
     emit canClipChanged();
     emit isApplyAllowedChanged();
+    showOnWave();
+}
+
+void AmplifyViewModel::showOnWave() const
+{
+    if (const std::shared_ptr<IGainPreview> preview = gainPreview()) {
+        preview->setGain(effect<AmplifyEffect>().ratio());
+    }
 }
 
 QString AmplifyViewModel::effectTitle() const
@@ -47,6 +55,7 @@ void AmplifyViewModel::setAmpValue(float newAmpValue)
         e.setAmp(newAmp);
     });
     emit isApplyAllowedChanged();
+    showOnWave();
 }
 
 float AmplifyViewModel::ampMin() const
@@ -95,6 +104,7 @@ void AmplifyViewModel::setNewPeakValue(float newNewPeakValue)
         e.setNewPeak(shared::Decibel(newNewPeakValue));
     });
     emit isApplyAllowedChanged();
+    showOnWave();
 }
 
 float AmplifyViewModel::newPeakMin() const

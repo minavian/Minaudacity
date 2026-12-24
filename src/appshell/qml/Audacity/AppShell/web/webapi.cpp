@@ -47,6 +47,7 @@ void WebApi::init()
     muse::settings()->setDefaultValue(SIMPLE_KEY, muse::Val(true));
     muse::settings()->valueChanged(SIMPLE_KEY).onReceive(this, [this](const muse::Val&) { emit simpleChanged(); });
     recordController()->isRecordingChanged().onNotify(this, [this]() { emit recordingChanged(); });
+    gainPreview()->changed().onNotify(this, [this]() { emit gainPreviewChanged(); });
 
     thumbnailCreator()->captureThumbnailRequested().onNotify(this, [this]() { emit pictureRequested(); });
 
@@ -214,6 +215,19 @@ bool WebApi::simple() const
 void WebApi::setSimple(bool simple)
 {
     muse::settings()->setSharedValue(SIMPLE_KEY, muse::Val(simple));
+}
+
+QVariantMap WebApi::gainPreviewState() const
+{
+    const effects::IGainPreview::State& state = gainPreview()->state();
+    QVariantList tracks;
+    for (const long long id : state.tracks) {
+        tracks << QVariant(id);
+    }
+    return {
+        { "active", state.active }, { "gain", state.gain },
+        { "from", state.from }, { "to", state.to }, { "tracks", tracks }
+    };
 }
 
 bool WebApi::recordingPaused() const

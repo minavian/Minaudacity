@@ -4,6 +4,7 @@
 #pragma once
 
 #include "effects/builtin/view/builtineffectmodel.h"
+#include "effects/effects_base/igainpreview.h"
 
 namespace au::effects {
 class AmplifyEffect;
@@ -33,6 +34,8 @@ class AmplifyViewModel : public BuiltinEffectModel
     Q_PROPERTY(bool canClip READ canClip WRITE setCanClip NOTIFY canClipChanged FINAL)
 
     Q_PROPERTY(bool isApplyAllowed READ isApplyAllowed NOTIFY isApplyAllowedChanged FINAL)
+
+    muse::GlobalInject<IGainPreview> gainPreview;
 
 public:
     AmplifyViewModel(QObject* parent, int instanceId);
@@ -70,6 +73,7 @@ signals:
 
 private:
     void doReload() override;
+    void showOnWave() const;
 };
 
 class AmplifyViewModelFactory : public EffectViewModelFactory<AmplifyViewModel>

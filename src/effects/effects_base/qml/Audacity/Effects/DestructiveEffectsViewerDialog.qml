@@ -21,6 +21,9 @@ EffectStyledDialogView {
     title: viewerModel.title
     navigationSection.name: title
 
+    // the wave stays in sight, it shows what the effect does
+    atBottom: true
+
     openPolicies: DialogView.OpenOnContentReady
     isContentReady: {
         if (viewerModel.viewerComponentType !== ViewerComponentType.Generated) {

@@ -131,6 +131,12 @@ void DialogView::updateGeometry()
     dlgRect.moveLeft(referenceRect.x() + (referenceRect.width() - dlgRect.width()) / 2);
     dlgRect.moveTop(referenceRect.y() + (referenceRect.height() - dlgRect.height()) / 2);
 
+    // or low in it, so what the dialog changes stays in sight
+    constexpr int edge = 16;
+    if (m_atBottom && dlgRect.height() + 2 * edge < referenceRect.height()) {
+        dlgRect.moveBottom(referenceRect.bottom() - edge);
+    }
+
     // try to move the dialog if it doesn't fit on the screen
 
     if (dlgRect.left() <= anchorRect.left()) {

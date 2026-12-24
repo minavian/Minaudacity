@@ -44,6 +44,7 @@ class DialogView : public WindowView
     Q_PROPERTY(bool frameless READ frameless WRITE setFrameless NOTIFY framelessChanged)
     Q_PROPERTY(bool resizable READ resizable WRITE setResizable NOTIFY resizableChanged)
     Q_PROPERTY(bool alwaysAboveApp READ alwaysAboveApp WRITE setAlwaysAboveApp NOTIFY alwaysAboveAppChanged)
+    Q_PROPERTY(bool atBottom MEMBER m_atBottom NOTIFY atBottomChanged)
     Q_PROPERTY(QVariantMap ret READ ret WRITE setRet NOTIFY retChanged)
 
     GlobalInject<IApplication> application;
@@ -88,6 +89,7 @@ signals:
     void framelessChanged(bool frameless);
     void resizableChanged(bool resizable);
     void alwaysAboveAppChanged();
+    void atBottomChanged();
     void retChanged(QVariantMap ret);
 
 private:
@@ -105,6 +107,7 @@ private:
     bool m_modal = true;
     bool m_frameless = false;
     bool m_alwaysAboveApp = false;
+    bool m_atBottom = false;
     QVariantMap m_ret;
 };
 }
