@@ -1,5 +1,5 @@
 import { h, effect, scope, engine, signal, untracked, animate, motion, emitPage, onCleanup } from './core.js'
-import { icon, button, slider, timeText, readTime, closePopups, clamp, roll, bloom, movesWindow, stir, goes } from './kit.js'
+import { icon, button, slider, timeText, readTime, closePopups, clamp, roll, bloom, movesWindow, stir, goes, whole, FAINT, snug } from './kit.js'
 import { row, switchRow, number, text, choices, cards, pick, part, path, segments, leaving } from './form.js'
 import { preferences, themes, CLIPS } from './prefs.js'
 
@@ -522,8 +522,10 @@ export function sheets(behind, knob) {
     const long = el.classList.contains('sheet'), mid = el.classList.contains('mid')
     ;(mid ? middle : host).append(el)
     if (mid) {
+      snug(el)
+      ;[...el.children].forEach(snug)
       el.$bloom = bloom(el, knob.lift())
-      ;[...el.children].forEach((x, i) => animate(x, [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], 420, { delay: 130 + i * 55, fill: 'backwards' }))
+      ;[...el.children].forEach((x, i) => animate(x, [{ opacity: FAINT, transform: `translateY(${whole(16)}px)` }, { opacity: getComputedStyle(x).opacity, transform: 'none' }], 420, { delay: 130 + i * 55, fill: 'backwards' }))
     } else animate(el, [{ opacity: long ? 0 : 1, transform: long ? 'translateX(56px)' : 'translateY(calc(100% + 12px))' }, { opacity: 1, transform: 'none' }], motion.slow)
     if (long) [...el.querySelectorAll('.aside > *, .body > .part')].slice(0, 14).forEach((x, i) => animate(x, [{ opacity: 0, transform: 'translateX(26px)' }, { opacity: 1, transform: 'none' }], motion.slow, { delay: 30 + i * 24, fill: 'backwards' }))
     ;(el.$focus?.() ?? (long ? null : el.querySelector('input.text, input.num')) ?? el.querySelector('[data-main]:not(:disabled)') ?? el).focus({ preventScroll: true })

@@ -1,5 +1,5 @@
 import { h, effect, engine, untracked, animate, motion, still, spring, emitPage } from './core.js'
-import { icon, button, menu, bloom, clamp, popupOpen } from './kit.js'
+import { icon, button, menu, bloom, clamp, popupOpen, whole, FAINT } from './kit.js'
 import { action, dispatch, does } from './actions.js'
 import { tints } from './form.js'
 import { quickExport, sheetOpen } from './sheets.js'
@@ -256,7 +256,7 @@ export function knob(pickMenu) {
       cls: '.hub', pick: pickMenu, keep: true,
       enter(box) {
         card = bloom(box, { ...spot(), tint: getComputedStyle(ball).backgroundColor })
-        ;[...box.querySelectorAll('.quick > *, .items > :not(.quick):not(.glide)')].forEach((x, i) => animate(x, [{ opacity: 0, transform: 'translateY(-14px)' }, { opacity: 1, transform: 'none' }], 360, { delay: 60 + i * 20, fill: 'backwards' }))
+        ;[...box.querySelectorAll('.quick > *, .items > :not(.quick):not(.glide)')].forEach((x, i) => animate(x, [{ opacity: FAINT, transform: `translateY(${-whole(14)}px)` }, { opacity: getComputedStyle(x).opacity, transform: 'none' }], 360, { delay: 60 + i * 20, fill: 'backwards' }))
       },
       leave(box, gone) { card.back(spot, gone, true); body.set({ tie: 0 }); body.to({ x: 0, y: 0, size: 100 }, { k: 260, c: 17, then: () => body.set({ tie: 100 }) }) },
       onclose() {

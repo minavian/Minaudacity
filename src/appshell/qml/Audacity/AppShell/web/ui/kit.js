@@ -96,6 +96,16 @@ document.addEventListener('focusin', e => {
 })
 
 const EDGES = ['l', 't', 'r', 'b']
+// what rests between two pixels of the screen gets drawn a bit off as soon as it moves, and jumps back at the end
+export const whole = v => Math.round(v * devicePixelRatio) / devicePixelRatio
+export function snug(el) {
+  const r = el.getBoundingClientRect(), x = whole(r.left) - r.left, y = whole(r.top) - r.top
+  // not by a transform, that would lose the fraction again
+  if (Math.abs(x) + Math.abs(y) > .01 && getComputedStyle(el).position === 'static') Object.assign(el.style, { position: 'relative', left: x + 'px', top: y + 'px' })
+}
+const measurePixel = () => document.documentElement.style.setProperty('--dp', 1 / devicePixelRatio + 'px')
+measurePixel()
+addEventListener('resize', measurePixel)
 
 // ---- the pill that glides from one thing to the next
 export function glide(host, selector, extra = '') {
@@ -306,20 +316,33 @@ export function turn(cell, c, up = true) {
     : [{ opacity: 0, transform: `translateY(${.5 * d}em)` }, { opacity: 0, transform: `translateY(${.36 * d}em)`, offset: .14 }, { opacity: 1, transform: `translateY(${-.05 * d}em)`, offset: .66 }, { opacity: 1, transform: 'none' }], time, time < 100 ? { easing: 'linear' } : {})
 }
 
+// rows that are still on their way would jump if their card came to rest before them
+const settled = el => Promise.allSettled(el.getAnimations({ subtree: true }).filter(a => !(a instanceof CSSTransition) && a.effect.getComputedTiming().endTime < Infinity).map(a => a.finished))
+
 // where a card shows a part of itself, and how far it has to move for that
-const along = (mid, size, full) => { if (size >= full) return [mid - full / 2, 0]; const at = mid - size / 2, move = Math.min(0, at) + Math.max(0, at + size - full); return [move, at - move] }
+const along = (mid, size, full) => { if (size >= full) return [mid - full / 2, 0]; const at = mid - size / 2, move = whole(Math.min(0, at) + Math.max(0, at + size - full)); return [move, Math.max(0, at - move)] }
 
 // ---- a card that grows out of a ball and goes back into one, it keeps its speed when it turns around
 export function bloom(el, from) {
   const own = getComputedStyle(el).backgroundColor, round = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 22
-  let r, tint = from.tint ?? own, d = from.d, landed = null, goal = null
-  const measure = () => { el.style.transform = 'none'; r = el.getBoundingClientRect() }
+  let r, full, tint = from.tint ?? own, d = from.d, landed = null, goal = null, kept = null
+  const measure = () => { el.style.transform = 'none'; r = full = el.getBoundingClientRect() }
+  // room to swing into, else what is written on it would be stretched and stay soft till the end
+  function widen() {
+    const c = getComputedStyle(el), room = whole(24), st = el.style
+    kept = Object.fromEntries(['border', 'margin', 'width', 'height', 'maxWidth', 'maxHeight', 'boxSizing'].map(k => [k, st[k]]))
+    el.$box = full
+    Object.assign(st, { boxSizing: 'border-box', width: full.width + room * 2 + 'px', height: full.height + room * 2 + 'px', maxWidth: 'none', maxHeight: 'none',
+      margin: ['Top', 'Right', 'Bottom', 'Left'].map(k => (parseFloat(c['margin' + k]) || 0) - room + 'px').join(' '), border: `${room}px solid transparent` })
+    r = el.getBoundingClientRect()
+  }
   measure()
-  const rest = () => { for (const p of ['transform', 'clipPath', 'backgroundColor', 'borderRadius', 'willChange']) el.style[p] = '' }
+  widen()
+  const rest = () => { for (const p of ['transform', 'clipPath', 'backgroundColor', 'borderRadius', 'willChange']) el.style[p] = ''; Object.assign(el.style, kept); kept = el.$box = null }
   const s = spring({ x: from.x, y: from.y, w: d, h: d }, draw)
   function draw(n) {
     const W = r.width, H = r.height, w = Math.max(4, n.w), t = Math.max(4, n.h)
-    const p = clamp((w - d) / (W - d || 1), 0, 1), corner = Math.min(w, t) / 2 * (1 - p) + round * p
+    const p = clamp((w - d) / (full.width - d || 1), 0, 1), corner = Math.min(w, t) / 2 * (1 - p) + round * p
     // what is inside stays where it will be, the card only shows more of it, and moves when that isn't enough
     const [mx, left] = along(n.x - r.left, w, W), [my, top] = along(n.y - r.top, t, H)
     el.style.transform = `translate(${mx}px,${my}px) scale(${Math.max(1, w / W)},${Math.max(1, t / H)})`
@@ -334,7 +357,7 @@ export function bloom(el, from) {
   s.speed.x = from.vx ?? 0
   s.speed.y = from.vy ?? 0
   // sideways first, the height follows
-  s.to({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }, { k: { all: 230, w: 290, h: 215 }, c: { all: 25, w: 25, h: 22 }, then: rest })
+  s.to({ x: full.left + full.width / 2, y: full.top + full.height / 2, w: full.width, h: full.height }, { k: { all: 230, w: 290, h: 215 }, c: { all: 25, w: 25, h: 22 }, then: () => settled(el).then(() => { if (!goal) rest() }) })
   return {
     back(spot, gone, pinned = false) {
       const to = spot(), fresh = { ...s.now }, resting = el.style.clipPath === ''
@@ -388,7 +411,7 @@ const ROOM = 24
 const boxOf = el => el.$box ?? el.getBoundingClientRect()
 function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
   const look = getComputedStyle(el), own = look.backgroundColor, round = parseFloat(look.borderTopLeftRadius) || 16, st = el.style
-  let R, home = spot(), goal = null, end = null, resting = false, text = null, cover = null, said = ''
+  let R, home = spot(), goal = null, end = null, resting = false, text = null, cover = null, said = '', dead = false
   // spare room on every side, so the edges can swing and what is in it is never stretched
   const OWN = ['left', 'top', 'width', 'height', 'maxWidth', 'maxHeight', 'padding'], FREE = ['transform', 'clipPath', 'backgroundColor', 'borderRadius', 'willChange', 'transition', 'opacity']
   let kept = null
@@ -398,7 +421,7 @@ function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
     const r = el.getBoundingClientRect(), pad = parseFloat(getComputedStyle(el).paddingTop), scrolled = el.scrollTop
     kept = Object.fromEntries(OWN.map(k => [k, st[k]]))
     el.$box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
-    const more = Math.max(0, at.r - at.l - r.width), deep = Math.max(0, at.b - at.t - r.height)
+    const more = Math.max(0, at.r - at.l - r.width), deep = Math.max(0, at.b - at.t - r.height), ROOM = whole(24)
     Object.assign(st, {
       left: r.left - ROOM + 'px', top: r.top - ROOM + 'px', width: r.width + ROOM * 2 + more + 'px', height: r.height + ROOM * 2 + deep + 'px', maxWidth: 'none', maxHeight: 'none',
       padding: `${pad + ROOM}px ${pad + ROOM + more}px ${pad + ROOM + deep}px ${pad + ROOM}px`, transformOrigin: '50% 50%', transition: 'none', willChange: 'transform, clip-path', borderRadius: '0'
@@ -487,14 +510,13 @@ function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
   draw(s.now)
   const { $box: b } = el, box = { l: b.left, t: b.top, r: b.right, b: b.bottom, p: 100 }
   s.to(box, { ...tune(box), then() {
-    resting = true
-    calm()
     if (text) text.el.style.transform = text.el.style.color = ''
     cover?.remove()
     cover = null
+    settled(el).then(() => { if (!goal && !dead) { resting = true; calm() } })
   } })
   const now = () => { if (!resting) return { ...s.now }; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, p: 100 } }
-  const quit = () => { s.stop(); end = null; cover?.remove(); cover = null }
+  const quit = () => { dead = true; s.stop(); end = null; cover?.remove(); cover = null }
   return {
     quit, state: () => ({ now: now(), speed: { ...s.speed } }),
     back(row, done) {
@@ -515,16 +537,21 @@ function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
   }
 }
 
-// what is in it comes in from where it opened, the nearest first
+// not quite nothing, so it is drawn while it still stands on whole pixels, drawn on its way it stays soft till the end
+export const FAINT = .01
+// what is in it comes in from where it opened, the nearest first, words never change their size, they'd sharpen up at the end
 const partsOf = el => el.matches('.menu') ? [...el.querySelectorAll(':scope > .items > *')] : [...el.children]
 function unfold(el, y, but, sideways = 0) {
   const card = boxOf(el)
   // all measured before the first one moves, a long list would be measured again for each
-  const seen = partsOf(el).filter(x => !x.matches('.glide')).map(x => [x, x.getBoundingClientRect()]).filter(([, r]) => r.bottom >= card.top && r.top <= card.bottom)
-  for (const [x, r] of seen) {
+  const seen = partsOf(el).filter(x => !x.matches('.glide')).map(x => [x, x.getBoundingClientRect(), getComputedStyle(x).opacity]).filter(([, r]) => r.bottom >= card.top && r.top <= card.bottom)
+  for (const [x, r, o] of seen) {
     const d = r.top + r.height / 2 - y
-    if (x === but) { for (const m of [x.firstChild, x.children[2]]) if (m) animate(m, [{ opacity: 0 }, { opacity: 1 }], 200, { delay: 120, fill: 'backwards' }); continue }
-    animate(x, [{ opacity: 0, transform: sideways ? `translateX(${sideways}px)` : `translateY(${-clamp(d * .16, -22, 22)}px) scale(.97)` }, { opacity: 1, offset: .45 }, { opacity: 1, transform: 'none' }], TIME, { delay: sideways ? 60 : (but ? 60 : 25) + Math.min(Math.abs(d) * .3, 190), easing: SPRING, fill: 'backwards' })
+    if (x === but) { for (const m of [x.firstChild, x.children[2]]) if (m) m.$fade = animate(m, [{ opacity: 0 }, { opacity: 1 }], 200, { delay: 120, fill: 'backwards' }); continue }
+    const how = { delay: sideways ? 60 : (but ? 60 : 25) + Math.min(Math.abs(d) * .3, 190), easing: SPRING, fill: 'backwards' }
+    animate(x, [{ transform: sideways ? `translateX(${whole(sideways)}px)` : `translateY(${-whole(clamp(d * .16, -22, 22))}px)` }, { transform: 'none' }], TIME, how)
+    // on its own, a list that closes early takes only this one over. greyed out ones stay grey
+    x.$fade = animate(x, [{ opacity: FAINT }, { opacity: o, offset: .45 }, { opacity: o }], TIME, how)
   }
 }
 const fold = (el, but) => { for (const x of partsOf(el)) for (const y of x === but ? [x.firstChild, x.children[2]] : [x]) if (y) animate(y, [{ opacity: 0 }], 100, { easing: 'linear', fill: 'forwards' }) }
@@ -581,7 +608,8 @@ addEventListener('resize', () => closePopups())
 
 function place(el, at, side, from, word, anchor) {
   if (side === 'over') el.style.minWidth = `max(216px, ${at.width}px)`
-  const w = el.offsetWidth, t = el.offsetHeight
+  el.style.minWidth = Math.ceil(el.getBoundingClientRect().width * devicePixelRatio - .02) / devicePixelRatio + 'px'
+  const { width: w, height: t } = el.getBoundingClientRect()
   let x, y
   if (side === 'over') {
     // the chosen one lies right on the box, the others open up around it
@@ -590,8 +618,8 @@ function place(el, at, side, from, word, anchor) {
     y = clamp(mid - down, 10, innerHeight - tall - 10)
     const over = word && !anchor.matches('.pick') && wordIn(anchor) ? wordIn(anchor).getBoundingClientRect().left - (word.children[1].getBoundingClientRect().left - card.left) : at.right - w
     x = clamp(over, 10, innerWidth - w - 10)
-    el.style.left = x + 'px'
-    el.style.top = y + 'px'
+    el.style.left = whole(x) + 'px'
+    el.style.top = whole(y) + 'px'
     el.scrollTop = down - (mid - y)
     return
   }
@@ -613,8 +641,8 @@ function place(el, at, side, from, word, anchor) {
     // a long list ends inside the window and scrolls
     if (below && y + t > innerHeight - 10) el.style.maxHeight = innerHeight - y - 10 + 'px'
   }
-  el.style.left = x + 'px'
-  el.style.top = y + 'px'
+  el.style.left = whole(x) + 'px'
+  el.style.top = whole(y) + 'px'
 }
 
 // where it comes from and goes back to: a button, the edge of the list next to it or just the pointer

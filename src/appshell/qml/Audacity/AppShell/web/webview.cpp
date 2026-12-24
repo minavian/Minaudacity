@@ -259,6 +259,9 @@ void WebView::createWhenReady()
         options3->put_IsCustomCrashReportingEnabled(TRUE);
     }
 
+    //! NOTE text with coloured edges turns grey while it moves and back when it stops, that looks like a nudge
+    options->put_AdditionalBrowserArguments(L"--disable-lcd-text");
+
     QPointer<WebView> self(this);
 
     const HRESULT started = CreateCoreWebView2EnvironmentWithOptions(

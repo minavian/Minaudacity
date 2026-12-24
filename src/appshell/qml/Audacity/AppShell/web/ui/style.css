@@ -14,6 +14,8 @@
   --line: color-mix(in srgb, var(--ink) 9%, transparent);
   --hover: color-mix(in srgb, var(--ink) 7%, transparent);
   --press: color-mix(in srgb, var(--ink) 13%, transparent);
+  /* one pixel of the screen, kit.js keeps it right */
+  --dp: 1px;
   --r1: 8px; --r2: 14px; --r3: 22px; --pill: 999px;
   --fast: 140ms; --base: 220ms; --slow: 380ms;
   --ease: cubic-bezier(.2, .8, .2, 1);
@@ -101,7 +103,7 @@ input:focus-visible { outline: none }
 .glide.on { opacity: 1 }
 
 .menu {
-  position: fixed; min-width: 216px; max-width: 420px; max-height: calc(100vh - 24px); overflow: hidden auto; padding: 6px; border-radius: 16px;
+  position: fixed; min-width: 216px; max-width: 420px; max-height: calc(100vh - 24px); overflow: hidden auto; padding: round(6px, var(--dp)); border-radius: 16px; --row: round(32px, var(--dp));
   background: var(--raise); --bg: var(--raise); scrollbar-width: none; outline: none; transition: background var(--base)
 }
 /* no outline, what is behind steps back a little instead */
@@ -111,15 +113,16 @@ input:focus-visible { outline: none }
 /* one that another lies on */
 :is(.menu, .pop).under { background: color-mix(in srgb, var(--raise) 93%, #000) }
 .menu .items { position: relative }
-.menu .item { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 10px; border-radius: 10px; text-align: left; transition: color var(--fast) }
-.menu .item > span:nth-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.menu .item .mark { width: 14px; flex: none }
+/* all on whole pixels of the screen, see whole() */
+.menu .item { position: relative; display: flex; align-items: center; gap: round(10px, var(--dp)); width: 100%; height: var(--row); padding: 0 round(10px, var(--dp)); border-radius: 10px; text-align: left; transition: color var(--fast) }
+.menu .item > span:nth-child(2) { flex: 1; line-height: var(--row); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.menu .item .mark { width: round(14px, var(--dp)); flex: none }
 .menu:not(.marks) .item .mark { display: none }
 .menu hr:last-child { display: none }
 .menu .item .key { color: var(--ink3); font-size: 11.5px; padding-left: 18px }
 .menu .item[aria-disabled=true] { color: var(--ink3); opacity: .6 }
 .menu .glide { border-radius: 10px }
-.menu hr { border: 0; height: 1px; margin: 6px 10px; background: var(--line) }
+.menu hr { border: 0; height: max(var(--dp), round(1px, var(--dp))); margin: round(6px, var(--dp)) 10px; background: var(--line) }
 .menu .head { padding: 8px 10px 4px; color: var(--ink3); font-size: 11.5px }
 .pop { position: fixed; padding: 18px; border-radius: 20px; background: var(--raise); --bg: var(--raise); transition: background var(--base) }
 .pop .row { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 34px }
@@ -178,10 +181,10 @@ input:focus-visible { outline: none }
 :root.still .ball path { transition: none }
 
 /* what it opens, the ball stays in its corner */
-.menu.hub { right: 8px; top: 5px; width: min(384px, 100vw - 16px); max-width: none; max-height: calc(100vh - 13px); padding: 18px 12px 12px; border-radius: 26px }
-.hub .item { height: 36px; padding: 0 12px; border-radius: 12px; font-size: 14px }
+.menu.hub { right: round(8px, var(--dp)); top: round(5px, var(--dp)); width: round(min(384px, 100vw - 16px), var(--dp)); max-width: none; max-height: calc(100vh - 13px); padding: round(18px, var(--dp)) round(12px, var(--dp)) round(12px, var(--dp)); border-radius: 26px; --row: round(36px, var(--dp)) }
+.hub .item { padding: 0 round(12px, var(--dp)); border-radius: 12px; font-size: 14px }
 .hub .glide { border-radius: 12px }
-.hub hr { margin: 10px 12px }
+.hub hr { margin: round(10px, var(--dp)) 12px }
 .hub .colors { padding: 8px 6px 2px 8px }
 .hub .items > .item:first-of-type { margin-right: 0 }
 .hub:not(:has(.quick)) { padding-top: 46px }
