@@ -5,11 +5,11 @@ import { tints } from './form.js'
 import { quickExport, sheetOpen } from './sheets.js'
 
 // the one round button of the window, a tap opens everything, sliding it moves the window:
-// down puts it away, up makes it big, a hard pull down tears it off and closes
+// down puts it away, up against the top edge makes it big, a hard pull down tears it off and closes
 
 const PROJECT = 'audacity://project'
 const R = 18                                  // size of the ball
-const AWAY = 44, OFF = 190, FAST = 1.7, BIG = 14
+const AWAY = 44, OFF = 190, FAST = 1.7, TOP = 3   // TOP is how close to the edge counts as touching it
 const BAR = { x: 26, y: 23 }, STAGE = { x: 38, y: 38 }   // its middle from the top right corner, in the bar or in the corner of the tracks
 
 const api = () => engine('api')
@@ -74,7 +74,8 @@ export function knob(pickMenu) {
     const speed = Math.hypot(v.x, v.y), long = Math.min(.24, speed / 6000), turn = Math.atan2(v.y, v.x)
     ball.style.transform = `translate(${s.x}px,${s.y}px) rotate(${turn}rad) scale(${1 + long},${1 - long * .75}) rotate(${-turn}rad) scale(${s.size / 100})`
     words.style.transform = hint.style.transform = `translate(${s.x}px,${s.y}px)`
-    const far = Math.hypot(s.x, s.y), tie = clamp(s.tie / 100, 0, 1)
+    // up it is only a short way, it goes in one piece, two drops this close look lumpy
+    const far = Math.hypot(s.x, s.y), tie = clamp(s.tie / 100, 0, 1) * clamp(1 + s.y / 6, 0, 1)
     if (far < 1.5 || tie < .02) { goo.style.display = 'none'; return }
     goo.style.display = ''
     // what is left at its place gets thinner the further it is pulled, torn off it follows the ball
@@ -128,7 +129,7 @@ export function knob(pickMenu) {
 
   // ---- staying close for a second it nudges each way and opens up to say what that does
   const HINTS = [['big', -1], ['off', 1]]
-  const says = { big: 'Slide up to maximise', back: 'Slide up to make smaller', off: 'Slide down hard to close' }
+  const says = { big: 'Slide to the top to maximise', back: 'Slide to the top to make smaller', off: 'Slide down hard to close' }
   const pill = spring({ w: R * 2 }, s => {
     hint.style.display = s.w > R * 2 + .5 ? '' : 'none'
     hint.style.clipPath = `inset(0 0 0 ${Math.max(0, hint.offsetWidth - s.w)}px round ${R}px)`
@@ -184,7 +185,7 @@ export function knob(pickMenu) {
   ball.addEventListener('pointerdown', e => {
     if (e.button || grab || lifted) return
     ball.setPointerCapture(e.pointerId)
-    grab = { x: e.clientX, y: e.clientY, last: e.clientY, at: e.timeStamp, speed: 0, moved: false, room: Math.min(BIG, Math.max(5, e.clientY - 4)) }
+    grab = { x: e.clientX, y: e.clientY, last: e.clientY, at: e.timeStamp, speed: 0, moved: false }
     body.to({ size: 90 }, { k: 700, c: 30 })
     if (untracked(audible) && !sheetOpen()) emitPage('export.prepare')
   })
@@ -196,10 +197,16 @@ export function knob(pickMenu) {
     if (!grab.moved && Math.hypot(dx, dy) < 5) return
     grab.moved = true
     const torn = armed === 'off'
-    tell(dy <= -grab.room ? 'big' : dy >= OFF || dy > 100 && grab.speed > FAST || torn && dy > OFF - 60 ? 'off' : dy >= (armed === 'away' ? AWAY - 10 : AWAY) ? 'away' : null)
+    // once it touches the top it may slip back a little
+    const top = dy < 0 && e.clientY <= (armed === 'big' ? Math.min(TOP + 8, (grab.y + TOP) / 2) : TOP)
+    tell(top ? 'big' : dy >= OFF || dy > 100 && grab.speed > FAST || torn && dy > OFF - 60 ? 'off' : dy >= (armed === 'away' ? AWAY - 10 : AWAY) ? 'away' : null)
     // held, it gives less and less, torn off it is right under the pointer
     if (armed === 'off') body.to({ x: dx, y: dy, size: 114, tie: 0 }, { k: { all: 620, tie: 300 }, c: { all: 34, tie: 26 } })
-    else body.to({ x: 30 * Math.tanh(dx / 110), y: dy > 0 ? 215 * (1 - Math.exp(-dy / 215)) : 6 * Math.tanh(dy / 14), size: dy < 0 ? 96 + Math.min(26, -dy * .9) : 98, tie: 100 }, { k: 900, c: 44 })
+    else {
+      // on its way up it gets to the edge together w/ the pointer
+      const up = top ? 1 : clamp(-dy / Math.max(1, grab.y - TOP), 0, 1), size = top ? 114 : 98
+      body.to({ x: 30 * Math.tanh(dx / 110), y: dy > 0 ? 215 * (1 - Math.exp(-dy / 215)) : -up * (SPACE.y - R * size / 100), size, tie: 100 }, { k: 900, c: 44 })
+    }
   })
   const drop = () => { grab = null; emitPage('export.done') }
   ball.addEventListener('pointerup', e => {
