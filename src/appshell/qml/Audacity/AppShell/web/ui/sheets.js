@@ -264,10 +264,12 @@ function exportParts(model) {
     })
   })
   onCleanup(() => { for (const s of shown) s.dispose() })
+  // after an export it says 44100 Hz (custom) for one that is in the list
+  const hertz = () => { const all = m()?.exportSampleRateList ?? [], r = m()?.exportSampleRate; return all.includes(r) ? r : all.find(x => parseInt(x) === parseInt(r)) ?? r }
   const sound = () => part('Sound',
     row('Channels', segments('Channels', CHANNELS, () => m()?.exportChannelsType, v => m().$do('setExportChannelsType', v), { enabled: v => { const n = m()?.maxExportChannels ?? 0; return v === 3 ? n > 2 && !split() : n >= v } })),
     row('Channel mapping', h('button.btn.line', { onclick: () => m().$do('openCustomMappingDialog') }, 'Edit mapping'), { when: () => m()?.exportChannelsType === 3 }),
-    row('Sample rate', pick('Sample rate', () => m()?.exportSampleRateList, () => m()?.exportSampleRate, v => m().$do('setExportSampleRate', v))),
+    row('Sample rate', pick('Sample rate', () => m()?.exportSampleRateList, hertz, v => m().$do('setExportSampleRate', v))),
     options,
     row('FFmpeg format', h('div.both', h('span.sample', () => [model.ffmpeg?.ffmpegFormat, model.ffmpeg?.ffmpegCodec].filter(Boolean).join(', ')), h('button.btn.line', { onclick: () => m().$do('openCustomFFmpegDialog') }, 'Edit options')), { when: () => m()?.customFFmpegOptionsVisible }),
     row('', h('span.sample', 'The real bit rate may vary'), { when: () => m()?.oggFormatOptionsVisible }))
