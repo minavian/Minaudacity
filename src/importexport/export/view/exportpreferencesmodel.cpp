@@ -14,11 +14,28 @@
 #include "importexport/export/exportutils.h"
 
 #include <algorithm>
+#include <memory>
 #include <optional>
 
 using namespace au::importexport;
 
 namespace {
+// the names that were typed stay as long as the project is open, the model starts over every time
+struct TypedNames {
+    std::weak_ptr<au::project::IAudacityProject> project;
+    QString filename;
+    QString prefix;
+};
+
+TypedNames& typedNames(const au::project::IAudacityProjectPtr& project)
+{
+    static TypedNames names;
+    if (!project || names.project.lock() != project) {
+        names = { project, QString(), QString() };
+    }
+    return names;
+}
+
 QString prepareExtensionsString(const QStringList& extensionList)
 {
     QString result;
@@ -141,6 +158,14 @@ void ExportPreferencesModel::init()
         m_filename = "Untitled";
     } else {
         m_filename = globalContext()->currentProject()->displayName();
+    }
+    const TypedNames& typed = typedNames(globalContext()->currentProject());
+    if (!typed.filename.trimmed().isEmpty()) {
+        m_filename = typed.filename;
+    }
+    if (!typed.prefix.isEmpty()) {
+        m_fileNamePrefix = typed.prefix;
+        emit fileNamePrefixChanged();
     }
     emit filenameChanged();
     emit suggestedFilePathChanged();
@@ -296,6 +321,7 @@ void ExportPreferencesModel::setFileNamePrefix(const QString& prefix)
     }
 
     m_fileNamePrefix = prefix;
+    typedNames(globalContext()->currentProject()).prefix = prefix;
     emit fileNamePrefixChanged();
     emit fileNamePreviewChanged();
 }
@@ -384,6 +410,7 @@ void ExportPreferencesModel::setFilename(const QString& filename)
     }
 
     m_filename = filename;
+    typedNames(globalContext()->currentProject()).filename = filename;
     emit filenameChanged();
     emit suggestedFilePathChanged();
 }
