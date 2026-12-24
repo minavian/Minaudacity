@@ -258,7 +258,43 @@ export const still = signal(false)
 export const ms = v => still.peek() ? 0 : v
 
 export function animate(el, frames, duration = motion.base, options = {}) {
-  return el.animate(frames, { duration: ms(duration), easing: motion.ease, fill: 'none', ...options })
+  return el.animate(frames, { duration: ms(duration), easing: motion.ease, fill: 'none', ...options, ...(still.peek() ? { delay: 0 } : {}) })
+}
+
+// springs, a new goal takes over the speed the old one had. k pulls, c brakes, one number or one per value
+export function spring(start, draw, { k = 300, c = 26 } = {}) {
+  const now = { ...start }, to = { ...start }, speed = {}, all = Object.keys(start)
+  for (const n of all) speed[n] = 0
+  let frame = 0, last = 0, then = null
+  const of = (o, n) => typeof o === 'number' ? o : o[n] ?? o.all
+  function step(time) {
+    frame = 0
+    const dt = Math.min(.034, Math.max(.001, (time - last) / 1000)), n = Math.ceil(dt / .004), d = dt / n
+    last = time
+    for (let i = 0; i < n; ++i) for (const a of all) { speed[a] += ((to[a] - now[a]) * of(k, a) - speed[a] * of(c, a)) * d; now[a] += speed[a] * d }
+    const calm = all.every(a => Math.abs(to[a] - now[a]) < .08 && Math.abs(speed[a]) < 4)
+    if (calm) for (const a of all) { now[a] = to[a]; speed[a] = 0 }
+    draw(now, speed)
+    if (!calm) return run()
+    const f = then
+    then = null
+    f?.()
+  }
+  function run() { if (!frame) { last = last && performance.now() - last < 40 ? last : performance.now(); frame = requestAnimationFrame(step) } }
+  const set = goal => { Object.assign(now, goal); Object.assign(to, goal); for (const n in goal) speed[n] = 0; draw(now, speed) }
+  return {
+    now, speed, set,
+    to(goal, more = {}) {
+      Object.assign(to, goal)
+      if (more.k) k = more.k
+      if (more.c) c = more.c
+      then = more.then ?? null
+      if (!still.peek()) return run()
+      set(to)
+      queueMicrotask(() => { const f = then; then = null; f?.() })
+    },
+    stop() { cancelAnimationFrame(frame); frame = 0; then = null }
+  }
 }
 
 // keyed list, rows fade in and out and slide to their new places

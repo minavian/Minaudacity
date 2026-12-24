@@ -24,3 +24,5 @@ export function action(id) {
 const cache = new Map(), missed = new Map()
 
 export const dispatch = id => engine('api')?.$do('dispatch', id)
+// an entry for a menu
+export const does = (title, id, more = {}) => ({ title, run: () => dispatch(id), get enabled() { return action(id)?.enabled !== false }, ...more })

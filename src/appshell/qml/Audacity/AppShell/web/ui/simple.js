@@ -1,14 +1,14 @@
 import { h, effect, engine, signal, untracked, animate, motion, still, onCleanup, emitPage, scope } from './core.js'
 import { icon, button, slider, menu, popup, clamp, prettyKeys, popupOpen } from './kit.js'
-import { action, dispatch } from './actions.js'
+import { dispatch, does } from './actions.js'
 import { stage, live } from './stage.js'
 import { side, historyOpen } from './side.js'
 import { item, isRecording, playButton, bar } from './deck.js'
-import { pick, tints } from './form.js'
+import { pick } from './form.js'
 import { rain } from './drop.js'
 import { sheetOpen } from './sheets.js'
 
-// only a record button, then only the tracks, everything else waits behind the dots
+// only a record button, then only the tracks, everything else waits behind the round button
 
 const PROJECT = 'audacity://project'
 const RECORD = 'action://record/start', STOP = 'action://record/stop'
@@ -98,29 +98,6 @@ function sound() {
     popup(s.value, b, { side: 'end', dispose: s.dispose, onclose: () => r?.$do('listenMainAudioInput', false) })
     ;[...s.value.children].forEach((x, i) => animate(x, [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], motion.slow, { delay: i * 40, fill: 'backwards' }))
   }
-  return b
-}
-
-// ---- the dots
-const does = (title, id, more = {}) => ({ title, run: () => dispatch(id), get enabled() { return action(id)?.enabled !== false }, ...more })
-
-export function dots(pickMenu) {
-  const b = button('more', 'More', () => {
-    const has = untracked(() => inProject() && tracks() > 0)
-    const light = button(untracked(() => api().dark) ? 'sun' : 'moon', 'Light or dark', () => { api().$put('dark', !api().$p.dark); light.replaceChildren(icon(api().$p.dark ? 'sun' : 'moon', 18)) }, { cls: '.small.quiet', size: 18 })
-    menu([
-      { ...does('Export', 'export-audio'), enabled: has },
-      { ...does('Save', 'file-save'), enabled: has },
-      does('Open', 'file-open'),
-      { title: 'Start over', enabled: has, run: () => dispatch('file-close') }, '-',
-      { ...does('Undo', 'action://undo'), enabled: has && action('action://undo')?.$p.enabled !== false },
-      { ...does('Redo', 'action://redo'), enabled: has && action('action://redo')?.$p.enabled !== false }, '-',
-      { title: 'All tools', enabled: true, subitems: untracked(() => (engine('menu')?.items ?? []).filter(i => i?.id)) },
-      does('Preferences', 'preference-dialog', { enabled: true }),
-      { node: h('div.colors', tints(), light) }, '-',
-      { title: 'Advanced mode', enabled: true, run: () => api().$put('simple', false) }
-    ], b, { side: 'end', pick: pickMenu })
-  }, { cls: '.quiet.dots', size: 20 })
   return b
 }
 

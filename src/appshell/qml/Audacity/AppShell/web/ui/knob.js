@@ -1,0 +1,249 @@
+import { h, effect, engine, untracked, animate, motion, still, spring, emitPage } from './core.js'
+import { icon, button, menu, bloom, clamp } from './kit.js'
+import { action, dispatch, does } from './actions.js'
+import { tints } from './form.js'
+import { quickExport, sheetOpen } from './sheets.js'
+
+// the one round button of the window, a tap opens everything, sliding it moves the window:
+// down puts it away, up makes it big, a hard pull down tears it off and closes
+
+const PROJECT = 'audacity://project'
+const R = 18                                  // size of the ball
+const AWAY = 44, OFF = 190, FAST = 1.7, BIG = 14
+const SPACE = { x: 26, y: 23 }                // its middle, from the top right corner
+
+const api = () => engine('api')
+const audible = () => !!api()?.hasProject && engine('shell')?.page === PROJECT && (engine('tracks')?.$rows.length ?? 0) > 0
+
+// three strokes that turn from one sign into the next, a stroke w/o length is a dot
+const MID = 'M10 10L10 10L10.01 10'
+const SIGNS = {
+  dots: [2.8, 'M5 10L5 10L5.01 10', MID, 'M15 10L15 10L15.01 10'],
+  away: [1.7, 'M5 10L7.5 10L10 10', MID, 'M15 10L12.5 10L10 10'],
+  big: [1.7, 'M5.5 10.5L5.5 14.5L9.5 14.5', '', 'M10.5 5.5L14.5 5.5L14.5 9.5'],
+  back: [1.7, 'M4.5 11L9 11L9 15.5', '', 'M15.5 9L11 9L11 4.5'],
+  off: [1.7, 'M5.5 5.5L10 10L14.5 14.5', MID, 'M14.5 5.5L10 10L5.5 14.5'],
+  done: [1.9, 'M5 10.6L8.3 13.9L8.31 13.9', '', 'M15.2 6.3L8.3 13.9L8.31 13.9']
+}
+const NS = 'http://www.w3.org/2000/svg'
+function face() {
+  const el = document.createElementNS(NS, 'svg')
+  el.setAttribute('viewBox', '0 0 20 20')
+  el.setAttribute('aria-hidden', 'true')
+  const lines = [0, 1, 2].map(() => el.appendChild(document.createElementNS(NS, 'path')))
+  const show = name => {
+    const [width, ...d] = SIGNS[name]
+    lines.forEach((l, i) => { l.style.d = `path("${d[i] || MID}")`; l.style.strokeWidth = width; l.style.opacity = d[i] ? 1 : 0 })
+    el.dataset.sign = name
+  }
+  show('dots')
+  return { el, show }
+}
+
+// what hangs between two drops that still hold on to each other
+function between(ax, ay, ra, bx, by, rb) {
+  const d = Math.hypot(bx - ax, by - ay)
+  if (d <= Math.abs(ra - rb) + .5) return ''
+  const near = d < ra + rb, ua = near ? Math.acos((ra * ra + d * d - rb * rb) / (2 * ra * d)) : 0, ub = near ? Math.acos((rb * rb + d * d - ra * ra) / (2 * rb * d)) : 0
+  const way = Math.atan2(by - ay, bx - ax), lean = Math.acos((ra - rb) / d)
+  const a = ua + (lean - ua) * .5, b = Math.PI - ub - (Math.PI - ub - lean) * .5
+  const on = (x, y, r, t) => [x + r * Math.cos(t), y + r * Math.sin(t)]
+  const chord = Math.hypot(d + rb * Math.cos(b) - ra * Math.cos(a), rb * Math.sin(b) - ra * Math.sin(a)), pull = Math.min(1.15, chord / (ra + rb)) * Math.min(1, 2 * d / (ra + rb))
+  const side = k => {
+    const p = on(ax, ay, ra, way + a * k), q = on(bx, by, rb, way + b * k)
+    return [p, on(...p, ra * pull, way + (a - Math.PI / 2) * k), on(...q, rb * pull, way + (b + Math.PI / 2) * k), q]
+  }
+  const put = p => p.map(v => v.toFixed(2)).join(' '), l = side(1), r = side(-1).reverse()
+  return `M${put(l[0])}C${l.slice(1).map(put).join(' ')}L${put(r[0])}C${r.slice(1).map(put).join(' ')}Z`
+}
+
+export function knob(pickMenu) {
+  const sign = face()
+  const ball = h('button.ball', { 'aria-label': 'Options and window', 'aria-haspopup': 'menu', 'aria-keyshortcuts': 'ArrowDown ArrowUp', 'data-tip': 'Tap for options, slide down to minimise, up to maximise, pull hard to close' }, sign.el)
+  const goo = document.createElementNS(NS, 'svg'), neck = goo.appendChild(document.createElementNS(NS, 'path')), root = goo.appendChild(document.createElementNS(NS, 'circle'))
+  goo.classList.add('goo')
+  goo.setAttribute('aria-hidden', 'true')
+  const words = h('div.told', { 'aria-hidden': 'true' })
+  const el = h('div.knob', goo, words, ball)
+
+  // ---- how it moves. tie is what still holds it to its place, 100 is all of it
+  const body = spring({ x: 0, y: 0, size: 100, tie: 100 }, draw, { k: 420, c: 24 })
+  function draw(s, v) {
+    const speed = Math.hypot(v.x, v.y), long = Math.min(.24, speed / 6000), turn = Math.atan2(v.y, v.x)
+    ball.style.transform = `translate(${s.x}px,${s.y}px) rotate(${turn}rad) scale(${1 + long},${1 - long * .75}) rotate(${-turn}rad) scale(${s.size / 100})`
+    words.style.transform = `translate(${s.x}px,${s.y}px)`
+    const far = Math.hypot(s.x, s.y), tie = clamp(s.tie / 100, 0, 1)
+    if (far < 1.5 || tie < .02) { goo.style.display = 'none'; return }
+    goo.style.display = ''
+    // what is left at its place gets thinner the further it is pulled, torn off it follows the ball
+    const ax = s.x * (1 - tie), ay = s.y * (1 - tie), r0 = R * tie * (1 - .74 * Math.min(1, far / 165)), r1 = R * s.size / 100 * .97
+    root.setAttribute('cx', ax); root.setAttribute('cy', ay); root.setAttribute('r', r0)
+    neck.setAttribute('d', between(ax, ay, r0, s.x, s.y, r1))
+  }
+  const home = (more = {}) => { tell(null); body.to({ x: 0, y: 0, size: 100, tie: 100 }, { k: 420, c: 21, ...more }) }
+
+  // ---- what letting go would do
+  let armed = null
+  const TOLD = { away: 'Minimise', big: 'Maximise', back: 'Make smaller', off: 'Close' }
+  function tell(to) {
+    if (to === armed) return
+    armed = to
+    const big = () => untracked(() => engine('shell')?.maximized) ? 'back' : 'big', name = to === 'big' ? big() : to
+    sign.show(name ?? 'dots')
+    el.classList.toggle('off', to === 'off')
+    for (const w of words.children) if (!w.dataset.gone) { w.dataset.gone = 1; animate(w, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(6px) scale(.94)' }], 110, { fill: 'forwards' }).finished.then(() => w.remove(), () => w.remove()) }
+    if (!name) return
+    const w = h('span', TOLD[name])
+    words.append(w)
+    animate(w, [{ opacity: 0, transform: 'translateX(14px) scale(.9)' }, { opacity: 1, transform: 'translateX(-2px) scale(1.01)', offset: .7 }, { opacity: 1, transform: 'none' }], 260)
+  }
+
+  function act(what) {
+    if (what === 'away') { emitPage('window.minimize'); home() }
+    else if (what === 'big') { emitPage('window.maximize'); home({ c: 15 }) }
+    else if (what === 'off') shut()
+    else home()
+  }
+
+  // something unsaved: it flies to the middle and the question grows out of it, else the page goes and the window w/ it
+  let waiting = 0
+  function shut() {
+    const p = api()?.$p, ask = p?.needSave && p?.hasProject
+    tell('off')
+    clearTimeout(waiting)
+    if (ask) {
+      body.to({ x: SPACE.x - innerWidth / 2, y: innerHeight / 2 - SPACE.y, size: 118, tie: 0 }, { k: 95, c: 15 })
+      emitPage('window.close')
+    } else {
+      const app = document.getElementById('app')
+      body.to({ y: body.now.y + 90, size: 0, tie: 0 }, { k: 160, c: 20 })
+      app.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.965) translateY(10px)' }], { duration: still.peek() ? 0 : 170, easing: motion.out, fill: 'forwards' }).finished.then(() => emitPage('window.close'), () => {})
+    }
+    // it is still here, something else kept it open
+    waiting = setTimeout(() => { reveal(); if (!lifted) home() }, 1600)
+  }
+  const reveal = () => { for (const a of document.getElementById('app').getAnimations()) if (a.playState === 'finished') a.cancel() }
+
+  // ---- the hand
+  let grab = null
+  ball.addEventListener('pointerdown', e => {
+    if (e.button || grab || lifted) return
+    ball.setPointerCapture(e.pointerId)
+    grab = { x: e.clientX, y: e.clientY, last: e.clientY, at: e.timeStamp, speed: 0, moved: false, room: Math.min(BIG, Math.max(5, e.clientY - 4)) }
+    body.to({ size: 90 }, { k: 700, c: 30 })
+    if (untracked(audible) && !sheetOpen()) emitPage('export.prepare')
+  })
+  ball.addEventListener('pointermove', e => {
+    if (!grab) return
+    const dx = e.clientX - grab.x, dy = e.clientY - grab.y, dt = Math.max(1, e.timeStamp - grab.at)
+    grab.speed += ((e.clientY - grab.last) / dt - grab.speed) * Math.min(1, dt / 20)
+    grab.last = e.clientY; grab.at = e.timeStamp
+    if (!grab.moved && Math.hypot(dx, dy) < 5) return
+    grab.moved = true
+    const torn = armed === 'off'
+    tell(dy <= -grab.room ? 'big' : dy >= OFF || dy > 100 && grab.speed > FAST || torn && dy > OFF - 60 ? 'off' : dy >= (armed === 'away' ? AWAY - 10 : AWAY) ? 'away' : null)
+    // held, it gives less and less, torn off it is right under the pointer
+    if (armed === 'off') body.to({ x: dx, y: dy, size: 114, tie: 0 }, { k: { all: 620, tie: 300 }, c: { all: 34, tie: 26 } })
+    else body.to({ x: 30 * Math.tanh(dx / 110), y: dy > 0 ? 215 * (1 - Math.exp(-dy / 215)) : 6 * Math.tanh(dy / 14), size: dy < 0 ? 96 + Math.min(26, -dy * .9) : 98, tie: 100 }, { k: 900, c: 44 })
+  })
+  const drop = () => { grab = null; emitPage('export.done') }
+  ball.addEventListener('pointerup', e => {
+    if (!grab) return
+    const { moved } = grab
+    grab = null
+    if (!moved) { home({ c: 17 }); return toggle() }
+    emitPage('export.done')
+    act(armed)
+  })
+  ball.addEventListener('pointercancel', () => { if (grab) { drop(); home() } })
+  addEventListener('keydown', e => { if (e.key === 'Escape' && grab) { e.preventDefault(); e.stopPropagation(); drop(); home() } }, true)
+  // the pointer has done it already, this is for the keys
+  ball.addEventListener('click', e => { if (e.detail === 0) { if (untracked(audible)) emitPage('export.prepare'); toggle() } })
+  ball.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { body.speed.y += 700; act('away') } else if (e.key === 'ArrowUp') { act('big') } else return
+    e.preventDefault(); e.stopPropagation()
+  })
+
+  // ---- everything else, grows out of the ball
+  let shown = false
+  async function toggle() {
+    if (shown) return
+    // a question comes first, this only shakes its head
+    if (sheetOpen()) { body.speed.x += 900; body.to({ x: 0 }); return }
+    const has = untracked(audible)
+    if (has) for (let i = 0; i < 40 && !untracked(() => engine('exporter')?.main); ++i) await new Promise(ok => setTimeout(ok, 10))
+    if (shown || sheetOpen()) return
+    const model = has ? untracked(() => engine('exporter')) : null, plain = untracked(() => !!api()?.simple)
+    let sent = false, card = null
+    const out = model && quickExport(model, {
+      begin() { sent = true },
+      end(good) { emitPage('export.done', good); if (good) { sign.show('done'); body.speed.y -= 260; body.to({ y: 0 }); setTimeout(() => { if (!armed) sign.show('dots') }, 1500) } }
+    })
+    const light = button(untracked(() => api().dark) ? 'sun' : 'moon', 'Light or dark', () => { api().$put('dark', !api().$p.dark); light.replaceChildren(icon(api().$p.dark ? 'sun' : 'moon', 18)) }, { cls: '.small.quiet', size: 18 })
+    const can = id => action(id)?.$p.enabled !== false
+    shown = true
+    ball.classList.add('open')
+    ball.setAttribute('aria-expanded', 'true')
+    // makes itself at home in the corner of the panel
+    body.to({ x: -8, y: 8, size: 100, tie: 0 }, { k: { all: 300, tie: 900 }, c: { all: 19, tie: 60 } })
+    menu([
+      ...(out ? [{ node: out }, '-'] : []),
+      // nothing there yet, nothing to save or take back
+      has && does('Save', 'file-save'),
+      does('Open', 'file-open'),
+      has && { title: 'Start over', enabled: true, run: () => dispatch('file-close') }, '-',
+      ...(plain ? [...(has ? [{ ...does('Undo', 'action://undo'), enabled: can('action://undo') }, { ...does('Redo', 'action://redo'), enabled: can('action://redo') }, '-'] : []),
+        { title: 'All tools', enabled: true, subitems: untracked(() => (engine('menu')?.items ?? []).filter(i => i?.id)) }] : []),
+      does('Preferences', 'preference-dialog', { enabled: true }),
+      { title: plain ? 'Advanced mode' : 'Simple mode', enabled: true, run: () => api().$put('simple', !plain) },
+      { node: h('div.colors', tints(), light) }
+    ], ball, {
+      cls: '.hub', pick: pickMenu, keep: true,
+      enter(box) {
+        card = bloom(box, { ...spot(), tint: getComputedStyle(ball).backgroundColor })
+        ;[...box.querySelectorAll('.quick > *, .items > :not(.quick):not(.glide)')].forEach((x, i) => animate(x, [{ opacity: 0, transform: 'translateY(-14px)' }, { opacity: 1, transform: 'none' }], 360, { delay: 60 + i * 20, fill: 'backwards' }))
+      },
+      leave(box, gone) { card.back(spot, gone, true); body.set({ tie: 0 }); body.to({ x: 0, y: 0, size: 100 }, { k: 260, c: 17, then: () => body.set({ tie: 100 }) }) },
+      onclose() {
+        shown = false
+        ball.classList.remove('open')
+        ball.setAttribute('aria-expanded', 'false')
+        // a folder may still be picked
+        if (model && !sent) out.$busy.with ? out.$busy.with.then(() => emitPage('export.done')) : emitPage('export.done')
+      }
+    })
+  }
+
+  // ---- lent to a question that grows out of it
+  const spot = () => ({ x: innerWidth - SPACE.x, y: SPACE.y, d: R * 2 })
+  let lifted = false
+  function lift() {
+    clearTimeout(waiting)
+    reveal()
+    lifted = true
+    if (grab) grab = null
+    const s = body.now, from = { x: innerWidth - SPACE.x + s.x, y: SPACE.y + s.y, d: Math.max(12, R * 2 * s.size / 100), vx: body.speed.x, vy: body.speed.y, tint: getComputedStyle(ball).backgroundColor }
+    body.stop()
+    // by the time it is back it is only the dots again
+    armed = null
+    sign.show('dots')
+    el.classList.remove('off')
+    words.replaceChildren()
+    el.style.visibility = 'hidden'
+    ball.inert = true
+    return from
+  }
+  function land(speed) {
+    lifted = false
+    el.style.visibility = ''
+    ball.inert = false
+    body.set({ x: 0, y: 0, size: 100, tie: 100 })
+    Object.assign(body.speed, { ...speed, size: 420 })
+    home({ c: 14 })
+    animate(sign.el, [{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'none' }], 260)
+  }
+  addEventListener('resize', () => { if (!lifted && !grab && armed !== 'off') home() })
+
+  effect(() => { engine('shell')?.maximized; if (!untracked(() => grab) && !armed) sign.show('dots') })
+  return { el, lift, land, spot }
+}

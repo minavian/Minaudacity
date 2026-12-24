@@ -7,7 +7,8 @@ import { sequences } from './keys.js'
 import { sheets, sheetOpen, sheetKey } from './sheets.js'
 import { side, historyOpen } from './side.js'
 import { home } from './home.js'
-import { simplePage, dots, record } from './simple.js'
+import { simplePage, record } from './simple.js'
+import { knob } from './knob.js'
 
 const PROJECT = 'audacity://project'
 const shell = () => engine('shell')
@@ -110,9 +111,6 @@ const undoRow = n => engine('undoRedo')?.$rows.map(r => r.item ?? r.itemRole)[n]
 const undo = (n, name, label) => button(name, label, () => untracked(() => undoRow(n))?.$do('activate'), { cls: '.quiet', size: 18, enabled: () => undoRow(n)?.enabled, 'data-keys': () => prettyKeys(undoRow(n)?.shortcuts) })
 const only = el => { effect(() => { el.style.display = inProject() ? '' : 'none' }); return el }
 
-const max = button('max', 'Maximise', () => emitPage('window.maximize'), { cls: '.quiet.keep', size: 18 })
-effect(() => max.replaceChildren(icon(shell()?.maximized ? 'restore' : 'max', 18)))
-
 const bar = h('header.bar',
   h('div.left', icon('mark', 22), switcher, menus),
   h('div.right',
@@ -121,9 +119,7 @@ const bar = h('header.bar',
     only(button('history', 'History', () => historyOpen(!historyOpen.peek()), { cls: '.quiet', size: 18, on: () => historyOpen() })),
     only(button('share', 'Share audio', () => dispatch('file-share-audio'), { cls: '.quiet', size: 18 })),
     button('orb', 'Simple mode', () => api().$put('simple', true), { cls: '.quiet', size: 18 }),
-    theme, dots(pickMenu), h('span.sep'),
-    button('min', 'Minimise', () => emitPage('window.minimize'), { cls: '.quiet.keep', size: 18 }), max,
-    button('close', 'Close', () => emitPage('window.close'), { cls: '.quiet', size: 18 })))
+    theme, h('span.seat')))
 new ResizeObserver(fitMenus).observe(bar.firstChild)
 effect(() => { bar.classList.toggle('plain', simple()); requestAnimationFrame(fitMenus) })
 // app-region would do this too, but it makes a native window per button and floods the engine when they move
@@ -141,13 +137,14 @@ bar.addEventListener('dblclick', e => { if (empty(e)) emitPage('window.maximize'
 
 // ---- pages, the old one leaves while the new one comes in
 const page = h('div.page')
+const round = knob(pickMenu)
 document.getElementById('app').append(bar, page)
-document.getElementById('app').after(sheets(busy => {
-  // the window buttons stay usable, the rest waits
+document.getElementById('app').after(...sheets(busy => {
+  // the round button stays usable, the rest waits
   page.inert = busy
-  for (const el of [...bar.firstChild.children, ...bar.lastChild.children]) el.inert = busy && !el.matches('.keep')
+  for (const el of [...bar.firstChild.children, ...bar.lastChild.children]) el.inert = busy
   document.documentElement.classList.toggle('asked', busy)
-}))
+}, round), round.el)
 
 let shown = null
 function show(name) {

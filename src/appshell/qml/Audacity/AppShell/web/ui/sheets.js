@@ -1,5 +1,5 @@
 import { h, effect, scope, engine, signal, untracked, animate, motion, emitPage } from './core.js'
-import { icon, button, slider, timeText, readTime, closePopups, clamp, roll } from './kit.js'
+import { icon, button, slider, timeText, readTime, closePopups, clamp, roll, bloom } from './kit.js'
 import { row, switchRow, number, text, choices, cards, pick, part, path, segments, leaving } from './form.js'
 import { preferences, themes, CLIPS } from './prefs.js'
 
@@ -44,7 +44,11 @@ const plain = t => h('div.rich', String(t ?? '').split('\n').flatMap((l, i) => i
 const PLAIN = { 'Mix down to mono': ['Fit it into this track?', 'Left and right become one sound, the same in both ears.'],
   'Validate audio plugins': ['Set up your extra effects?', 'Some effects on this PC need a quick check before you can use them.'] }
 
+// leaving w/ something unsaved, this one comes out of the round button and stands in the middle
+const parting = p => !!(p.buttons?.includes(18) || p.customButtons?.some(b => b.buttonId === 18))
+
 function message({ params: p, answer }) {
+  if (parting(p)) p = { ...p, contentTitle: 'Save before closing?', text: 'What isn’t saved is gone for good.', textFormat: 0 }
   const easy = untracked(() => engine('api')?.simple) && PLAIN[p.contentTitle || p.dialogTitle]
   if (easy) p = { ...p, contentTitle: easy[0], text: easy[1], textFormat: 0 }
   const again = signal(true)
@@ -66,6 +70,7 @@ function message({ params: p, answer }) {
       ...list.map(b => act(b.label, () => say(b.id), { main: b.main, side: b.side }))]
   })
   el.classList.toggle('bad', p.type === 'ERROR')
+  if (parting(p)) el.classList.add('mid')
   const no = list.find(b => [8, 9, 12, 14].includes(b.id)) ?? (list.length === 1 ? list[0] : null)
   el.$cancel = () => no && say(no.id)
   return el
@@ -221,10 +226,8 @@ function pitch({ model, accept }) {
 
 // ---- export
 const CHANNELS = [{ title: 'Mono', value: 1 }, { title: 'Stereo', value: 2 }, { title: 'Custom', value: 3 }]
-function exporting({ model, reject }) {
+function exportParts(model) {
   const m = () => model.main
-  const go = async () => { if (await m().$call('verifyExportPossible')) { m().$do('apply'); m().$do('exportData') } }
-  const stop = () => { m().$do('cancel'); m().$do('setExportSampleRate', ''); reject() }
   const split = () => m()?.separateFilesExport
   const options = h('div.dynamic')
   effect(() => {
@@ -251,7 +254,14 @@ function exporting({ model, reject }) {
   const edges = () => part('Edges',
     switchRow('Trim blank space before the first clip', () => m()?.trimBlankSpace, v => m().$put('trimBlankSpace', v), { when: () => m()?.trimBlankSpaceEnabled }),
     switchRow('Include audio before the first label', () => m()?.includeAudioBeforeFirstLabel, v => m().$put('includeAudioBeforeFirstLabel', v), { when: () => m()?.separateFilesByLabels }))
-  if (untracked(() => engine('api')?.simple)) return brief({ model, m, go, stop, split, sound, edges })
+  return { model, m, split, sound, edges }
+}
+
+function exporting({ model, reject }) {
+  const all = exportParts(model), { m, split, sound, edges } = all
+  const go = async () => { if (await m().$call('verifyExportPossible')) { m().$do('apply'); m().$do('exportData') } }
+  const stop = () => { m().$do('cancel'); m().$do('setExportSampleRate', ''); reject() }
+  if (untracked(() => engine('api')?.simple)) return brief(all, go, stop)
   const el = page({
     title: 'Export', cls: '.export',
     side: h('div.summary', h('strong', () => split() ? m()?.fileNamePreview : m()?.filename), h('span', () => m()?.currentFormat ?? '')),
@@ -274,27 +284,54 @@ function exporting({ model, reject }) {
 
 // a name, a format and a folder, the rest slides up from behind Advanced
 const SHORT = [['WAV', /^wav\b(?!pack)/i], ['MP3', /mp3/i], ['FLAC', /flac/i], ['OGG', /ogg/i], ['M4A', /m4a|aac/i]]
-function brief({ model, m, go, stop, split, sound, edges }) {
+function briefParts({ model, m, split, sound, edges }, go) {
   const all = untracked(() => m()?.formatsList) ?? []
   const formats = SHORT.map(([title, is]) => ({ title, value: all.find(f => is.test(f)) })).filter(f => f.value)
   const now = () => formats.find(f => f.value === m()?.currentFormat)
   const more = signal(false)
   const folder = () => { const p = (m()?.directoryPath ?? '').split(/[\\/]/).filter(Boolean); return p.at(-1) ?? 'Choose a folder' }
-  const choose = async () => { const f = await model.files.$call('selectAny'); if (f) m().$do('setFileDialogPath', f) }
-  const name = text('Name', () => split() ? m()?.fileNamePrefix : m()?.filename, v => split() ? m().$put('fileNamePrefix', v) : m().$do('setFilename', v), { hint: 'Name', live: true })
-  const el = h('section.ask.take', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Export', tabindex: -1 },
-    h('div.reveal', { class: () => more() ? 'open' : '', inert: () => !more() }, h('div', h('div.deep',
+  const busy = { with: null }
+  const choose = async () => { busy.with = model.files.$call('selectAny'); const f = await busy.with; if (f) m().$do('setFileDialogPath', f); busy.with = null }
+  const name = text('Name', () => split() ? m()?.fileNamePrefix : m()?.filename, v => split() ? m().$put('fileNamePrefix', v) : m().$do('setFilename', v), { hint: 'Name', live: true, onenter: go })
+  return { more, busy,
+    deep: h('div.reveal', { class: () => more() ? 'open' : '', inert: () => !more() }, h('div', h('div.deep',
       part('What', row('Export', pick('What to export', () => m()?.processList, () => m()?.currentProcess, v => m().$do('setCurrentProcess', v))),
         switchRow('Number the files', () => m()?.includeNumbers, v => m().$put('includeNumbers', v), { when: split }),
         row('Format', pick('Format', () => m()?.formatsList, () => m()?.currentFormat, v => m().$do('setCurrentFormat', v))),
         row('Song details', h('button.btn.line', { onclick: () => m().$do('openMetadataDialog') }, 'Edit'), { when: () => m()?.hasMetadata })),
       sound(), edges()))),
-    h('div.name', name, roll(() => now() ? '.' + now().title.toLowerCase() : '', () => formats.indexOf(now()))),
-    h('div.pickers', segments('Format', formats, () => m()?.currentFormat, v => m().$do('setCurrentFormat', v)),
+    name: h('div.name', name, roll(() => now() ? '.' + now().title.toLowerCase() : '', () => formats.indexOf(now()))),
+    pickers: h('div.pickers', segments('Format', formats, () => m()?.currentFormat, v => m().$do('setCurrentFormat', v)),
       h('button.btn.line.folder', { 'data-tip': () => m()?.directoryPath, 'aria-label': () => 'Folder: ' + (m()?.directoryPath ?? ''), onclick: choose }, icon('folder', 18), h('span', folder))),
-    h('div.acts', h('button.btn.quiet.more', { 'aria-expanded': () => String(more()), onclick: () => more(!more.peek()) }, h('span', 'Advanced'), icon('down', 16)), act('Export', go, { main: true })),
+    acts: h('div.acts', h('button.btn.quiet.more', { 'aria-expanded': () => String(more()), onclick: () => more(!more.peek()) }, h('span', 'All settings'), icon('down', 16)), act('Export', go, { main: true })) }
+}
+
+function brief(all, go, stop) {
+  const p = briefParts(all, go)
+  const el = h('section.ask.take', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Export', tabindex: -1 }, p.deep, p.name, p.pickers, p.acts,
     button('close', 'Close', stop, { cls: '.quiet.shut', size: 18 }))
   el.$cancel = stop
+  return el
+}
+
+// the same thing w/o a card of its own, on top of the panel behind the round button
+export function quickExport(model, { begin, end }) {
+  const all = exportParts(model), m = all.m
+  let sent = false
+  const go = async () => {
+    if (sent) return
+    sent = true
+    begin()
+    const main = m()
+    let good = false
+    const off = main.$on('exportCompleted', () => { good = true })
+    if (await main.$call('verifyExportPossible')) { closePopups(); main.$do('apply'); await main.$call('exportData') } else closePopups()
+    off()
+    end(good)
+  }
+  const p = briefParts(all, go)
+  const el = h('div.quick', p.name, p.pickers, p.acts, p.deep)
+  el.$busy = p.busy
   return el
 }
 
@@ -438,9 +475,9 @@ export function sheetKey(e) {
   }
 }
 
-export function sheets(behind) {
+export function sheets(behind, knob) {
   const veil = h('div.veil', { onpointerdown: e => { e.preventDefault(); nudge() } })
-  const host = h('div.sheets', veil)
+  const host = h('div.sheets', veil), middle = h('div.sheets.middle')
 
   function nudge() {
     const el = [...live.values()].at(-1)?.el
@@ -458,9 +495,12 @@ export function sheets(behind) {
     })
     const el = s.value
     const back = document.activeElement
-    host.append(el)
-    const long = el.classList.contains('sheet')
-    animate(el, [{ opacity: long ? 0 : 1, transform: long ? 'translateX(56px)' : 'translateY(calc(100% + 12px))' }, { opacity: 1, transform: 'none' }], motion.slow)
+    const long = el.classList.contains('sheet'), mid = el.classList.contains('mid')
+    ;(mid ? middle : host).append(el)
+    if (mid) {
+      el.$bloom = bloom(el, knob.lift())
+      ;[...el.children].forEach((x, i) => animate(x, [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], 420, { delay: 130 + i * 55, fill: 'backwards' }))
+    } else animate(el, [{ opacity: long ? 0 : 1, transform: long ? 'translateX(56px)' : 'translateY(calc(100% + 12px))' }, { opacity: 1, transform: 'none' }], motion.slow)
     if (long) [...el.querySelectorAll('.aside > *, .body > .part')].slice(0, 14).forEach((x, i) => animate(x, [{ opacity: 0, transform: 'translateX(26px)' }, { opacity: 1, transform: 'none' }], motion.slow, { delay: 30 + i * 24, fill: 'backwards' }))
     ;(el.$focus?.() ?? (long ? null : el.querySelector('input.text, input.num')) ?? el.querySelector('[data-main]:not(:disabled)') ?? el).focus({ preventScroll: true })
     if (document.activeElement?.matches('input')) document.activeElement.select()
@@ -472,7 +512,8 @@ export function sheets(behind) {
     el.dataset.gone = ''
     el.inert = true
     const long = el.classList.contains('sheet')
-    animate(el, [{ opacity: 1, transform: 'none' }, { opacity: long ? 0 : 1, transform: long ? 'translateX(36px)' : 'translateY(calc(100% + 12px))' }], long ? motion.base : 260, { easing: motion.out, fill: 'forwards' }).finished.then(() => el.remove(), () => el.remove())
+    if (el.$bloom) el.$bloom.back(knob.spot, speed => { knob.land(speed); el.remove() })
+    else animate(el, [{ opacity: 1, transform: 'none' }, { opacity: long ? 0 : 1, transform: long ? 'translateX(36px)' : 'translateY(calc(100% + 12px))' }], long ? motion.base : 260, { easing: motion.out, fill: 'forwards' }).finished.then(() => el.remove(), () => el.remove())
     back?.focus?.({ preventScroll: true })
   }
 
@@ -496,5 +537,5 @@ export function sheets(behind) {
       all.forEach((s, i) => { s.el.inert = i < all.length - 1 })
     })
   })
-  return host
+  return [host, middle]
 }

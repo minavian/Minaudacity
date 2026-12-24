@@ -60,6 +60,11 @@ Item {
             "muse://workspace/create": null
         })
 
+    // the same models w/o a dialog, for the panel behind the round button
+    function makeExporter() {
+        return exportAudio.createObject(root)
+    }
+
     function make(uri, params) {
         const key = uri.toString()
         // may come before the page has loaded, it shows as soon as it has

@@ -141,7 +141,7 @@ input:focus-visible { outline: none }
 .bar .menus u { text-decoration: none }
 .bar .menus.keys u { text-decoration: underline; text-underline-offset: 3px }
 .bar .right { display: flex; justify-content: flex-end; align-items: center; gap: 2px }
-.bar .sep { width: 10px }
+.bar .seat { width: 44px; height: 1px }
 .switcher { position: relative; display: flex; flex: none; padding: 3px; border-radius: var(--pill); background: var(--hover) }
 .switcher button { position: relative; height: 26px; padding: 0 14px; border-radius: var(--pill); color: var(--ink2); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color var(--base) }
 .switcher button.here { color: var(--stage) }
@@ -151,6 +151,53 @@ input:focus-visible { outline: none }
 
 .page { position: relative; min-height: 0 }
 .page > * { position: absolute; inset: 0 }
+
+/* ---- the round button, the whole window hangs on it */
+:root { --ball: color-mix(in srgb, var(--ink) 10%, var(--ground)) }
+.knob { position: fixed; right: 26px; top: 23px; width: 0; height: 0; z-index: 101 }
+.ball { position: absolute; left: -18px; top: -18px; width: 36px; height: 36px; border-radius: 18px; background: var(--ball); color: var(--ink); display: grid; place-items: center; touch-action: none; transition: background var(--fast), color var(--fast) }
+.ball:hover { background: color-mix(in srgb, var(--ink) 15%, var(--ground)) }
+.ball svg { width: 20px; height: 20px; overflow: visible; transition: transform var(--slow) var(--ease) }
+.ball path { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; transition: d 260ms cubic-bezier(.3, 1.5, .5, 1), stroke-width 200ms, opacity 140ms }
+.ball.open svg { transform: rotate(90deg) }
+.goo { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; fill: var(--ball); transition: fill var(--fast) }
+.knob:has(.ball:hover) .goo { fill: color-mix(in srgb, var(--ink) 15%, var(--ground)) }
+.knob.off .ball, .knob.off .goo { background: var(--pastel); color: var(--on-pastel); fill: var(--pastel) }
+.told { position: absolute; right: 30px; top: -15px; height: 30px; pointer-events: none }
+.told span { position: absolute; right: 0; top: 0; height: 30px; padding: 0 13px; border-radius: 15px; display: flex; align-items: center; background: var(--ink); color: var(--stage); white-space: nowrap }
+:root.still .ball path { transition: none }
+
+/* what it opens, the ball stays in its corner */
+.menu.hub { right: 8px; top: 5px; width: min(384px, 100vw - 16px); max-width: none; max-height: calc(100vh - 13px); padding: 18px 12px 12px; border-radius: 26px; --bg: var(--raise) }
+.hub .item { height: 36px; padding: 0 12px; border-radius: 12px; font-size: 14px }
+.hub .glide { border-radius: 12px }
+.hub hr { margin: 10px 12px }
+.hub .colors { padding: 8px 6px 2px 8px }
+.hub .items > .item:first-of-type { margin-right: 0 }
+.hub:not(:has(.quick)) { padding-top: 46px }
+.quick { display: grid; gap: 16px; padding: 0 10px 0 12px }
+.quick .name, .take .name { display: flex; align-items: baseline; border-bottom: 1.5px solid var(--line); transition: border-color var(--base) }
+.quick .name { margin-right: 40px }
+.quick .name:focus-within, .take .name:focus-within { border-color: var(--ink) }
+.quick .name input, .quick .roll { font: 300 32px/1 var(--display); letter-spacing: calc(-.03em * var(--snug)) }
+.quick .name input.text { height: 50px; width: auto; min-width: 2em; max-width: calc(100% - 3em); padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; field-sizing: content }
+.quick .roll { position: relative; white-space: pre; color: var(--ink3) }
+.quick .pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.quick .segments button { height: 30px; padding: 0 12px }
+.quick .entry .segments { flex-wrap: nowrap }
+.quick .entry .segments button { padding: 0 9px }
+.quick .entry { gap: 14px }
+.quick .entry .label { flex: 0 1 auto }
+.quick .entry .control { flex: 0 1 auto; max-width: 72% }
+.quick .folder { height: 36px; max-width: 100% }
+.quick .folder span { overflow: hidden; text-overflow: ellipsis }
+.quick .acts { display: flex; align-items: center; justify-content: space-between; margin-left: -10px }
+.quick .acts .btn { height: 42px; padding: 0 22px; font-size: 14px }
+.quick .acts .more { padding: 0 10px 0 12px }
+.quick .more .icon { transition: transform var(--slow) var(--ease) }
+.quick .more[aria-expanded=true] .icon { transform: rotate(180deg) }
+.quick .reveal { margin-top: -16px }
+.quick .reveal.open { margin-top: 0 }
 
 /* ---- home */
 .home { overflow: hidden auto; scrollbar-width: none; padding: 5vh 6vw 60px 9vw; display: grid; grid-template-columns: minmax(300px, 5fr) minmax(340px, 6fr); column-gap: 7vw; align-content: start }
@@ -302,7 +349,7 @@ input:focus-visible { outline: none }
 .asked .bar [inert] { opacity: .3 }
 
 /* ---- simple mode, one button and then only the tracks */
-.bar.plain .left > *, .bar.plain .right > :not(.keep):not(.dots):not(.sep):not(:last-child), .bar:not(.plain) .dots { display: none !important }
+.bar.plain .left > *, .bar.plain .right > :not(.seat) { display: none !important }
 .simple { overflow: hidden; --dock: 128px }
 .simple > .stage { position: absolute; inset: 0 10px var(--dock); opacity: 0; transition: opacity var(--base) }
 .simple.up > .stage { opacity: 1 }
@@ -392,8 +439,7 @@ input:focus-visible { outline: none }
 .take > .reveal.open { margin-bottom: 0 }
 .take .deep { max-height: min(46vh, 460px, max(110px, 100vh - 370px)); overflow: hidden auto; scrollbar-width: none; padding-right: 44px }
 .take .deep .part:first-child { padding-top: 6px }
-.take .name { grid-column: 1 / -1; display: flex; align-items: baseline; margin-right: 44px; border-bottom: 1.5px solid var(--line); transition: border-color var(--base) }
-.take .name:focus-within { border-color: var(--ink) }
+.take .name { grid-column: 1 / -1; margin-right: 44px }
 .ask.take input.text { height: 68px; font-size: clamp(32px, 4.4vw, 50px); border: 0; field-sizing: content; width: auto; max-width: calc(100% - 3.2em); min-width: 2em }
 .take .roll { position: relative; white-space: pre; font: 300 clamp(32px, 4.4vw, 50px)/1 var(--display); letter-spacing: calc(-.025em * var(--snug)); color: var(--ink3) }
 .roll b { display: inline-block; font-weight: inherit }
@@ -411,6 +457,11 @@ input:focus-visible { outline: none }
   .dock .ends .btn .icon, .loud .meter { display: none }
 }
 :root.still .simple .halo { animation: none }
+
+/* leaving w/ something unsaved, in the middle */
+.sheets.middle { inset: 0; z-index: 102; pointer-events: none; display: grid; place-items: center }
+.ask.mid { position: static; pointer-events: auto; width: min(520px, 100% - 32px); grid-template-columns: minmax(0, 1fr); row-gap: 34px; padding: 34px 30px 28px 36px; border-radius: 32px }
+.ask.mid h2 { font-size: clamp(34px, 3.6vw, 46px); max-width: none }
 
 /* a question is the deck turned over, ink and paper swap */
 .ask {

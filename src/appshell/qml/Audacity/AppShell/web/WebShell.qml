@@ -27,8 +27,48 @@ Item {
     property string pageUri: homeUri
     property bool started: false
 
+    property QtObject exporter: null
+    property QtObject oldExporter: null
+
     function minimize() {
         root.appWindow.showMinimizedWithSavePreviousState()
+    }
+
+    function openExporter() {
+        if (!root.exporter && webApi.hasProject) {
+            root.exporter = sheets.makeExporter()
+            webBridge.publish("exporter", root.exporter)
+        }
+    }
+
+    // what was picked stays picked, only the sample rate follows the tracks again unless it was used
+    function closeExporter(used) {
+        if (!root.exporter) {
+            return
+        }
+        root.exporter.main.apply()
+        if (!used) {
+            root.exporter.main.setExportSampleRate("")
+        }
+        webBridge.unpublish("exporter")
+        root.oldExporter?.destroy()
+        root.oldExporter = root.exporter
+        root.exporter = null
+        exporterEnd.start()
+    }
+
+    // a dialog it opened may still be running inside of it
+    Timer {
+        id: exporterEnd
+        interval: 500
+        repeat: true
+        onTriggered: {
+            if (!root.asking) {
+                stop()
+                root.oldExporter?.destroy()
+                root.oldExporter = null
+            }
+        }
     }
 
     function toggleMaximized() {
@@ -109,6 +149,12 @@ Item {
                 break
             case "window.close":
                 root.appWindow.close()
+                break
+            case "export.prepare":
+                root.openExporter()
+                break
+            case "export.done":
+                root.closeExporter(data === true)
                 break
             case "url.open":
                 api.launcher.openUrl(data)

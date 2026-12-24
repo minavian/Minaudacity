@@ -1,4 +1,4 @@
-import { h, svg, effect, scope, animate, motion, engine, signal, untracked } from './core.js'
+import { h, svg, effect, scope, animate, motion, engine, signal, untracked, spring } from './core.js'
 
 const layer = () => document.getElementById('layer')
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
@@ -87,9 +87,11 @@ document.addEventListener('pointerdown', e => {
   pressed = e.target.closest?.('[data-tip]') ?? null
   pressed?.addEventListener('pointerleave', () => { pressed = null }, { once: true })
 }, true)
+// a closing menu gives the focus back, no need to explain the button again
+let hush = false
 document.addEventListener('focusin', e => {
   const el = e.target.closest?.('[data-tip]')
-  if (el?.matches(':focus-visible')) showTip(el, el.dataset.tip, el.dataset.keys)
+  if (el?.matches(':focus-visible') && !hush) showTip(el, el.dataset.tip, el.dataset.keys)
   else hideTip()
 })
 
@@ -138,6 +140,49 @@ export function roll(get, order = () => 0) {
   return el
 }
 
+// ---- a card that grows out of a ball and goes back into one, it keeps its speed when it turns around
+export function bloom(el, from) {
+  const own = getComputedStyle(el).backgroundColor, round = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 22
+  let r, tint = from.tint ?? own, d = from.d, landed = null, goal = null
+  const measure = () => { el.style.transform = 'none'; r = el.getBoundingClientRect() }
+  measure()
+  const rest = () => { for (const p of ['transform', 'clipPath', 'backgroundColor', 'borderRadius', 'willChange']) el.style[p] = '' }
+  const along = (mid, size, full) => { if (size >= full) return [mid - full / 2, 0]; const at = mid - size / 2, move = Math.min(0, at) + Math.max(0, at + size - full); return [move, at - move] }
+  const s = spring({ x: from.x, y: from.y, w: d, h: d }, draw)
+  function draw(n) {
+    const W = r.width, H = r.height, w = Math.max(4, n.w), t = Math.max(4, n.h)
+    const p = clamp((w - d) / (W - d || 1), 0, 1), corner = Math.min(w, t) / 2 * (1 - p) + round * p
+    // what is inside stays where it will be, the card only shows more of it, and moves when that isn't enough
+    const [mx, left] = along(n.x - r.left, w, W), [my, top] = along(n.y - r.top, t, H)
+    el.style.transform = `translate(${mx}px,${my}px) scale(${Math.max(1, w / W)},${Math.max(1, t / H)})`
+    el.style.clipPath = `inset(${top}px ${Math.max(0, W - w - left)}px ${Math.max(0, H - t - top)}px ${left}px round ${corner}px)`
+    el.style.backgroundColor = `color-mix(in srgb, ${own} ${Math.min(100, p * 170)}%, ${tint})`
+    // its own corners would bite into the ball
+    el.style.borderRadius = '0'
+    if (landed && Math.hypot(n.x - goal.x, n.y - goal.y) < 1.5 && Math.abs(w - d) < 2 && Math.abs(t - d) < 2) { const f = landed; landed = null; f() }
+  }
+  el.style.willChange = 'transform, clip-path'
+  draw(s.now)
+  s.speed.x = from.vx ?? 0
+  s.speed.y = from.vy ?? 0
+  // sideways first, the height follows
+  s.to({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }, { k: { all: 230, w: 290, h: 215 }, c: { all: 25, w: 25, h: 22 }, then: rest })
+  return {
+    back(spot, gone, pinned = false) {
+      const to = spot(), fresh = { ...s.now }, resting = el.style.clipPath === ''
+      if (resting) { measure(); Object.assign(fresh, { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }); s.set(fresh) }
+      d = to.d
+      tint = to.tint ?? getComputedStyle(document.documentElement).getPropertyValue('--ball')
+      for (const x of el.children) animate(x, [{ opacity: 1 }, { opacity: 0 }], 110, { fill: 'forwards' })
+      goal = to
+      const end = () => { s.stop(); gone({ x: s.speed.x, y: s.speed.y }) }
+      landed = () => queueMicrotask(end)
+      // gets small first, so it never hangs over the edge of the window, pinned it only folds into its corner
+      s.to({ x: to.x, y: to.y, w: d, h: d }, pinned ? { k: 400, c: 37 } : { k: { all: 270, w: 560, h: 520 }, c: { all: 28, w: 45, h: 44 } })
+    }
+  }
+}
+
 // ---- popups
 const open = []
 
@@ -167,7 +212,8 @@ document.addEventListener('pointerdown', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && open.length) { e.preventDefault(); e.stopPropagation(); closePopups(open.length - 1) } })
 let swallow = null
 document.addEventListener('click', e => { if (swallow?.contains(e.target)) { e.stopPropagation(); e.preventDefault() } swallow = null }, true)
-addEventListener('blur', () => closePopups())
+// one that opens windows of its own stays when they take over
+addEventListener('blur', () => closePopups(open.findLastIndex(p => p.keep) + 1))
 addEventListener('resize', () => closePopups())
 
 function place(el, at, side) {
@@ -193,22 +239,27 @@ function place(el, at, side) {
   el.style.transformOrigin = origin
 }
 
-export function popup(el, at, { side = 'start', onclose, dispose, level = 0 } = {}) {
+export function popup(el, at, { side = 'start', onclose, dispose, level = 0, enter, leave, keep = false } = {}) {
   closePopups(level)
   hideTip()
   const back = document.activeElement
   const anchor = at.nodeType ? at : null
   layer().append(el)
-  place(el, anchor ? at.getBoundingClientRect() : at, side)
-  animate(el, [{ opacity: 0, transform: `scale(.94) translateY(${side === 'beside' ? 0 : -4}px)` }, { opacity: 1, transform: 'none' }])
+  if (!enter) place(el, anchor ? at.getBoundingClientRect() : at, side)
+  enter ? enter(el) : animate(el, [{ opacity: 0, transform: `scale(.94) translateY(${side === 'beside' ? 0 : -4}px)` }, { opacity: 1, transform: 'none' }])
   const p = {
-    el, anchor,
+    el, anchor, keep,
     close() {
+      // a field still being typed in hands its value over first
+      const inside = el.contains(document.activeElement)
+      if (keep && inside) document.activeElement.blur()
       dispose?.()
       onclose?.()
       el.style.pointerEvents = 'none'
-      animate(el, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], motion.fast, { easing: motion.out }).finished.then(() => el.remove(), () => el.remove())
-      if (el.contains(document.activeElement)) back?.focus?.({ preventScroll: true })
+      el.dataset.gone = ''
+      if (leave) leave(el, () => el.remove())
+      else animate(el, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], motion.fast, { easing: motion.out }).finished.then(() => el.remove(), () => el.remove())
+      if (inside) { hush = true; back?.focus?.({ preventScroll: true }); hush = false }
     }
   }
   open.push(p)
@@ -225,13 +276,13 @@ export const also = {}
 const ticked = i => i?.checkable !== false && i?.checked
 
 // items: engine menu items, or plain { title, run, checked, enabled, subitems }, '-' is a line
-export function menu(items, at, { side, pick, level = 0, base = level, onclose, focusFirst = false, arrows } = {}) {
+export function menu(items, at, { side, pick, level = 0, base = level, onclose, focusFirst = false, arrows, cls = '', enter, leave, keep } = {}) {
   let child = null
   let timer = 0
   const s = scope(() => {
     const list = h('div.items')
     const marks = untracked(() => [...items].some(i => i?.checkable || i?.selectable || ticked(i) || also[i?.id]))
-    const el = h(marks ? 'div.menu.marks' : 'div.menu', { role: 'menu', tabindex: -1 }, list)
+    const el = h((marks ? 'div.menu.marks' : 'div.menu') + cls, { role: 'menu', tabindex: -1 }, list)
     const to = glide(list)
     const rows = []
 
@@ -281,7 +332,9 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
       row.choose = choose
       row.el.addEventListener('click', choose)
       row.el.addEventListener('pointerenter', () => {
-        row.el.focus({ preventScroll: true })
+        // a name being typed keeps its place
+        if (!el.contains(document.activeElement) || !document.activeElement.matches('input')) row.el.focus({ preventScroll: true })
+        else to(row.el)
         clearTimeout(timer)
         timer = setTimeout(() => untracked(parent) && item.enabled !== false ? openChild(row, false) : closePopups(level + 1), 130)
       })
@@ -290,6 +343,8 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
       list.append(row.el)
     }
     if (list.lastChild?.tagName === 'HR') list.lastChild.remove()
+    // over something that is no entry, none is marked
+    if (cls) list.addEventListener('pointerover', e => { if (!e.target.closest('.item')) { clearTimeout(timer); to(null) } })
 
     let typed = '', typedAt = 0
     el.addEventListener('keydown', e => {
@@ -297,6 +352,7 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
       const go = n => rows[(n + rows.length) % rows.length]?.el.focus()
       const row = rows[i]
       e.stopPropagation()
+      if (i < 0 && e.key !== 'Escape' && el.contains(e.target) && e.target !== el) return
       if (e.key === 'ArrowDown') go(i + 1)
       else if (e.key === 'ArrowUp') go(i < 0 ? rows.length - 1 : i - 1)
       else if (e.key === 'Home') go(0)
@@ -318,7 +374,7 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
     return { el, first: () => rows[0]?.el.focus() }
   })
 
-  const p = popup(s.value.el, at, { side, level, dispose: s.dispose, onclose: () => { clearTimeout(timer); onclose?.() } })
+  const p = popup(s.value.el, at, { side, level, enter, leave, keep, dispose: s.dispose, onclose: () => { clearTimeout(timer); onclose?.() } })
   focusFirst ? s.value.first() : p.el.focus({ preventScroll: true })
   return { ...p, first: s.value.first }
 }
