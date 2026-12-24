@@ -752,6 +752,41 @@ QStringList ExportPreferencesModel::fileFilter()
 
 void ExportPreferencesModel::exportData()
 {
+    exportData(IfTaken::Ask);
+}
+
+void ExportPreferencesModel::exportAnyway(bool asNewFile)
+{
+    exportData(asNewFile ? IfTaken::NewFile : IfTaken::Overwrite);
+}
+
+QVariantMap ExportPreferencesModel::takenFiles()
+{
+    if (!separateFilesExport()) {
+        const muse::io::path_t filePath = exportFilePath();
+        if (!fileSystem()->exists(filePath)) {
+            return {};
+        }
+
+        return { { "count", 1 }, { "of", 1 }, { "newName", muse::io::filename(numberedFilePath(filePath)).toQString() } };
+    }
+
+    // what goes wrong here goes wrong in the export too, it says so there
+    if (!exporter()->prepareSeparateFiles(separateFilesOptions())) {
+        return {};
+    }
+
+    const int count = takenSeparateFiles();
+    if (count == 0) {
+        return {};
+    }
+
+    const int of = static_cast<int>(exporter()->separateFileNames().size());
+    return { { "count", count }, { "of", of }, { "number", prepareNumberedFiles() } };
+}
+
+void ExportPreferencesModel::exportData(IfTaken ifTaken)
+{
     bool needToDisableMasterFx = needToDisableMasterFxBeforeExport();
     if (needToDisableMasterFx) {
         if (!warnAndDisableMasterFxBeforeExport()) {
@@ -766,7 +801,7 @@ void ExportPreferencesModel::exportData()
         }
     });
 
-    const muse::Ret result = separateFilesExport() ? exportSeparateFiles() : exportSingleFile();
+    const muse::Ret result = separateFilesExport() ? exportSeparateFiles(ifTaken) : exportSingleFile(ifTaken);
     if (result.code() == static_cast<int>(muse::Ret::Code::Cancel)) {
         return;
     }
@@ -780,18 +815,57 @@ void ExportPreferencesModel::exportData()
     emit exportCompleted();
 }
 
-muse::Ret ExportPreferencesModel::exportSingleFile()
+muse::io::path_t ExportPreferencesModel::numberedFilePath(const muse::io::path_t& path) const
 {
-    const muse::io::path_t filePath = exportFilePath();
+    const muse::io::path_t directory = exportConfiguration()->directoryPath();
+    const std::string name = utils::numberedFileName(muse::io::completeBasename(path).toStdString(), muse::io::suffix(path),
+                                                     [this, &directory](const std::string& other) {
+        return bool(fileSystem()->exists(directory.appendingComponent(other)));
+    });
 
-    if (fileSystem()->exists(filePath) && !confirmOverwrite(muse::trc("export", "Do you want to overwrite?"))) {
-        return muse::make_ret(muse::Ret::Code::Cancel);
+    return directory.appendingComponent(name);
+}
+
+int ExportPreferencesModel::takenSeparateFiles() const
+{
+    const muse::io::path_t directory = exportConfiguration()->directoryPath();
+    const std::vector<std::string> names = exporter()->separateFileNames();
+    return static_cast<int>(std::count_if(names.begin(), names.end(), [this, &directory](const std::string& name) {
+        return bool(fileSystem()->exists(directory.appendingComponent(name)));
+    }));
+}
+
+int ExportPreferencesModel::prepareNumberedFiles()
+{
+    // all of them get the same number, so they stay together
+    IExporter::Options options = separateFilesOptions();
+    int number = 1;
+    do {
+        options[IExporter::OptionKey::CopyNumber] = muse::Val(++number);
+        if (!exporter()->prepareSeparateFiles(options)) {
+            break;
+        }
+    } while (takenSeparateFiles() > 0);
+
+    return number;
+}
+
+muse::Ret ExportPreferencesModel::exportSingleFile(IfTaken ifTaken)
+{
+    muse::io::path_t filePath = exportFilePath();
+
+    if (fileSystem()->exists(filePath)) {
+        if (ifTaken == IfTaken::NewFile) {
+            filePath = numberedFilePath(filePath);
+        } else if (ifTaken == IfTaken::Ask && !confirmOverwrite(muse::trc("export", "Do you want to overwrite?"))) {
+            return muse::make_ret(muse::Ret::Code::Cancel);
+        }
     }
 
     return exporter()->exportData(filePath);
 }
 
-muse::Ret ExportPreferencesModel::exportSeparateFiles()
+muse::Ret ExportPreferencesModel::exportSeparateFiles(IfTaken ifTaken)
 {
     const muse::Ret prepared = exporter()->prepareSeparateFiles(separateFilesOptions());
     if (!prepared) {
@@ -799,14 +873,13 @@ muse::Ret ExportPreferencesModel::exportSeparateFiles()
     }
 
     const muse::io::path_t directoryPath = exportConfiguration()->directoryPath();
-    const std::vector<std::string> fileNames = exporter()->separateFileNames();
-    const bool anyFileExists = std::any_of(fileNames.begin(), fileNames.end(), [this, &directoryPath](const std::string& name) {
-        return fileSystem()->exists(directoryPath.appendingComponent(name));
-    });
-
-    if (anyFileExists
-        && !confirmOverwrite(muse::trc("export", "Some of the files already exist. Do you want to overwrite them?"))) {
-        return muse::make_ret(muse::Ret::Code::Cancel);
+    if (takenSeparateFiles() > 0) {
+        if (ifTaken == IfTaken::NewFile) {
+            prepareNumberedFiles();
+        } else if (ifTaken == IfTaken::Ask
+                   && !confirmOverwrite(muse::trc("export", "Some of the files already exist. Do you want to overwrite them?"))) {
+            return muse::make_ret(muse::Ret::Code::Cancel);
+        }
     }
 
     return exporter()->exportSeparateFiles(directoryPath);

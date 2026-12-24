@@ -579,6 +579,13 @@ muse::Ret Au3Exporter::prepareSeparateFiles(const Options& options)
         }
     }
 
+    if (options.count(OptionKey::CopyNumber)) {
+        const std::string copyNumber = " " + std::to_string(options.at(OptionKey::CopyNumber).toInt());
+        for (SeparateFile& file : m_separateFiles) {
+            file.name += copyNumber;
+        }
+    }
+
     return muse::make_ok();
 }
 

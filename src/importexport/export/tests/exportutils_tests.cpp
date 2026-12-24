@@ -109,6 +109,27 @@ TEST(ExportUtilsTests, MakeFileNameDeduplicatesNormalizedReservedNames)
     EXPECT_EQ(utils::makeFileName("", std::nullopt, "con", names), "con_-2");
 }
 
+TEST(ExportUtilsTests, NumberedFileNameTakesTheFirstFreeNumber)
+{
+    std::set<std::string> there = { "take.wav" };
+    const auto isTaken = [&there](const std::string& name) { return there.count(name) > 0; };
+
+    EXPECT_EQ(utils::numberedFileName("take", "wav", isTaken), "take 2.wav");
+    there.insert({ "take 2.wav", "take 3.wav" });
+    EXPECT_EQ(utils::numberedFileName("take", "wav", isTaken), "take 4.wav");
+    EXPECT_EQ(utils::numberedFileName("take", "", isTaken), "take 2");
+}
+
+TEST(ExportUtilsTests, NumberedFileNameGoesOnCounting)
+{
+    const std::set<std::string> there = { "take.wav", "take 2.wav", "song 2024.wav", "7.wav" };
+    const auto isTaken = [&there](const std::string& name) { return there.count(name) > 0; };
+
+    EXPECT_EQ(utils::numberedFileName("take 2", "wav", isTaken), "take 3.wav");
+    EXPECT_EQ(utils::numberedFileName("song 2024", "wav", isTaken), "song 2024 2.wav");
+    EXPECT_EQ(utils::numberedFileName("7", "wav", isTaken), "7 2.wav");
+}
+
 TEST(ExportUtilsTests, LabelExportRangesKeepRegionLabels)
 {
     const std::vector<utils::TimeRange> ranges = utils::labelExportRanges({ { 1.0, 2.5 }, { 3.0, 4.0 } }, 10.0);

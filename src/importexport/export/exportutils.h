@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <set>
 #include <string>
@@ -26,6 +27,9 @@ private:
 std::string formatFileName(const std::string& prefix, std::optional<int> number, const std::string& name);
 std::string sanitizeFileName(const std::string& name);
 std::string makeFileName(const std::string& prefix, std::optional<int> number, const std::string& name, UniqueFileNames& usedNames);
+
+// the first free name w/ a number after it, "take 2.wav" next to "take.wav" and "take 3.wav" next to both
+std::string numberedFileName(const std::string& stem, const std::string& extension, const std::function<bool(const std::string&)>& isTaken);
 
 struct TimeRange {
     double start = 0.0;

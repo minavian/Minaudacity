@@ -239,6 +239,8 @@ export function knob(pickMenu) {
     let sent = false, card = null
     const out = model && quickExport(model, {
       begin() { sent = true },
+      // the name is taken, maybe another one
+      back() { sent = false; if (!shown) emitPage('export.done') },
       end(good) { emitPage('export.done', good); if (good) { sign.show('done'); body.speed.y -= 260; body.to({ y: 0 }); setTimeout(() => { if (!armed) sign.show('dots') }, 1500) } }
     })
     const light = button(untracked(() => api().dark) ? 'sun' : 'moon', 'Light or dark', () => { api().$put('dark', !api().$p.dark); light.replaceChildren(icon(api().$p.dark ? 'sun' : 'moon', 18)) }, { cls: '.small.quiet', size: 18 })

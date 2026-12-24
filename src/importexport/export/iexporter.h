@@ -35,7 +35,8 @@ public:
         Parameters,
         FileNamePrefix,
         IncludeNumbers,
-        IncludeAudioBeforeFirstLabel
+        IncludeAudioBeforeFirstLabel,
+        CopyNumber      // goes after each name, for files that are there already
     };
 
     using Options = std::map<OptionKey, muse::Val>;

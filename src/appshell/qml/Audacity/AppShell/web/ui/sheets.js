@@ -1,5 +1,5 @@
 import { h, effect, scope, engine, signal, untracked, animate, motion, emitPage, onCleanup } from './core.js'
-import { icon, button, slider, timeText, readTime, closePopups, clamp, roll, bloom, movesWindow, stir, goes, whole, FAINT, snug } from './kit.js'
+import { icon, button, slider, timeText, readTime, menu, levelOf, closePopups, clamp, roll, bloom, movesWindow, stir, goes, whole, FAINT, snug } from './kit.js'
 import { row, switchRow, number, text, choices, cards, pick, part, path, segments, leaving } from './form.js'
 import { preferences, themes, CLIPS } from './prefs.js'
 
@@ -279,12 +279,44 @@ function exportParts(model) {
   return { model, m, split, sound, edges }
 }
 
+// there is a file w/ that name already, the question comes out of the button that was pressed, the name can still be changed
+function taken(from, { count, of, newName, number }, byKey) {
+  return new Promise(done => {
+    const many = of > 1, [, start, end] = newName?.match(/^(.*\S)( \d+(?:\.[^.]*)?)$/) ?? []
+    const title = !many ? 'This file already exists' : count === of ? 'These files already exist' : count === 1 ? 'One of the files already exists' : count + ' of the files already exist'
+    // the number is what matters, a long name gets cut before it
+    const name = many ? `All of them get a ${number} at the end` : h('span.cut', h('span', start ?? newName), h('span', end ?? ''))
+    from.dataset.asks = ''
+    const { el } = menu([{ node: h('h3', title) },
+      { title: 'Overwrite', note: many ? 'The old files are gone for good' : 'The old one is gone for good', run: () => done('old') },
+      { title: many ? 'New files' : 'New file', note: name, run: () => done('new') }
+    ], from, { side: 'end', level: levelOf(from), cls: '.taken', keep: true, asks: true, onclose: () => queueMicrotask(() => done(null)) })
+    el.setAttribute('aria-label', title)
+    const long = el.querySelector('.cut > span')
+    if (long) long.classList.toggle('long', long.scrollWidth > long.clientWidth)
+    if (byKey) el.querySelector('.item:last-child').focus({ preventScroll: true })
+  })
+}
+
+// exports, or doesn't when the name is changed first
+async function exportTo(main, from, e, before) {
+  if (!await main.$call('verifyExportPossible')) return true
+  const there = await main.$call('takenFiles')
+  const how = there?.count ? await taken(from, there, !(e?.detail > 0)) : 'free'
+  if (!how) return false
+  before?.()
+  main.$do('apply')
+  await (how === 'free' ? main.$call('exportData') : main.$call('exportAnyway', how === 'new'))
+  return true
+}
+
 function exporting({ model, reject }) {
   const all = exportParts(model), { m, split, sound, edges } = all
-  const go = async () => { if (await m().$call('verifyExportPossible')) { m().$do('apply'); m().$do('exportData') } }
+  let el, busy = false
+  const go = async e => { if (busy) return; busy = true; await exportTo(m(), el.querySelector('[data-main]'), e); busy = false }
   const stop = () => { m().$do('cancel'); m().$do('setExportSampleRate', ''); reject() }
-  if (untracked(() => engine('api')?.simple)) return brief(all, go, stop)
-  const el = page({
+  if (untracked(() => engine('api')?.simple)) return el = brief(all, go, stop)
+  el = page({
     title: 'Export', cls: '.export',
     side: h('div.summary', h('strong', () => split() ? m()?.fileNamePreview : m()?.filename), h('span', () => m()?.currentFormat ?? '')),
     actions: [act('Export', go, { main: true }), act('Cancel', stop), act('Edit metadata', () => m().$do('openMetadataDialog'), { enabled: () => m()?.hasMetadata })],
@@ -338,18 +370,20 @@ function brief(all, go, stop) {
 }
 
 // the same thing w/o a card of its own, on top of the panel behind the round button
-export function quickExport(model, { begin, end }) {
+export function quickExport(model, { begin, back, end }) {
   const all = exportParts(model), m = all.m
   let sent = false
-  const go = async () => {
+  const go = async e => {
     if (sent) return
     sent = true
     begin()
     const main = m()
     let good = false
     const off = main.$on('exportCompleted', () => { good = true })
-    if (await main.$call('verifyExportPossible')) { closePopups(); main.$do('apply'); await main.$call('exportData') } else closePopups()
+    const over = await exportTo(main, el.querySelector('[data-main]'), e, closePopups)
     off()
+    if (!over) { sent = false; return back() }
+    closePopups()
     end(good)
   }
   const p = briefParts(all, go)

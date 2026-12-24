@@ -5,6 +5,7 @@
 #include "exportutils.h"
 
 #include <cctype>
+#include <regex>
 
 #include <QString>
 
@@ -134,6 +135,29 @@ std::string au::importexport::utils::makeFileName(const std::string& prefix, std
                                                   UniqueFileNames& usedNames)
 {
     return usedNames.registerName(sanitizeFileName(formatFileName(prefix, number, name)));
+}
+
+std::string au::importexport::utils::numberedFileName(const std::string& stem, const std::string& extension,
+                                                      const std::function<bool(const std::string&)>& isTaken)
+{
+    const std::string ending = extension.empty() ? std::string() : "." + extension;
+    std::string base = stem;
+    int number = 2;
+
+    // goes on counting, but only when the one before is there too, "song 2024" is no copy
+    static const std::regex counted("^(.*[^ ]) ([1-9][0-9]{0,3})$");
+    std::smatch parts;
+    if (std::regex_match(stem, parts, counted) && isTaken(parts[1].str() + ending)) {
+        base = parts[1].str();
+        number = std::stoi(parts[2].str()) + 1;
+    }
+
+    std::string result;
+    do {
+        result = base + " " + std::to_string(number++) + ending;
+    } while (isTaken(result));
+
+    return result;
 }
 
 std::vector<au::importexport::utils::TimeRange> au::importexport::utils::labelExportRanges(const std::vector<TimeRange>& labels,

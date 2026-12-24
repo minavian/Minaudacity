@@ -598,14 +598,14 @@ function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
 export const FAINT = .01
 // what is in it comes in from where it opened, the nearest first, words never change their size, they'd sharpen up at the end
 const partsOf = el => el.matches('.menu') ? [...el.querySelectorAll(':scope > .items > *')] : [...el.children]
-function unfold(el, y, but, sideways = 0) {
+function unfold(el, y, but, sideways = 0, wait = 0) {
   const card = boxOf(el)
   // all measured before the first one moves, a long list would be measured again for each
   const seen = partsOf(el).filter(x => !x.matches('.glide')).map(x => [x, x.getBoundingClientRect(), getComputedStyle(x).opacity]).filter(([, r]) => r.bottom >= card.top && r.top <= card.bottom)
   for (const [x, r, o] of seen) {
     const d = r.top + r.height / 2 - y
     if (x === but) { for (const m of [x.firstChild, x.children[2]]) if (m) m.$fade = animate(m, [{ opacity: 0 }, { opacity: 1 }], 200, { delay: 120, fill: 'backwards' }); continue }
-    const how = { delay: sideways ? 60 : (but ? 60 : 25) + Math.min(Math.abs(d) * .3, 190), easing: SPRING, fill: 'backwards' }
+    const how = { delay: sideways ? 60 : wait + (but ? 60 : 25) + Math.min(Math.abs(d) * .3, 190), easing: SPRING, fill: 'backwards' }
     animate(x, [{ transform: sideways ? `translateX(${whole(sideways)}px)` : `translateY(${-whole(clamp(d * .16, -22, 22))}px)` }, { transform: 'none' }], TIME, how)
     // on its own, a list that closes early takes only this one over. greyed out ones stay grey
     x.$fade = animate(x, [{ opacity: FAINT }, { opacity: o, offset: .45 }, { opacity: o }], TIME, how)
@@ -645,8 +645,8 @@ document.addEventListener('pointerdown', e => {
   if (at >= 0) {
     const next = open[at + 1]?.anchor
     closePopups(at + 1)
-    // the list of a field in here, the field itself only closes it
-    if (next?.matches?.('[aria-haspopup=listbox]') && next.contains(e.target)) { e.stopPropagation(); e.preventDefault(); swallow = next }
+    // the list of a field in here, or what a button in here asks, itself it only closes it
+    if (next?.matches?.('[aria-haspopup=listbox], [data-asks]') && next.contains(e.target)) { e.stopPropagation(); e.preventDefault(); swallow = next }
     return
   }
   const anchor = open[0].anchor
@@ -729,7 +729,7 @@ const hold = (el, on) => {
 }
 const leaving = new Set()
 
-export function popup(el, at, { side = 'start', onclose, dispose, level = 0, enter, leave, keep = false, word } = {}) {
+export function popup(el, at, { side = 'start', onclose, dispose, level = 0, enter, leave, keep = false, word, asks = false } = {}) {
   closePopups(level)
   hideTip()
   const back = document.activeElement
@@ -740,7 +740,7 @@ export function popup(el, at, { side = 'start', onclose, dispose, level = 0, ent
   const next = heir && heir.anchor !== anchor, over = side === 'over'
   if (!enter) place(el, anchor ? at.getBoundingClientRect() : at, side, anchor?.closest('.menu'), word, anchor)
   const mine = !enter && el.getBoundingClientRect()
-  const covered = mine && (over || side === 'beside') ? open.map(p => p.el).filter(m => { const r = boxOf(m); return r.left < mine.right && r.right > mine.left && r.top < mine.bottom && r.bottom > mine.top }) : []
+  const covered = mine && (over || side === 'beside' || level) ? open.map(p => p.el).filter(m => { const r = boxOf(m); return r.left < mine.right && r.right > mine.left && r.top < mine.bottom && r.bottom > mine.top }) : []
   let morph = null
   if (enter) enter(el)
   else {
@@ -748,7 +748,7 @@ export function popup(el, at, { side = 'start', onclose, dispose, level = 0, ent
     heir?.kill()
     morph = swell(el, spot, { take: next ? { ...take, now: { ...take.now, p: 100 } } : take, anchor, over, word: over && word, lid: !!anchor && side !== 'beside' && !next, faint: !anchor })
     const d = next ? anchor.getBoundingClientRect().left - heir.anchor.getBoundingClientRect().left : 0
-    unfold(el, next && !d ? mine.top : (from.t + from.b) / 2, over && word, next && d ? 26 * Math.sign(d) : 0)
+    unfold(el, next && !d ? mine.top : (from.t + from.b) / 2, over && word, next && d ? 26 * Math.sign(d) : 0, asks ? 90 : 0)
     if (next) {
       const old = heir.el.querySelector('.items'), wideOld = boxOf(heir.el).width
       if (old) {
@@ -762,7 +762,7 @@ export function popup(el, at, { side = 'start', onclose, dispose, level = 0, ent
     }
     if (over) hold(anchor, true)
   }
-  for (const m of covered) m.classList.add('under')
+  for (const m of covered) { m.classList.add('under'); m.classList.toggle('hushed', asks) }
   const p = {
     el, anchor, keep,
     close(swept) {
@@ -773,7 +773,7 @@ export function popup(el, at, { side = 'start', onclose, dispose, level = 0, ent
       onclose?.()
       el.style.pointerEvents = 'none'
       el.dataset.gone = ''
-      for (const m of covered) m.classList.remove('under')
+      for (const m of covered) m.classList.remove('under', 'hushed')
       const gone = () => el.remove(), free = () => { if (over) hold(anchor, false) }
       if (leave) leave(el, gone)
       else if (swept) {
@@ -815,7 +815,8 @@ export const also = {}
 const ticked = i => i?.checkable !== false && i?.checked
 
 // items: engine menu items, or plain { title, run, checked, enabled, subitems }, '-' is a line
-export function menu(items, at, { side, pick, level = 0, base = level, onclose, focusFirst = false, arrows, cls = '', enter, leave, keep } = {}) {
+// asks: a question, tab goes through its answers too and one of them closes all there is
+export function menu(items, at, { side, pick, level = 0, base = level, onclose, focusFirst = false, arrows, cls = '', enter, leave, keep, asks = false } = {}) {
   let child = null
   let timer = 0
   const born = performance.now()
@@ -858,7 +859,7 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
         'aria-checked': () => item.checkable || item.selectable ? String(!!(item.checked || item.selected)) : item.checkable === false || item.checked === undefined || item.checked === false && !item.run ? null : String(!!item.checked),
         'aria-disabled': () => String(item.enabled === false),
         'aria-haspopup': () => parent() ? 'menu' : null
-      }, h('span.mark'), h('span', () => item.title), h('span.key', () => parent() ? '' : item.note ?? prettyKeys(item.shortcuts)))
+      }, h('span.mark'), h('span', () => item.title), h('span.key', item.note?.nodeType ? item.note : () => parent() ? '' : item.note ?? prettyKeys(item.shortcuts)))
       const mark = row.el.firstChild
       effect(() => {
         const is = ticked(item) || also[item.id]?.() || item.selectable && item.selected
@@ -869,7 +870,7 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
         if (item.enabled === false) return
         if (untracked(parent)) return openChild(row, false)
         el.$chosen = row.el
-        closePopups(base)
+        closePopups(asks ? 0 : base)
         item.run ? item.run() : pick?.(item)
       }
       row.choose = choose
@@ -899,13 +900,14 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
       const row = rows[i]
       e.stopPropagation()
       if (i < 0 && e.key !== 'Escape' && el.contains(e.target) && e.target !== el) return
-      if (e.key === 'ArrowDown') go(i + 1)
-      else if (e.key === 'ArrowUp') go(i < 0 ? rows.length - 1 : i - 1)
+      if (e.key === 'ArrowDown' || asks && e.key === 'Tab' && !e.shiftKey) go(i + 1)
+      else if (e.key === 'ArrowUp' || asks && e.key === 'Tab') go(i < 0 ? rows.length - 1 : i - 1)
       else if (e.key === 'Home') go(0)
       else if (e.key === 'End') go(rows.length - 1)
       else if (e.key === 'ArrowRight') row && row.item.subitems?.length ? openChild(row, true) : arrows?.(1)
       else if (e.key === 'ArrowLeft') level ? closePopups(level) : arrows?.(-1)
-      else if (e.key === 'Enter' || e.key === ' ') row && (row.item.subitems?.length ? openChild(row, true) : row.choose())
+      // still held down from before, that is no answer
+      else if (e.key === 'Enter' || e.key === ' ') !e.repeat && row && (row.item.subitems?.length ? openChild(row, true) : row.choose())
       else if (e.key === 'Escape') closePopups(level)
       else if (e.key === 'Tab') closePopups(base)
       else if (e.key.length === 1 && !e.ctrlKey) {
@@ -921,7 +923,7 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
   })
 
   const word = side === 'over' ? s.value.chosen() : null
-  const p = popup(s.value.el, at, { side, level, enter, leave, keep, word, dispose: s.dispose, onclose: () => { clearTimeout(timer); onclose?.() } })
+  const p = popup(s.value.el, at, { side, level, enter, leave, keep, word, asks, dispose: s.dispose, onclose: () => { clearTimeout(timer); onclose?.() } })
   focusFirst ? s.value.first() : (word ?? p.el).focus({ preventScroll: true })
   return { ...p, first: s.value.first }
 }

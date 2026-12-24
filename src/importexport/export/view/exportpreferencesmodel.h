@@ -126,6 +126,10 @@ public:
     QStringList supportedExtensionsList() const;
     Q_INVOKABLE void exportData();
 
+    // for a page that asks by itself: how many files are in the way and what a new one would be called, nothing when all is free
+    Q_INVOKABLE QVariantMap takenFiles();
+    Q_INVOKABLE void exportAnyway(bool asNewFile);
+
     // dynamic inputs
     bool customFFmpegOptionsVisible();
     bool oggFormatOptionsVisible();
@@ -172,9 +176,19 @@ private:
     void openCustomSampleRateDialog();
     void updateExportChannels();
 
+    enum class IfTaken {
+        Ask,
+        Overwrite,
+        NewFile
+    };
+
     bool hasLabelsToExport() const;
-    muse::Ret exportSingleFile();
-    muse::Ret exportSeparateFiles();
+    void exportData(IfTaken ifTaken);
+    muse::Ret exportSingleFile(IfTaken ifTaken);
+    muse::Ret exportSeparateFiles(IfTaken ifTaken);
+    muse::io::path_t numberedFilePath(const muse::io::path_t& path) const;
+    int takenSeparateFiles() const;
+    int prepareNumberedFiles();
     bool confirmOverwrite(const std::string& question);
     IExporter::Options separateFilesOptions() const;
 

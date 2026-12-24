@@ -154,6 +154,24 @@ input.typing::selection { background: transparent; color: transparent }
 .menu .item[aria-disabled=true] { color: var(--ink3); opacity: .6 }
 .menu .glide { border-radius: 10px }
 .menu hr { border: 0; height: max(var(--dp), round(1px, var(--dp))); margin: round(6px, var(--dp)) 10px; background: var(--line) }
+/* the name is there already, asked right where it was given, all but the name and the button steps back */
+.hub .items > :is(.item, hr, .colors) { transition: color var(--fast), opacity var(--slow) }
+.hushed .items > :is(.item, hr, .colors), .hushed .pickers, .hushed .more { opacity: .22 }
+.quick .pickers { transition: opacity var(--slow) }
+.quick .more { transition: opacity var(--slow), color var(--fast), background var(--fast), transform var(--base) var(--ease) }
+/* page, panel and card in three steps, in light the panel would be gone else */
+:root.light .menu.hushed { background: color-mix(in srgb, var(--raise) 95.5%, #000) }
+:root.light #layer:has(> .taken:not([data-gone]))::before { opacity: .13 }
+:root:not(.light) .menu.taken { background: color-mix(in srgb, var(--ink) 9%, var(--raise)) }
+.menu.taken { width: round(296px, var(--dp)); padding: round(8px, var(--dp)); border-radius: 22px }
+.taken h3 { padding: round(12px, var(--dp)) round(14px, var(--dp)) round(14px, var(--dp)); font: 300 22px/1.15 var(--display); letter-spacing: calc(-.02em * var(--snug)); text-wrap: balance }
+.menu.taken .item { flex-direction: column; align-items: stretch; justify-content: center; gap: round(1px, var(--dp)); height: round(56px, var(--dp)); padding: 0 round(14px, var(--dp)); border-radius: 14px; font-size: 14px }
+.menu.taken .item > span:nth-child(2) { flex: none; line-height: round(20px, var(--dp)) }
+.menu.taken .item .key { padding: 0; font-size: 12px; line-height: round(17px, var(--dp)) }
+.taken .glide { border-radius: 14px }
+.cut { display: flex; white-space: pre }
+.cut > :first-child { overflow: hidden; min-width: 0 }
+.cut > .long { mask-image: linear-gradient(to left, transparent, #000 18px) }
 .menu .head { padding: 8px 10px 4px; color: var(--ink3); font-size: 11.5px }
 .pop { position: fixed; padding: 18px; border-radius: 20px; background: var(--raise); --bg: var(--raise); transition: background var(--base) }
 .pop .row { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 34px }
