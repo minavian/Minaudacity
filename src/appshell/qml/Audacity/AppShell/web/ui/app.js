@@ -9,6 +9,7 @@ import { side, historyOpen } from './side.js'
 import { home } from './home.js'
 import { simplePage, record } from './simple.js'
 import { knob } from './knob.js'
+import { smoothTyping } from './typing.js'
 
 const PROJECT = 'audacity://project'
 const shell = () => engine('shell')
@@ -271,4 +272,5 @@ effect(() => {
   })
 })
 
+smoothTyping()
 connect()

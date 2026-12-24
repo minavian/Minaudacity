@@ -40,7 +40,7 @@ body {
   -webkit-font-smoothing: antialiased; user-select: none; cursor: default;
 }
 button, input { font: inherit; color: inherit; letter-spacing: inherit; border: 0; background: none; padding: 0; outline: none }
-input { user-select: text }
+input { user-select: text; line-height: normal }
 .icon { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; display: block; flex: none }
 .icon .solid { fill: currentColor; stroke: none }
 .num { font-variant-numeric: tabular-nums }
@@ -53,6 +53,35 @@ input:focus-visible { outline: none }
 ::-webkit-scrollbar-track { margin: 16px 0 }
 ::-webkit-scrollbar-button, ::-webkit-scrollbar-corner { display: none }
 ::selection { background: var(--ink); color: var(--stage) }
+/* the copy of a field's words while it is typed in, see typing.js */
+input.typing { color: transparent !important; caret-color: transparent !important }
+/* the hint waits for the old words to leave */
+input.emptied::placeholder { animation: t-hint 240ms 90ms ease-out both }
+@keyframes t-hint { from { opacity: 0 } }
+input.typing::selection { background: transparent; color: transparent }
+.typed { position: absolute; left: anchor(left, -9999px); top: anchor(top, 0); width: anchor-size(width, 0); height: anchor-size(height, 0); box-sizing: border-box; border: 0 solid transparent; display: flex; white-space: pre; pointer-events: none }
+.t-view { flex: 1; min-width: 0; display: flex; align-items: center }
+.typed.long .t-view { clip-path: inset(-20px 0) }
+.t-row, .t-tail { position: relative }
+.t-row, .t-line { flex: none }
+.t-line { display: block; line-height: normal }
+.t-line::before { content: '\200b' }
+.t-in { animation: t-in 180ms ease-out both }
+.t-out { position: absolute; top: 0; animation: t-out 150ms ease-out both }
+.t-pick { position: absolute; left: 0; top: 0; height: 100%; background: var(--ink); color: var(--stage); opacity: 0; transition: opacity 160ms ease }
+.t-pick .t-line { position: absolute }
+.t-pick.on { opacity: 1 }
+.t-caret { position: absolute; left: -1px; top: 0; width: 2px; border-radius: 1px; background: currentColor; opacity: 0; transition: opacity var(--base) ease }
+.t-caret.on { opacity: 1; animation: t-blink 1.1s ease-in-out infinite }
+.t-caret.busy { animation: none }
+.rich, .details, .sample, .found small { position: relative }
+.rich::selection, .rich *::selection, .details::selection, .details *::selection, .sample::selection, .found small::selection { background: transparent; color: currentColor }
+.t-marks { position: absolute; left: 0; top: 0; pointer-events: none; user-select: none }
+.t-mark { position: absolute; left: 0; top: 0; border-radius: 6px; background: color-mix(in srgb, var(--ink) 20%, transparent); transition: opacity 200ms ease; @starting-style { opacity: 0 } }
+.t-mark.gone { opacity: 0 }
+@keyframes t-in { from { opacity: 0; filter: blur(3px) } }
+@keyframes t-out { to { opacity: 0; filter: blur(3px) } }
+@keyframes t-blink { 0%, 100% { opacity: 1 } 50% { opacity: .15 } }
 
 #app { height: 100%; display: grid; grid-template-rows: 46px minmax(0, 1fr) }
 #layer { position: fixed; inset: 0; pointer-events: none; z-index: 100 }

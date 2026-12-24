@@ -1364,7 +1364,8 @@ export function stage({ simple = false, onmenu } = {}) {
       if (!c) return close()
       const b = l.labels ? labelBox(l, c, RULER + l.y - view.y) : { x0: X(c.start), y: RULER + l.y - view.y + 5, w: X(c.end) - X(c.start) }
       const left = Math.max(b.x0, 0) + 3
-      input.style.transform = `translate(${left}px,${b.y}px)`
+      input.style.left = left + 'px'
+      input.style.top = b.y + 'px'
       input.style.width = clamp(b.w - 6, 90, 280) + 'px'
     }
     const close = () => { if (!editing) return; editing = null; input.remove(); canvas.focus({ preventScroll: true }); request() }
