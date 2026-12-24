@@ -1,5 +1,5 @@
 import { h, effect, each, engine, signal, untracked, onCleanup } from './core.js'
-import { icon, button, slider, toggle, menu, popup, engineMenu, textField, timeParts, turn, timeText, readTime, TIME_FORMATS, clamp, prettyKeys } from './kit.js'
+import { icon, button, slider, toggle, menu, popup, engineMenu, textField, timeParts, turn, words, timeText, readTime, TIME_FORMATS, clamp, prettyKeys } from './kit.js'
 import { action, dispatch } from './actions.js'
 import { live } from './stage.js'
 import { scope } from './core.js'
@@ -78,7 +78,7 @@ function clock() {
     })
     box.append(field)
   })
-  const kind = h('button.field.sub', { 'data-tip': 'Time format', onclick: () => menu(formats(format, i => time()?.$put('currentFormat', i)), kind) }, () => TIME_FORMATS[format()]?.name ?? '')
+  const kind = h('button.field.sub', { 'data-tip': 'Time format', onclick: () => menu(formats(format, i => time()?.$put('currentFormat', i)), kind, { side: 'over' }) }, words(() => TIME_FORMATS[format()]?.name, { order: format, around: () => kind }))
   box.append(kind)
   effect(() => { engine('api')?.playPosition; format(); time()?.tempo; draw() })
   live.fns.add(draw)
@@ -222,9 +222,9 @@ function facts() {
   const picked = () => (s()?.endTime ?? 0) > (s()?.startTime ?? 0)
   const signature = h('button.field.num.wide', {
     'data-tip': 'Time signature', onclick: () => menu([[2, 4], [3, 4], [4, 4], [5, 4], [6, 4], [7, 4], [3, 8], [5, 8], [6, 8], [7, 8], [9, 8], [12, 8]].map(([u, l]) => ({
-      title: `${u} / ${l}`, enabled: true, checked: api().$p.beatsUpper === u && api().$p.beatsLower === l, run: () => api().$do('setTimeSignature', u, l)
-    })), signature, { side: 'middle' })
-  }, () => `${api()?.beatsUpper ?? 4}/${api()?.beatsLower ?? 4}`)
+      title: `${u}/${l}`, enabled: true, checked: api().$p.beatsUpper === u && api().$p.beatsLower === l, run: () => api().$do('setTimeSignature', u, l)
+    })), signature, { side: 'over' })
+  }, words(() => `${api()?.beatsUpper ?? 4}/${api()?.beatsLower ?? 4}`, { around: () => signature }))
   return h('div.facts', { class: () => picked() ? 'picked' : '' },
     h('div.range', { style: () => ({ display: picked() ? '' : 'none' }) },
       field('from', '', () => brief(s()?.startTime), v => { const n = read(v); if (n !== null) s().$put('startTime', n) }, 'Selection start', '', () => t(s()?.startTime)),

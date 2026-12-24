@@ -100,7 +100,6 @@ function sound() {
       h('div.how', h('div.meter', { 'aria-hidden': 'true' }, bar(() => Math.max(master()?.leftChannelPressure ?? -60, master()?.rightChannelPressure ?? -60))),
         slider({ label: 'Speaker loudness', min: -60, max: 0, reset: 0, curve: 1.6, show: v => Math.round((v + 60) / .6) + '%', get: () => master()?.level ?? 0, set: v => master()?.$do('volumeLevelChangeRequested', v) }))))
     popup(s.value, b, { side: 'end', dispose: s.dispose, onclose: () => r?.$do('listenMainAudioInput', false) })
-    ;[...s.value.children].forEach((x, i) => animate(x, [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], motion.slow, { delay: i * 40, fill: 'backwards' }))
   }
   return b
 }

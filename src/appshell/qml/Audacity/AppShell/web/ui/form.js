@@ -16,7 +16,7 @@ export function pick(label, options, get, set, { byIndex = false, enabled, two =
     'aria-label': label, 'aria-haspopup': 'listbox', disabled: () => enabled ? !enabled() : false,
     onclick() {
       const now = untracked(at)
-      menu(untracked(list).map((o, i) => ({ title: o.item ?? o.title, note: o.note, enabled: true, checked: i === now, selectable: true, selected: i === now, run: () => choose(i, o) })), b, { side: 'end', level: levelOf(b) })
+      menu(untracked(list).map((o, i) => ({ title: o.item ?? o.title, note: o.note, enabled: true, checked: i === now, selectable: true, selected: i === now, run: () => choose(i, o) })), b, { side: 'over', level: levelOf(b) })
     },
     onkeydown(e) {
       const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]

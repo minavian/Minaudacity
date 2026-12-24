@@ -78,7 +78,7 @@ document.addEventListener('pointerover', e => {
   if (!el || e.buttons || el === pressed) return
   clearTimeout(tipTimer)
   const wait = performance.now() - tipWarm < 400 ? 40 : 520
-  tipTimer = setTimeout(() => el.isConnected && showTip(el, el.dataset.tip, el.dataset.keys), wait)
+  tipTimer = setTimeout(() => el.isConnected && !open.some(p => p.anchor === el) && showTip(el, el.dataset.tip, el.dataset.keys), wait)
   el.addEventListener('pointerleave', hideTip, { once: true })
 })
 document.addEventListener('pointerdown', e => {
@@ -162,7 +162,7 @@ export function words(get, { order = () => 0, around } = {}) {
     const now = String(get() ?? ''), at = untracked(order), d = wayOr(at < stood ? -1 : 1)
     stood = at
     if (face?.textContent === now) return
-    const old = face, moves = old && el.offsetWidth && !still.peek(), box = moves && around?.(), from = box ? wide(box) : 0
+    const old = face, host = old && around?.(), moves = old && el.offsetWidth && !still.peek() && !host?.$held, box = moves && host, from = box ? wide(box) : 0
     face = h('b', now)
     if (!moves) return el.replaceChildren(face)
     const { opacity, transform } = getComputedStyle(old)
@@ -259,6 +259,9 @@ export function turn(cell, c, up = true) {
     : [{ opacity: 0, transform: `translateY(${.5 * d}em)` }, { opacity: 0, transform: `translateY(${.36 * d}em)`, offset: .14 }, { opacity: 1, transform: `translateY(${-.05 * d}em)`, offset: .66 }, { opacity: 1, transform: 'none' }], time, time < 100 ? { easing: 'linear' } : {})
 }
 
+// where a card shows a part of itself, and how far it has to move for that
+const along = (mid, size, full) => { if (size >= full) return [mid - full / 2, 0]; const at = mid - size / 2, move = Math.min(0, at) + Math.max(0, at + size - full); return [move, at - move] }
+
 // ---- a card that grows out of a ball and goes back into one, it keeps its speed when it turns around
 export function bloom(el, from) {
   const own = getComputedStyle(el).backgroundColor, round = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 22
@@ -266,7 +269,6 @@ export function bloom(el, from) {
   const measure = () => { el.style.transform = 'none'; r = el.getBoundingClientRect() }
   measure()
   const rest = () => { for (const p of ['transform', 'clipPath', 'backgroundColor', 'borderRadius', 'willChange']) el.style[p] = '' }
-  const along = (mid, size, full) => { if (size >= full) return [mid - full / 2, 0]; const at = mid - size / 2, move = Math.min(0, at) + Math.max(0, at + size - full); return [move, at - move] }
   const s = spring({ x: from.x, y: from.y, w: d, h: d }, draw)
   function draw(n) {
     const W = r.width, H = r.height, w = Math.max(4, n.w), t = Math.max(4, n.h)
@@ -302,6 +304,185 @@ export function bloom(el, from) {
   }
 }
 
+// ---- lists and small boxes swell out of what was pressed and get pulled back into it, every edge is a spring of its own
+const EDGES = ['l', 't', 'r', 'b']
+// halfway from one colour to another the browser counts in oklab, a pixel knows better
+const pixel = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })
+const nums = c => {
+  if (!/^(rgb|color\(srgb )/.test(c)) { pixel.clearRect(0, 0, 1, 1); pixel.fillStyle = c; pixel.fillRect(0, 0, 1, 1); const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data; return [r, g, b, a / 255] }
+  const n = (c.match(/-?[\d.]+(?:e-?\d+)?/g) ?? [0, 0, 0, 0]).map(Number), by = c.startsWith('color(') ? 255 : 1
+  return [n[0] * by, n[1] * by, n[2] * by, n[3] ?? 1]
+}
+// the colour something see-through really has where it is
+function tone(el, pressed) {
+  const all = []
+  for (let x = el; x; x = x.parentElement) {
+    const c = nums(getComputedStyle(x).backgroundColor)
+    if (c[3]) all.push(c)
+    else if (x === el && pressed) all.push([...nums(getComputedStyle(el).color).slice(0, 3), .07])
+    if (c[3] > .99) break
+  }
+  return `rgb(${all.reduceRight((under, c) => under ? under.map((v, i) => v + (c[i] - v) * c[3]) : c.slice(0, 3), null)?.map(v => v.toFixed(2)).join(' ') ?? '0 0 0'})`
+}
+// a copy of what is written on it, so the card can pass under it
+const WRITTEN = ['color', 'font', 'letterSpacing', 'textDecorationLine', 'opacity', 'margin']
+function copyOf(el) {
+  const c = getComputedStyle(el), lid = el.cloneNode(true), kids = [...lid.querySelectorAll(':not(svg *)')]
+  ;[...el.querySelectorAll(':not(svg *)')].forEach((x, i) => { const s = getComputedStyle(x); for (const k of WRITTEN) kids[i].style[k] = s[k] })
+  for (const k of ['color', 'font', 'letterSpacing', 'display', 'alignItems', 'justifyContent', 'gap', 'padding', 'textAlign', 'whiteSpace', 'borderRadius']) lid.style[k] = c[k]
+  Object.assign(lid.style, { position: 'fixed', margin: 0, minWidth: 0, maxWidth: 'none', opacity: 1, background: 'none', boxShadow: 'none', transition: 'none', transform: 'none', pointerEvents: 'none' })
+  lid.inert = true
+  lid.setAttribute('aria-hidden', 'true')
+  return lid
+}
+const wordIn = el => el?.querySelector('.swaps > b:not([data-gone]), b')
+const inkOf = el => { const r = el.getBoundingClientRect(), c = getComputedStyle(el); return { x: r.left, y: r.top + r.height / 2, size: parseFloat(c.fontSize), ink: c.color } }
+
+const ROOM = 24
+const boxOf = el => el.$box ?? el.getBoundingClientRect()
+function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
+  const look = getComputedStyle(el), own = look.backgroundColor, round = parseFloat(look.borderTopLeftRadius) || 16, st = el.style
+  let R, home = spot(), goal = null, end = null, resting = false, text = null, cover = null, said = ''
+  // spare room on every side, so the edges can swing and what is in it is never stretched
+  const OWN = ['left', 'top', 'width', 'height', 'maxWidth', 'maxHeight', 'padding'], FREE = ['transform', 'clipPath', 'backgroundColor', 'borderRadius', 'willChange', 'transition', 'opacity']
+  let kept = null
+  function widen(at) {
+    if (kept) return
+    st.transform = 'none'
+    const r = el.getBoundingClientRect(), pad = parseFloat(getComputedStyle(el).paddingTop), scrolled = el.scrollTop
+    kept = Object.fromEntries(OWN.map(k => [k, st[k]]))
+    el.$box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
+    const more = Math.max(0, at.r - at.l - r.width), deep = Math.max(0, at.b - at.t - r.height)
+    Object.assign(st, {
+      left: r.left - ROOM + 'px', top: r.top - ROOM + 'px', width: r.width + ROOM * 2 + more + 'px', height: r.height + ROOM * 2 + deep + 'px', maxWidth: 'none', maxHeight: 'none',
+      padding: `${pad + ROOM}px ${pad + ROOM + more}px ${pad + ROOM + deep}px ${pad + ROOM}px`, transformOrigin: '50% 50%', transition: 'none', willChange: 'transform, clip-path', borderRadius: '0'
+    })
+    el.scrollTop = scrolled
+  }
+  function calm() {
+    if (!kept) return
+    const scrolled = el.scrollTop
+    for (const k of FREE) st[k] = ''
+    Object.assign(st, kept)
+    kept = el.$box = null
+    el.scrollTop = scrolled
+  }
+  function measure() {
+    st.transform = 'none'
+    if (text) text.el.style.transform = 'none'
+    R = el.getBoundingClientRect()
+    if (text) Object.assign(text, inkOf(text.el))
+  }
+  function writes(row) {
+    if (text) text.el.style.transform = text.el.style.color = ''
+    text = row && anchor && wordIn(anchor) ? { el: row.children[1] } : null
+    if (text) text.el.style.transformOrigin = '0 50%'
+  }
+  function covers() {
+    cover?.remove()
+    cover = null
+    if (!lid || !anchor?.isConnected) return
+    said = anchor.textContent
+    cover = copyOf(anchor)
+    if (text) { const w = wordIn(cover); if (w) (w.closest('.swaps') ?? w).style.visibility = 'hidden' }
+    layer().append(cover)
+  }
+  function draw(n) {
+    if (end) follow()
+    const W = R.width, H = R.height, w = Math.max(6, n.r - n.l), t = Math.max(6, n.b - n.t), p = n.p / 100, q = clamp(p, 0, 1)
+    const [mx, left] = along((n.l + n.r) / 2 - R.left, w, W), [my, top] = along((n.t + n.b) / 2 - R.top, t, H), sx = Math.max(1, w / W), sy = Math.max(1, t / H)
+    st.transform = `translate(${mx}px,${my}px) scale(${sx},${sy})`
+    // rounder on its way, like a drop
+    const corner = Math.min(w / 2, t / 2, home.round + (round - home.round) * q + 44 * q * (1 - q))
+    st.clipPath = `inset(${top}px ${Math.max(0, W - w - left)}px ${Math.max(0, H - t - top)}px ${left}px round ${corner}px)`
+    st.backgroundColor = `color-mix(in srgb, ${own} ${Math.min(100, q * 180)}%, ${home.tint ?? own})`
+    if (faint || end && !over) st.opacity = clamp(n.p / 20, 0, 1)
+    if (text) {
+      const at = word ? inkOf(wordIn(anchor) ?? anchor) : text, cx = R.left + W / 2, cy = R.top + H / 2
+      const x = (at.x + (text.x - at.x) * p - mx - cx) / sx + cx - text.x, high = Math.min(t / 2, at.size * .8), y = (clamp(at.y + (text.y - at.y) * p, n.t + high, n.b - high) - my - cy) / sy + cy - text.y
+      text.el.style.transform = `translate(${x}px,${y}px) scale(${at.size / text.size + (1 - at.size / text.size) * q})`
+      // light on dark or dark on light, it turns over right when the card does
+      text.el.style.color = `color-mix(in srgb, ${text.ink} ${clamp((q * 1.8 - .45) * 10, 0, 1) * 100}%, ${at.ink})`
+    }
+    if (cover) {
+      const c = cover.style
+      Object.assign(c, { left: home.l + 'px', top: home.t + 'px', width: home.r - home.l + 'px', height: home.b - home.t + 'px' })
+      // only where the card lies on it, else it would be there twice
+      c.clipPath = `inset(${Math.max(0, n.t - home.t)}px ${Math.max(0, home.r - n.r)}px ${Math.max(0, home.b - n.b)}px ${Math.max(0, n.l - home.l)}px)`
+      if (over) c.opacity = clamp(1 - q * 2.8, 0, 1)
+    }
+    if (end && EDGES.every(e => Math.abs(n[e] - goal[e]) < 5) && n.p < 6) { const f = end; end = null; s.stop(); f({ ...n }) }
+  }
+  // what it goes back to may move or change its width meanwhile
+  function follow() {
+    home = spot()
+    if (cover && anchor.isConnected && anchor.textContent !== said) covers()
+    if (still.peek() || !EDGES.some(e => Math.abs(home[e] - goal[e]) > .3)) return
+    for (const e of EDGES) goal[e] = home[e]
+    s.to(goal)
+  }
+  // the edges in front pull, the others are dragged along, the bounce is a few pixels at any size
+  function tune(to, quick) {
+    const k = { p: quick ? 480 : 400 }, c = { p: quick ? 42 : 37 }
+    for (const e of EDGES) {
+      const by = to[e] - s.now[e], far = Math.abs(by), ahead = (e === 'r' || e === 'b' ? by : -by) > 0, over = Math.log(clamp(11 / (far + 1), .014, .13))
+      k[e] = quick ? ahead ? 520 : 430 : (260 + 170 * Math.exp(-far / 150)) * (ahead ? 1 : .7)
+      c[e] = 2 * Math.sqrt(k[e]) * (quick ? .86 : ahead ? -over / Math.hypot(Math.PI, over) : .92)
+    }
+    return { k, c }
+  }
+  const start = take?.now ?? { l: home.l, t: home.t, r: home.r, b: home.b, p: 0 }
+  widen(start)
+  writes(word)
+  measure()
+  const s = spring(start, draw)
+  if (take) Object.assign(s.speed, take.speed)
+  covers()
+  draw(s.now)
+  const { $box: b } = el, box = { l: b.left, t: b.top, r: b.right, b: b.bottom, p: 100 }
+  s.to(box, { ...tune(box), then() {
+    resting = true
+    calm()
+    if (text) text.el.style.transform = text.el.style.color = ''
+    cover?.remove()
+    cover = null
+  } })
+  const now = () => { if (!resting) return { ...s.now }; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, p: 100 } }
+  const quit = () => { s.stop(); end = null; cover?.remove(); cover = null }
+  return {
+    quit, state: () => ({ now: now(), speed: { ...s.speed } }),
+    back(row, done) {
+      const at = now()
+      widen(at)
+      word = over && (row ?? word)
+      writes(word)
+      measure()
+      if (resting) s.set(at)
+      resting = false
+      home = spot()
+      goal = { l: home.l, t: home.t, r: home.r, b: home.b, p: 0 }
+      covers()
+      const more = tune(goal, true)
+      end = n => { quit(); done(n, home) }
+      s.to(goal, more)
+    }
+  }
+}
+
+// what is in it comes in from where it opened, the nearest first
+const partsOf = el => el.matches('.menu') ? [...el.querySelectorAll(':scope > .items > *')] : [...el.children]
+function unfold(el, y, but, sideways = 0) {
+  const card = boxOf(el)
+  // all measured before the first one moves, a long list would be measured again for each
+  const seen = partsOf(el).filter(x => !x.matches('.glide')).map(x => [x, x.getBoundingClientRect()]).filter(([, r]) => r.bottom >= card.top && r.top <= card.bottom)
+  for (const [x, r] of seen) {
+    const d = r.top + r.height / 2 - y
+    if (x === but) { for (const m of [x.firstChild, x.children[2]]) if (m) animate(m, [{ opacity: 0 }, { opacity: 1 }], 200, { delay: 120, fill: 'backwards' }); continue }
+    animate(x, [{ opacity: 0, transform: sideways ? `translateX(${sideways}px)` : `translateY(${-clamp(d * .16, -22, 22)}px) scale(.97)` }, { opacity: 1, offset: .45 }, { opacity: 1, transform: 'none' }], TIME, { delay: sideways ? 60 : (but ? 60 : 25) + Math.min(Math.abs(d) * .3, 190), easing: SPRING, fill: 'backwards' })
+  }
+}
+const fold = (el, but) => { for (const x of partsOf(el)) for (const y of x === but ? [x.firstChild, x.children[2]] : [x]) if (y) animate(y, [{ opacity: 0 }], 100, { easing: 'linear', fill: 'forwards' }) }
+
 // ---- empty places that take the window along
 // app-region would do this too, but it makes a native window per button and floods the engine when they move
 export function movesWindow(el, where = () => true, big = where) {
@@ -322,7 +503,8 @@ export function movesWindow(el, where = () => true, big = where) {
 const open = []
 
 export function closePopups(from = 0) {
-  for (const p of open.splice(from)) p.close()
+  // only the first one goes back, what hung on it fades
+  open.splice(from).forEach((p, i) => p.close(i > 0))
 }
 export const popupOpen = () => open.length > 0
 // a list opened from inside a popup goes on top of it
@@ -351,49 +533,101 @@ document.addEventListener('click', e => { if (swallow?.contains(e.target)) { e.s
 addEventListener('blur', () => closePopups(open.findLastIndex(p => p.keep) + 1))
 addEventListener('resize', () => closePopups())
 
-function place(el, at, side, from) {
+function place(el, at, side, from, word, anchor) {
+  if (side === 'over') el.style.minWidth = `max(216px, ${at.width}px)`
   const w = el.offsetWidth, t = el.offsetHeight
-  let x, y, origin
+  let x, y
+  if (side === 'over') {
+    // the chosen one lies right on the box, the others open up around it
+    const card = el.getBoundingClientRect(), row = (word ?? el.querySelector('.item') ?? el).getBoundingClientRect(), mid = at.top + at.height / 2, down = row.top + row.height / 2 - card.top
+    const tall = Math.min(t, innerHeight - 20)
+    y = clamp(mid - down, 10, innerHeight - tall - 10)
+    const over = word && !anchor.matches('.pick') && wordIn(anchor) ? wordIn(anchor).getBoundingClientRect().left - (word.children[1].getBoundingClientRect().left - card.left) : at.right - w
+    x = clamp(over, 10, innerWidth - w - 10)
+    el.style.left = x + 'px'
+    el.style.top = y + 'px'
+    el.scrollTop = down - (mid - y)
+    return
+  }
   if (side === 'beside') {
     // a gap keeps the two apart, they have the same tone
-    const card = from?.getBoundingClientRect() ?? at, left = card.left - w - 5
+    const card = from ? boxOf(from) : at, left = card.left - w - 5
     // goes on the way the one before went, so it doesn't land on the first
     const right = card.right + w + 10 < innerWidth && !(from?.dataset.way === 'left' && left >= 10)
     x = right ? card.right + 5 : Math.max(10, left)
     el.dataset.way = right ? 'right' : 'left'
     y = clamp(at.top - 7, 10, innerHeight - t - 10)
-    origin = `${right ? 0 : 100}% ${at.top - y + 16}px`
   } else if (at.width === undefined) {
     x = clamp(at.x, 10, innerWidth - w - 10)
     y = at.y + t + 10 > innerHeight ? Math.max(10, at.y - t) : at.y
-    origin = `${at.x - x}px ${at.y - y}px`
   } else {
     const below = at.bottom + t + 16 < innerHeight || at.top < innerHeight / 3
     x = clamp(side === 'end' ? at.right - w : side === 'middle' ? at.left + at.width / 2 - w / 2 : at.left, 10, innerWidth - w - 10)
     y = below ? at.bottom + 7 : Math.max(10, at.top - t - 9)
     // a long list ends inside the window and scrolls
     if (below && y + t > innerHeight - 10) el.style.maxHeight = innerHeight - y - 10 + 'px'
-    origin = `${at.left + at.width / 2 - x}px ${below ? 0 : 100}%`
   }
   el.style.left = x + 'px'
   el.style.top = y + 'px'
-  el.style.transformOrigin = origin
 }
 
-export function popup(el, at, { side = 'start', onclose, dispose, level = 0, enter, leave, keep = false } = {}) {
+// where it comes from and goes back to: a button, the edge of the list next to it or just the pointer
+function source(el, at, anchor, side) {
+  let last = null
+  const own = getComputedStyle(el).backgroundColor
+  return () => {
+    if (!anchor) return last ??= at.width === undefined ? { l: at.x - 7, t: at.y - 7, r: at.x + 7, b: at.y + 7, round: 7, tint: own } : { l: at.left, t: at.top, r: at.right, b: at.bottom, round: 12, tint: own }
+    const r = anchor.getBoundingClientRect()
+    // gone or folded away meanwhile
+    if (last && (!anchor.isConnected || !r.width)) return last
+    if (side === 'beside') {
+      const card = boxOf(anchor.closest('.menu')), right = el.dataset.way !== 'left', x = right ? card.right : card.left
+      return last = { l: x - (right ? 14 : 2), r: x + (right ? 2 : 14), t: r.top + 6, b: r.bottom - 6, round: 8, tint: tone(anchor.closest('.menu')) }
+    }
+    return last = { l: r.left, t: r.top, r: r.right, b: r.bottom, round: Math.min(r.height / 2, parseFloat(getComputedStyle(anchor).borderTopLeftRadius) || 0), tint: tone(anchor, !last) }
+  }
+}
+// a box is gone while its list is open, the list is the box
+const hold = (el, on) => { el.$held = on; el.style.opacity = on ? 0 : '' }
+const leaving = new Set()
+
+export function popup(el, at, { side = 'start', onclose, dispose, level = 0, enter, leave, keep = false, word } = {}) {
   closePopups(level)
   hideTip()
   const back = document.activeElement
   const anchor = at.nodeType ? at : null
   layer().append(el)
-  if (!enter) place(el, anchor ? at.getBoundingClientRect() : at, side, anchor?.closest('.menu'))
-  const mine = side === 'beside' && { l: el.offsetLeft, r: el.offsetLeft + el.offsetWidth }
-  const covered = mine ? open.map(p => p.el).filter(m => m.offsetLeft < mine.r && m.offsetLeft + m.offsetWidth > mine.l) : []
+  // one that is still on its way back or makes room for the one next to it, this goes on from there
+  const heir = anchor && !enter ? [...leaving].find(g => g.anchor === anchor) ?? [...leaving].find(g => g.fresh && g.level === level && g.side === side && g.anchor?.parentElement === anchor.parentElement) : null
+  const next = heir && heir.anchor !== anchor, over = side === 'over'
+  if (!enter) place(el, anchor ? at.getBoundingClientRect() : at, side, anchor?.closest('.menu'), word, anchor)
+  const mine = !enter && el.getBoundingClientRect()
+  const covered = mine && (over || side === 'beside') ? open.map(p => p.el).filter(m => { const r = boxOf(m); return r.left < mine.right && r.right > mine.left && r.top < mine.bottom && r.bottom > mine.top }) : []
+  let morph = null
+  if (enter) enter(el)
+  else {
+    const spot = source(el, at, anchor, side), from = spot(), take = heir?.morph.state()
+    heir?.kill()
+    morph = swell(el, spot, { take: next ? { ...take, now: { ...take.now, p: 100 } } : take, anchor, over, word: over && word, lid: !!anchor && side !== 'beside' && !next, faint: !anchor })
+    const d = next ? anchor.getBoundingClientRect().left - heir.anchor.getBoundingClientRect().left : 0
+    unfold(el, next && !d ? mine.top : (from.t + from.b) / 2, over && word, next && d ? 26 * Math.sign(d) : 0)
+    if (next) {
+      const old = heir.el.querySelector('.items'), wideOld = boxOf(heir.el).width
+      if (old) {
+        Object.assign(old.style, { position: 'absolute', left: ROOM + 6 + 'px', top: ROOM + 6 + 'px', width: wideOld - 12 + 'px' })
+        old.dataset.gone = ''
+        old.inert = true
+        el.append(old)
+        const f = () => old.remove()
+        animate(old, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-16 * Math.sign(d)}px)` }], 80, { easing: 'linear', fill: 'forwards' }).finished.then(f, f)
+      }
+    }
+    if (over) hold(anchor, true)
+  }
   for (const m of covered) m.classList.add('under')
-  enter ? enter(el) : animate(el, [{ opacity: 0, transform: `scale(.94) translateY(${side === 'beside' ? 0 : -4}px)` }, { opacity: 1, transform: 'none' }])
   const p = {
     el, anchor, keep,
-    close() {
+    close(swept) {
       // a field still being typed in hands its value over first
       const inside = el.contains(document.activeElement)
       if (keep && inside) document.activeElement.blur()
@@ -402,13 +636,41 @@ export function popup(el, at, { side = 'start', onclose, dispose, level = 0, ent
       el.style.pointerEvents = 'none'
       el.dataset.gone = ''
       for (const m of covered) m.classList.remove('under')
-      if (leave) leave(el, () => el.remove())
-      else animate(el, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], motion.fast, { easing: motion.out }).finished.then(() => el.remove(), () => el.remove())
+      const gone = () => el.remove(), free = () => { if (over) hold(anchor, false) }
+      if (leave) leave(el, gone)
+      else if (swept) {
+        morph.quit()
+        free()
+        animate(el, [{ opacity: 0 }], 110, { fill: 'forwards' }).finished.then(gone, gone)
+      } else {
+        const g = { anchor, level, side, el, morph, fresh: true, kill() { leaving.delete(g); morph.quit(); free(); el.style.visibility = 'hidden'; queueMicrotask(gone) } }
+        const chosen = over ? el.$chosen : null
+        leaving.add(g)
+        queueMicrotask(() => { g.fresh = false })
+        fold(el, over && (chosen ?? word))
+        morph.back(chosen, (n, home) => {
+          leaving.delete(g)
+          free()
+          gone()
+          if (anchor?.isConnected && side !== 'beside') lands(anchor, n, home, over && (chosen ?? word))
+        })
+      }
       if (inside) { hush = true; back?.focus?.({ preventScroll: true }); hush = false }
     }
   }
   open.push(p)
   return p
+}
+
+// takes the last bit of the way and the push over from the card
+function lands(el, n, home, row) {
+  const w = home.r - home.l, t = home.b - home.t
+  if (!row) return void animate(el, [{ transform: 'none' }, { transform: `scale(${1 + 3 / w},${1 - 2.4 / t})`, offset: .3 }, { transform: `scale(${1 - 1 / w},${1 + 1 / t})`, offset: .62 }, { transform: 'none' }], 300, { easing: 'ease-out' })
+  const at = (x, y, a, b) => `translate(${x}px,${y}px) scale(${a},${b})`, sx = (n.r - n.l) / w, sy = (n.b - n.t) / t
+  animate(el, [{ transform: at((n.l + n.r - home.l - home.r) / 2, (n.t + n.b - home.t - home.b) / 2, sx, sy) }, { transform: at(0, 0, 1 + 2.5 / w, 1 - 2 / t), offset: .34 }, { transform: at(0, 0, 1 - 1 / w, 1 + 1 / t), offset: .66 }, { transform: 'none' }], 340, { easing: 'ease-out' })
+  // it was not taken, or it is called something else here
+  const word = wordIn(el)
+  if (word && word.textContent !== row.children[1]?.textContent) animate(word, [{ opacity: 0 }, { opacity: 1 }], 160)
 }
 
 const keyNames = { Return: '↵', Left: '←', Right: '→', Up: '↑', Down: '↓' }
@@ -424,6 +686,7 @@ const ticked = i => i?.checkable !== false && i?.checked
 export function menu(items, at, { side, pick, level = 0, base = level, onclose, focusFirst = false, arrows, cls = '', enter, leave, keep } = {}) {
   let child = null
   let timer = 0
+  const born = performance.now()
   const s = scope(() => {
     const list = h('div.items')
     const marks = untracked(() => [...items].some(i => i?.checkable || i?.selectable || ticked(i) || also[i?.id]))
@@ -473,12 +736,16 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
       const choose = () => {
         if (item.enabled === false) return
         if (untracked(parent)) return openChild(row, false)
+        el.$chosen = row.el
         closePopups(base)
         item.run ? item.run() : pick?.(item)
       }
       row.choose = choose
-      row.el.addEventListener('click', choose)
-      row.el.addEventListener('pointerenter', () => {
+      // the second half of a double click, it was meant for the box below
+      row.el.addEventListener('click', e => { if (!e.detail || performance.now() - born > 240) choose() })
+      row.el.addEventListener('pointerenter', e => {
+        // it came to the pointer, not the other way round
+        if (performance.now() - born < 400 && !e.movementX && !e.movementY) return
         // a name being typed keeps its place
         if (!el.contains(document.activeElement) || !document.activeElement.matches('input')) row.el.focus({ preventScroll: true })
         else to(row.el)
@@ -518,11 +785,12 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
       } else return
       e.preventDefault()
     })
-    return { el, first: () => rows[0]?.el.focus() }
+    return { el, first: () => rows[0]?.el.focus(), chosen: () => rows.find(r => r.item.checked || r.item.selected)?.el ?? null }
   })
 
-  const p = popup(s.value.el, at, { side, level, enter, leave, keep, dispose: s.dispose, onclose: () => { clearTimeout(timer); onclose?.() } })
-  focusFirst ? s.value.first() : p.el.focus({ preventScroll: true })
+  const word = side === 'over' ? s.value.chosen() : null
+  const p = popup(s.value.el, at, { side, level, enter, leave, keep, word, dispose: s.dispose, onclose: () => { clearTimeout(timer); onclose?.() } })
+  focusFirst ? s.value.first() : (word ?? p.el).focus({ preventScroll: true })
   return { ...p, first: s.value.first }
 }
 
