@@ -68,7 +68,7 @@ input.typing::selection { background: transparent; color: transparent }
 .t-line::before { content: '\200b' }
 .t-in { animation: t-in 180ms ease-out both }
 .t-out { position: absolute; top: 0; animation: t-out 150ms ease-out both }
-.t-pick { position: absolute; left: 0; top: 0; height: 100%; background: var(--ink); color: var(--stage); opacity: 0; transition: opacity 160ms ease }
+.t-pick { position: absolute; left: -8px; top: -20px; height: calc(100% + 40px); background: var(--ink); color: var(--stage); opacity: 0; transition: opacity 160ms ease }
 .t-pick .t-line { position: absolute }
 .t-pick.on { opacity: 1 }
 .t-caret { position: absolute; left: -1px; top: 0; width: 2px; border-radius: 1px; background: currentColor; opacity: 0; transition: opacity var(--base) ease }
@@ -342,7 +342,8 @@ input.typing::selection { background: transparent; color: transparent }
 .clock .digits s { text-decoration: none; font: 400 12px var(--text); color: var(--ink3); letter-spacing: 0; margin: 0 7px 0 2px }
 .clock .digits s.dot { font: inherit; color: inherit; margin: 0; letter-spacing: calc(-.02em * var(--snug)) }
 .clock.long .digits { font-size: 31px }
-.clock input { position: absolute; left: -2px; bottom: 21px; width: 236px; height: 46px; font: 300 42px/1 var(--display); letter-spacing: calc(-.045em * var(--snug)); background: var(--ground) }
+.clock input { position: absolute; left: 0; height: 46px; font: 300 42px/1 var(--display); letter-spacing: calc(-.045em * var(--snug)) }
+.clock:has(input) .digits { visibility: hidden }
 .clock .sub { margin-top: 7px; margin-left: -8px }
 .keys { display: flex; align-items: center; gap: 4px }
 .keys .btn { width: 40px; height: 40px }

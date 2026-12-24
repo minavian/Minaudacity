@@ -10,6 +10,7 @@ const PLAIN = /^(text|search|)$/
 const own = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')
 // a tag of its own, or the rules for spans in a row or a heading get at it
 const make = (name, ...kids) => { const el = document.createElement('type-bit'); el.className = name; el.append(...kids); return el }
+const AIR = 8, TALL = 20   // px around the field, so the round corners of the mark have room, same numbers in the css
 const letter = c => !!c && /\S/.test(c)
 const all = new WeakMap()
 let count = 0
@@ -145,11 +146,11 @@ function overlay(input) {
     if (bar && !bar.out) {
       bar.l = go(bar.l, bar.to.l, PICK); bar.r = go(bar.r, bar.to.r, PICK)
       // stays as wide as it was once the field gets smaller, so it fades out in one piece
-      pick.style.width = box.width + 'px'
-      copy.style.left = lead + 'px'
-      copy.style.top = top + 'px'
-      const edge = view.getBoundingClientRect(), l = Math.max(lead + shift + bar.l, long ? edge.left - box.left : -1e3), r = Math.min(lead + shift + bar.r, long ? edge.right - box.left : 1e5)
-      pick.style.clipPath = `inset(${top}px ${box.width - r}px ${box.height - top - height}px ${l}px round ${Math.min(7, height / 4)}px)`
+      pick.style.width = box.width + AIR * 2 + 'px'
+      copy.style.left = AIR + lead + 'px'
+      copy.style.top = TALL + top + 'px'
+      const edge = view.getBoundingClientRect(), air = Math.min(3, height * .1), l = Math.max(lead + shift + bar.l, long ? edge.left - box.left - air : -AIR), r = Math.min(lead + shift + bar.r, long ? edge.right - box.left + air : 1e5)
+      pick.style.clipPath = `inset(${TALL + top}px calc(100% - ${AIR + r}px) ${TALL + box.height - top - height}px ${AIR + l}px round ${Math.min(7, height / 4)}px)`
     }
 
     const here = on && !some && !input.readOnly

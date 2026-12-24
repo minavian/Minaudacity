@@ -77,6 +77,12 @@ function clock() {
       oncancel() { field.remove(); editing(false) }
     })
     box.append(field)
+    // right where the digits stand, as large as they are unless it wouldn't fit
+    const size = parseFloat(getComputedStyle(digits).fontSize)
+    field.style.width = box.clientWidth - 4 + 'px'
+    field.style.fontSize = size + 'px'
+    field.style.fontSize = Math.floor(size * Math.min(1, (field.clientWidth - 2) / field.scrollWidth)) + 'px'
+    field.style.top = digits.offsetTop + (digits.offsetHeight - field.offsetHeight) / 2 + 'px'
   })
   const kind = h('button.field.sub', { 'data-tip': 'Time format', onclick: () => menu(formats(format, i => time()?.$put('currentFormat', i)), kind, { side: 'over' }) }, words(() => TIME_FORMATS[format()]?.name, { order: format, around: () => kind }))
   box.append(kind)
