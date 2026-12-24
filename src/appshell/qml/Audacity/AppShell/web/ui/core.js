@@ -297,8 +297,8 @@ export function spring(start, draw, { k = 300, c = 26 } = {}) {
   }
 }
 
-// keyed list, rows fade in and out and slide to their new places
-export function each(host, items, key, render, { x = 0, y = 8, animated = true } = {}) {
+// keyed list, rows fade in and out and slide to their new places, shut is how they close up after a gone one
+export function each(host, items, key, render, { x = 0, y = 8, shut, animated = true } = {}) {
   const live = new Map()
   let first = true
   effect(() => {
@@ -327,8 +327,10 @@ export function each(host, items, key, render, { x = 0, y = 8, animated = true }
         at = row.el
         if (fresh && animated && !first) animate(row.el, [{ opacity: 0, transform: `translate(${x}px,${y}px)` }, { opacity: 1, transform: 'none' }])
       }
+      let lost = false
       for (const [k, row] of live) {
         if (wanted.has(k)) continue
+        lost = true
         live.delete(k)
         row.dispose()
         if (!animated || !row.el.isConnected) { row.el.remove(); continue }
@@ -339,7 +341,7 @@ export function each(host, items, key, render, { x = 0, y = 8, animated = true }
       for (const [k, top] of before) {
         const row = live.get(k)
         const d = row ? top - row.el.offsetTop : 0
-        if (d) animate(row.el, [{ transform: `translateY(${d}px)` }, { transform: 'none' }])
+        if (d) animate(row.el, [{ transform: `translateY(${d}px)` }, { transform: 'none' }], lost && shut ? shut.time : motion.base, lost && shut ? shut.as : {})
       }
       first = false
     })

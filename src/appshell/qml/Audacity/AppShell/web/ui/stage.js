@@ -7,6 +7,9 @@ const PAD = 14        // time zero starts a little inside, so its edge can be gr
 const TITLE = 22      // clip title strip, clips are moved by it
 const EDGE = 7
 const LABEL_ROW = 26
+const CLOSE = 170     // a track that is thrown away has this long before the others move up
+const FALL = 70       // the lanes close in on their new height by e in this time, the heads next to them too
+const shut = { time: FALL * 6, as: { delay: CLOSE, fill: 'backwards', easing: `linear(${Array.from({ length: 25 }, (_, i) => i < 24 ? (1 - Math.exp(-i / 4)).toFixed(4) : 1)})` } }
 const SCALE = 46      // vertical ruler, when it is on
 export const TYPE = { mono: 1, stereo: 2, label: 3 }
 
@@ -384,7 +387,9 @@ export function stage({ simple = false, onmenu } = {}) {
 
     let y = 0
     for (const l of scene) {
-      const h = resizing === l.id ? l.goal : ease(l.h, l.goal, 1 - Math.exp(-dt / 70))
+      // swept away first, then the others move up
+      if (l.gone) moving = true
+      const h = resizing === l.id ? l.goal : l.gone && time - l.since < CLOSE ? l.h : ease(l.h, l.goal, 1 - Math.exp(-dt / FALL))
       if (l.gone && l.h < 1.5) { gone.delete(l.id); stale = moving = true }
       if (h !== l.h) { l.h = Math.abs(h - l.goal) < .4 ? l.goal : h; laneH.set(l.id, l.h); moving = true }
       l.y = y
@@ -408,7 +413,15 @@ export function stage({ simple = false, onmenu } = {}) {
     for (const l of scene) {
       const top = RULER + l.y - view.y
       if (top > H || top + l.h < RULER) continue
-      if (l.gone) { g.globalAlpha = clamp(l.h / l.from, 0, 1); g.drawImage(l.picture, 0, top, W, l.h); g.globalAlpha = 1; continue }
+      if (l.gone) {
+        const p = (time - l.since) / SWEEP, tall = l.picture.height / dpr
+        g.save(); g.beginPath(); g.rect(0, top, W, l.h); g.clip()
+        g.save(); swept(-40, l.edge, top, tall, inOut(p)); g.drawImage(l.picture, 0, top, W, tall); g.restore()
+        // the empty rest of its line
+        if (p < .4) { g.globalAlpha = 1 - clamp(p / .4, 0, 1); g.beginPath(); g.rect(l.edge, top, W, l.h); g.clip(); g.drawImage(l.picture, 0, top, W, tall) }
+        g.restore()
+        continue
+      }
       if (after(l, top, soften, time)) moving = true
     }
     if (selection()) moving = true
@@ -651,7 +664,7 @@ export function stage({ simple = false, onmenu } = {}) {
   // ---- what was cut out closes up or falls into its line, the rest slides to its new place
   let unread = false    // something on screen still waits for its new peaks
   const cuts = new Map(), slides = new Map(), gone = new Map()
-  const CUT = 280, SLIDE = 260
+  const CUT = 280, SLIDE = 260, SWEEP = 430
   const span = (l, a = -Infinity, b = Infinity) => l.clips.reduce((s, c) => s + Math.max(0, Math.min(b, c.end) - Math.max(a, c.start)), 0)
   let picked = null     // the marked time as it was on the last frame
   const mark = () => { const t = tl()?.$p; picked = t?.selectionEndTime > t?.selectionStartTime ? [t.selectionStartTime, t.selectionEndTime] : null }
@@ -674,13 +687,13 @@ export function stage({ simple = false, onmenu } = {}) {
     for (const id of gone.keys()) if (scene.some(l => l.id === id)) gone.delete(id)
     for (const l of [...gone.values()].sort((a, b) => a.at - b.at)) scene.splice(Math.min(l.at, scene.length), 0, l)
     if (skip) return
-    const now = performance.now()
+    const now = performance.now(), last = s => s.clips.reduce((m, c) => Math.max(m, c.end), 0)
     for (const [at, o] of old.entries()) {
       if (o.gone) continue
       const l = scene.find(s => s.id === o.id)
       if (!l) {
         for (const c of o.clips) soft.delete(o.id + ':' + c.id)
-        const g = { ...o, gone: true, at, clips: [], picture: photo(o), from: o.h, goal: 0, state: null, selected: false, labels: false }
+        const g = { ...o, gone: true, at, clips: [], picture: photo(o), since: now, edge: clamp(X(last(o)), 0, W), goal: 0, state: null, selected: false, labels: false }
         gone.set(o.id, g)
         scene.splice(Math.min(at, scene.length), 0, g)
         continue
@@ -699,14 +712,13 @@ export function stage({ simple = false, onmenu } = {}) {
         else soft.delete(key)
       }
       for (const c of lost) soft.delete(l.id + ':' + c.id)
-      const last = s => s.clips.reduce((m, c) => Math.max(m, c.end), 0)
       if (less > 1e-4) {
         const marked = o.selected && picked && Math.abs(span(o, ...picked) - less) < .003 ? picked : null
         const whole = !marked && lost.length && Math.abs(lost.reduce((s, c) => s + c.end - c.start, 0) - less) < .003 ? [Math.min(...lost.map(c => c.start)), Math.max(...lost.map(c => c.end))] : null
         if (marked || whole) {
           const [a, b] = marked ?? whole
           // the rest moved up, or it stays and leaves a gap
-          cut = { a, b, closes: last(o) > b + 1e-4 && last(l) < last(o) - 1e-4 }
+          cut = { a, b, out: true, sharp: !!marked, closes: last(o) > b + 1e-4 && last(l) < last(o) - 1e-4 }
         }
       }
       if (less < -1e-4 && o.clips.length) {
@@ -733,6 +745,13 @@ export function stage({ simple = false, onmenu } = {}) {
     return s.d * left ** 3
   }
 
+  // what is thrown away goes from right to left, behind an edge as round as the clips, and keeps its size
+  function swept(x0, x1, top, h, e, sharp) {
+    const x = x0 + (x1 - x0) * (1 - e), r = sharp ? 0 : simple ? 18 : 10
+    g.beginPath(); g.roundRect(x0, top + (sharp ? 0 : 3), Math.max(0, x - x0), h - (sharp ? 0 : 6), [0, r, r, 0]); g.clip()
+    g.globalAlpha = clamp((1 - e) / .06, 0, 1)
+  }
+
   // a lane, on its way from the last state when there is one, -> still moving
   function after(l, top, k, now) {
     if (l.labels) { paintLabels(l, top, k); return false }
@@ -743,7 +762,7 @@ export function stage({ simple = false, onmenu } = {}) {
     const old = t => (t - c.start) * c.zoom + PAD, scale = c.picture.width / W
     // piece of the old picture, from time a to b, put where it belongs now
     const piece = (a, b, x0, x1, y, h) => { const s0 = clamp(old(a), 0, W), s1 = clamp(old(b), 0, W); if (s1 - s0 > .5 && x1 - x0 > .2 && h > .2) g.drawImage(c.picture, s0 * scale, 0, (s1 - s0) * scale, c.picture.height, x0, y, x1 - x0, h) }
-    const p = c.born ? (now - c.born) / CUT : 0, e = inOut(p)
+    const p = c.born ? (now - c.born) / (c.out ? SWEEP : CUT) : 0, e = inOut(p)
     const a = Math.max(c.a ?? 0, T(0)), b = Math.min(c.b ?? 0, T(W)), wide = Math.max(0, b - a) * view.zoom
     if (!c.closes || c.opens) paintLane(l, top, k, now)
     else {
@@ -772,8 +791,7 @@ export function stage({ simple = false, onmenu } = {}) {
     }
     else if (c.opens) { g.globalAlpha = 1 - e; piece(a, b, X(a), X(a) + wide, top, l.h) }
     else if (c.a === undefined) { g.globalAlpha = 1 - e; g.drawImage(c.picture, 0, top, W, l.h) }
-    else if (c.closes) { g.globalAlpha = 1 - e * e; piece(a, b, X(a), X(a) + wide * (1 - e), top, l.h) }
-    else { const h = l.h * (1 - e); g.globalAlpha = 1 - p * p; piece(a, b, X(a), X(a) + wide, top + (l.h - h) / 2, h) }
+    else { swept(X(a), X(a) + wide, top, l.h, e, c.closes && c.sharp); piece(a, b, X(a), X(a) + wide, top, l.h) }
     g.restore()
     if (p >= 1) cuts.delete(l.id)
     return true
@@ -1553,7 +1571,7 @@ function headPanel({ simple, onmenu, heads, headList, tracks, resize, request, s
 
   const list = h('div')
   headList.prepend(list)
-  each(list, () => model()?.$rows.map(r => r.itemData).filter(Boolean), t => t.trackId, (t, index) => row(t, index), { x: -16, y: 0 })
+  each(list, () => model()?.$rows.map(r => r.itemData).filter(Boolean), t => t.trackId, (t, index) => row(t, index), { x: -16, y: 0, shut })
 
   function row(t, index) {
     const id = untracked(() => t.trackId)
