@@ -33,6 +33,9 @@ public:
     // 256 columns of int16 min, max, rms, each column is 2^level samples
     Q_INVOKABLE QByteArray tile(qlonglong trackId, qlonglong itemId, int channel, int level, qlonglong index) const;
 
+    // newest part of a recording, straight from the audio thread's buffer, same columns as tile()
+    Q_INVOKABLE QVariantMap fresh(qlonglong trackId, qlonglong itemId, double fromSample, int level) const;
+
     // bmp, 512 px wide, 2^zoomLevel px per second, tiles count from the untrimmed start of the clip
     Q_INVOKABLE QByteArray spectrogram(qlonglong trackId, qlonglong itemId, int channel, int zoomLevel, qlonglong index, int height) const;
 

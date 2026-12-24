@@ -1335,8 +1335,9 @@ bool AudioIO::AllocateBuffers(
 
     mCaptureRingBufferSecs
         =4.5 + 0.5 * std::min(size_t(16), mNumCaptureChannels);
+    // was 0.2, the drawn wave came in bites that late
     mMinCaptureSecsToCopy
-        =0.2;
+        =0.01;
 
     bool bDone;
     do{

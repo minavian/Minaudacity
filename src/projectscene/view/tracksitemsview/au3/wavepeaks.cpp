@@ -9,6 +9,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <mutex>
+#include <vector>
 
 #include "au3wrap/internal/domaccessor.h"
 #include "au3-mixer/Envelope.h"
@@ -106,6 +109,68 @@ QByteArray WavePeaks::tile(qlonglong trackId, qlonglong itemId, int channel, int
         *out++ = pack(column.rms);
     }
     return result;
+}
+
+QVariantMap WavePeaks::fresh(qlonglong trackId, qlonglong itemId, double fromSample, int level) const
+{
+    static constexpr int64_t MAX_SAMPLES = 1 << 18; // more than that is loaded as tiles
+
+    const std::shared_ptr<WaveClip> clip = findClip(globalContext()->currentProject(), trackId, itemId);
+    if (!clip || level < 0 || level > MAX_LEVEL) {
+        return {};
+    }
+
+    // audio thread holds it while it adds samples, the page asks again on its next frame
+    const std::unique_lock lock(Sequence::RecordingMutex(), std::try_to_lock);
+    if (!lock.owns_lock()) {
+        return {};
+    }
+
+    const size_t channels = clip->NChannels();
+    int64_t total = std::numeric_limits<int64_t>::max();
+    for (size_t channel = 0; channel < channels; ++channel) {
+        total = std::min(total, int64_t(clip->GetSequence(channel)->GetNumSamples().as_long_long()) + int64_t(clip->GetAppendBufferLen(channel)));
+    }
+
+    const int64_t step = int64_t(1) << level;
+    const int64_t from = std::max(int64_t(std::max(0.0, fromSample)), total - MAX_SAMPLES) / step * step;
+    const int64_t count = std::max<int64_t>(0, total - from);
+
+    auto pack = [](float value) { return int(std::lround(std::clamp(value / 2.0f, -1.0f, 1.0f) * 32767.0f)); };
+
+    QVariantList peaks;
+    std::vector<float> samples;
+    samples.resize(size_t(count));
+    for (size_t channel = 0; channel < channels && count > 0; ++channel) {
+        const Sequence* sequence = clip->GetSequence(channel);
+        const int64_t stored = sequence->GetNumSamples().as_long_long();
+
+        const int64_t old = std::clamp<int64_t>(stored - from, 0, count);
+        if (old > 0) {
+            sequence->Get(reinterpret_cast<samplePtr>(samples.data()), floatSample, from, size_t(old), false);
+        }
+        if (old < count) {
+            const sampleFormat format = sequence->GetSampleFormats().Stored();
+            SamplesToFloats(clip->GetAppendBuffer(channel) + size_t(from + old - stored) * SAMPLE_SIZE(format), format,
+                            samples.data() + old, size_t(count - old));
+        }
+
+        QVariantList columns;
+        for (int64_t start = 0; start < count; start += step) {
+            const int64_t end = std::min(count, start + step);
+            float low = samples[size_t(start)], high = low, power = 0.0f;
+            for (int64_t i = start; i < end; ++i) {
+                const float value = samples[size_t(i)];
+                low = std::min(low, value);
+                high = std::max(high, value);
+                power += value * value;
+            }
+            columns << pack(low) << pack(high) << pack(std::sqrt(power / float(end - start)));
+        }
+        peaks << QVariant(columns);
+    }
+
+    return { { "from", double(from) }, { "samples", double(total) }, { "peaks", peaks } };
 }
 
 QByteArray WavePeaks::spectrogram(qlonglong trackId, qlonglong itemId, int channel, int zoomLevel, qlonglong index, int height) const

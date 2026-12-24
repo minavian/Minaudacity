@@ -1,4 +1,4 @@
-import { engine } from './core.js'
+import { engine, still } from './core.js'
 
 // waveform peaks, in tiles of 256 columns, each column is 2^level samples
 const COLS = 256
@@ -9,7 +9,17 @@ let loading = 0
 let repaint = () => {}
 export const onTile = fn => { repaint = fn }
 
-async function load(entry, url, version, upTo, full) {
+// sound that changed runs over from the old shape to the new one, a little later further right
+const MORPH = 340, SWEEP = 170
+let movesTill = 0
+export const moves = now => now < movesTill
+// columns that still show an older state, counted while drawing
+let old = 0
+export const outdated = () => { const n = old; old = 0; return n }
+const same = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; ++i) if (a[i] !== b[i]) return false; return true }
+
+async function load(entry, url, rec, version, upTo, full) {
+  const { samples, grows } = rec
   entry.loading = version
   ++loading
   try {
@@ -27,6 +37,8 @@ async function load(entry, url, version, upTo, full) {
 function tile(rec, ch, level, index, want) {
   const key = rec.path + ch + '/' + level + '/' + index
   let e = tiles.get(key)
+  // an effect can hand back a new clip for the same sound, what was drawn goes on from there
+  if (!e?.data && rec.before) { const o = tiles.get(rec.before + ch + '/' + level + '/' + index); if (o?.data) tiles.set(key, e = Object.assign(e ?? { loading: null }, { data: o.data, version: o.version, samples: o.samples, solid: o.solid })) }
   if (e) { tiles.delete(key); tiles.set(key, e) } // newest last
   // a recording only grows at its end, full tiles stay as they are
   if (rec.grows && e?.full) e.version = rec.version
@@ -38,7 +50,41 @@ function tile(rec, ch, level, index, want) {
     const end = (index + 1) * COLS * 2 ** level
     load(e, '/wave/' + key, rec.version, Math.min(rec.samples, end), rec.samples >= end)
   }
-  return e?.data ?? null
+  return e?.data ? e : null
+}
+
+// ---- the newest seconds of a recording, asked for on every frame, a column is 16 samples
+export const FINE = 4
+const CELL = 2 ** FINE, KEEP = 1 << 17
+export function listen(rec, trackId, clipId) {
+  if (!rec.ready) return
+  const t = rec.tail ??= { first: null, to: 0, busy: false, cols: [], dies: 0 }
+  if (t.busy) return
+  t.busy = true
+  engine('waves').$call('fresh', trackId, clipId, Math.floor(t.to / CELL) * CELL, FINE).then(r => {
+    t.busy = false
+    if (!r?.peaks?.length || r.samples <= t.to) return
+    const at = r.from / CELL
+    if (t.first === null || r.from > t.to) t.first = at
+    for (const [ch, values] of r.peaks.entries()) {
+      const out = t.cols[ch] ??= new Int16Array(KEEP * 3)
+      for (let i = 0; i < values.length; ++i) out[(at % KEEP * 3 + i) % (KEEP * 3)] = values[i]
+    }
+    t.to = r.samples
+    t.first = Math.max(t.first, Math.ceil(t.to / CELL) - KEEP + 64)
+    repaint()
+  })
+}
+// how far it is known, in project time
+export const heard = rec => rec.tail?.to ? rec.origin + rec.tail.to / rec.perSec : null
+
+// new clip, same sound
+export function inherit(from, to) {
+  let rec = clips.get(to)
+  if (!rec) clips.set(to, rec = { path: to + '/', sig: '', busy: false, ready: false })
+  const last = clips.get(from)
+  rec.before = from + '/'
+  if (last?.ready && !rec.ready) Object.assign(rec, last, { path: to + '/', before: from + '/', sig: '', busy: false })
 }
 
 // what the drawing needs to know about a clip, asked again when the clip has changed
@@ -47,6 +93,7 @@ export function clipInfo(trackId, clip, audioVersion) {
   let rec = clips.get(id)
   if (!rec) clips.set(id, rec = { path: id + '/', sig: '', busy: false, ready: false })
   rec.grows = !!clip.grows
+  if (rec.tail && !rec.grows) { rec.tail.dies ||= performance.now() + 1500; if (performance.now() > rec.tail.dies) rec.tail = null }
   const sig = `${audioVersion}|${clip.start}|${clip.end}|${clip.changes}`
   if (rec.sig !== sig && !rec.busy && engine('waves') && !(rec.grows && performance.now() - rec.asked < 30)) {
     rec.busy = true
@@ -59,6 +106,7 @@ export function clipInfo(trackId, clip, audioVersion) {
       repaint()
     })
   }
+  rec.current = rec.sig === sig && !rec.busy
   if (!rec.ready) return rec
   // answer is a moment behind the drag: whole clip moved or only an edge
   const ds = clip.start - rec.at, de = clip.end - rec.to
@@ -91,37 +139,66 @@ function gain(env, t) {
   return env.at(-1)[1]
 }
 
-const tops = new Float32Array(16384), lows = new Float32Array(16384), rmss = new Float32Array(16384)
+const tops = new Float32Array(16384), lows = new Float32Array(16384), rmss = new Float32Array(16384), gains = new Float32Array(16384)
 const soft = v => v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v)
 
 // highest, lowest and mean values of n columns, each `per` samples wide, -> how many had data
 function measure(rec, ch, from, per, n) {
   const level = Math.max(0, Math.floor(Math.log2(per)))
   const levels = [level, level + 1, level + 2, level + 3, level + 5, level + 7, level - 1, level - 2].filter(l => l >= 0)
-  const last = levels.map(() => ({ index: -1, data: null }))
-  const env = rec.envelope ?? []
+  const last = levels.map(() => ({ index: -1, e: null }))
+  const env = rec.envelope ?? [], lift = rec.lift, now = performance.now()
+  const tail = level >= FINE && rec.tail?.cols[ch] ? rec.tail : null, cells = tail?.cols[ch], size0 = 2 ** level
   let known = 0
+  if (!rec.ready) ++old
   for (let i = 0; i < n; ++i) {
     const s0 = from + i * per
     const s1 = s0 + per
     let lo = Infinity, hi = -Infinity, rms = 0, count = 0
+    // amplify is open, this is how much louder it would get
+    const g = gains[i] = lift && s0 >= lift.a && s0 < lift.b ? lift.gain : 1
+    if (tail) {
+      const c0 = Math.max(0, Math.floor(s0 / size0 + 1e-6)), a = c0 * size0 / CELL, b = Math.min(Math.max(c0 + 1, Math.floor(s1 / size0 + 1e-6)) * size0, tail.to) / CELL
+      if (a >= tail.first && a < b && s1 > 0) {
+        // the stored ones are fetched before they are needed
+        const e = !rec.grows || tail.first > 0 && a < tail.first + 6000 ? tile(rec, ch, level, Math.floor(c0 / COLS), true) : null
+        if (rec.grows || e?.version !== rec.version) for (let c = a; c < b; ++c) {
+          const at = c % KEEP * 3, x = cells[at], y = cells[at + 1]
+          if (x < lo) lo = x
+          if (y > hi) hi = y
+          rms += cells[at + 2]
+          ++count
+        }
+      }
+    }
     for (let k = 0; k < levels.length && !count; ++k) {
       const size = 2 ** levels[k]
       const c0 = Math.max(0, Math.floor(s0 / size + 1e-6)), c1 = Math.max(c0 + 1, Math.floor(s1 / size + 1e-6))
       for (let c = c0; c < c1; ++c) {
         const index = Math.floor(c / COLS)
         const slot = last[k]
-        if (slot.index !== index) { slot.index = index; slot.data = tile(rec, ch, levels[k], index, k === 0) }
-        const at = (c - index * COLS) * 3
-        if (!slot.data || at + 2 >= slot.data.length) continue
-        const a = slot.data[at], b = slot.data[at + 1]
+        if (slot.index !== index) { slot.index = index; slot.e = tile(rec, ch, levels[k], index, k === 0) }
+        const at = (c - index * COLS) * 3, e = slot.e
+        if (k === 0 && e?.version !== rec.version && !rec.grows) ++old
+        if (!e || at + 2 >= e.data.length) continue
+        const f = g !== 1 && e.version === lift.version ? g : 1
+        let a = e.data[at] * f, b = e.data[at + 1] * f, r = e.data[at + 2] * f
+        if (e.was) {
+          const t = (now - e.born - i / n * SWEEP) / MORPH
+          if (t < 1) {
+            const p = soft(t), w = g !== 1 && e.wasVersion === lift.version ? g : 1
+            a = (e.was[at] ?? 0) * w * (1 - p) + a * p
+            b = (e.was[at + 1] ?? 0) * w * (1 - p) + b * p
+            r = (e.was[at + 2] ?? 0) * w * (1 - p) + r * p
+          } else if (now - e.born > MORPH + SWEEP) e.was = null
+        }
         if (a < lo) lo = a
         if (b > hi) hi = b
-        rms += slot.data[at + 2]
+        rms += r
         ++count
       }
     }
-    if (!count || s1 <= 0) { tops[i] = lows[i] = rmss[i] = 0; continue }
+    if (!count || s1 <= 0) { tops[i] = lows[i] = rmss[i] = 0; gains[i] = 1; continue }
     ++known
     const v = env.length ? gain(env, s0 / rec.perSec) : 1
     tops[i] = hi * SCALE * v
@@ -160,7 +237,7 @@ export function drawWave(g, rec, ch, x0, x1, view, pad, y, style, dpr) {
     // the newest bit of a recording rises out of the line
     const up = style.rise ? soft((style.rise.x - x0 - i * step) / style.rise.w) : 1
     if (up < 1) { tops[i] *= up; lows[i] *= up; rmss[i] *= up }
-    if (style.clipping && (tops[i] >= .9999 || lows[i] <= -.9999)) (clippedPath ??= new Path2D()).rect(x0 + i * step, y(1), Math.max(step, 1), y(-1) - y(1))
+    if (style.clipping && (tops[i] >= style.clipping || lows[i] <= -style.clipping)) (clippedPath ??= new Path2D()).rect(x0 + i * step, y(1), Math.max(step, 1), y(-1) - y(1))
   }
 
   const shape = (top, low) => {
@@ -170,8 +247,17 @@ export function drawWave(g, rec, ch, x0, x1, view, pad, y, style, dpr) {
     g.closePath()
     g.fill()
   }
-  g.fillStyle = style.rms ? style.peak : style.wave
-  shape(i => tops[i], i => lows[i])
+  if (style.lift && !style.rms) {
+    // what gets louder shows in colour around the sound as it is, what gets quieter leaves its old outline
+    const up = rec.lift.gain >= 1, out = up ? i => 1 : i => 1 / gains[i], inn = up ? i => 1 / gains[i] : i => 1
+    g.fillStyle = up ? style.more : style.less
+    shape(i => tops[i] * out(i), i => lows[i] * out(i))
+    g.fillStyle = style.wave
+    shape(i => tops[i] * inn(i), i => lows[i] * inn(i))
+  } else {
+    g.fillStyle = style.rms ? style.peak : style.wave
+    shape(i => tops[i], i => lows[i])
+  }
   if (style.rms) {
     g.fillStyle = style.wave
     shape(i => Math.min(rmss[i], tops[i]), i => Math.max(-rmss[i], lows[i]))
@@ -193,9 +279,10 @@ function drawSamples(g, rec, ch, x0, x1, sampleAt, samplesPerPx, y, style, env) 
   const points = []
   for (let s = from; s < to; ++s) {
     const index = Math.floor(s / COLS)
-    const data = tile(rec, ch, 0, index, true)
-    const v = data?.[(s - index * COLS) * 3 + 1]
+    const e = tile(rec, ch, 0, index, true)
+    let v = e?.data[(s - index * COLS) * 3 + 1]
     if (v === undefined) continue
+    if (rec.lift && e.version === rec.lift.version && s >= rec.lift.a && s < rec.lift.b) v *= rec.lift.gain
     points.push([start + (s - from) * px, y(v * SCALE * (env.length ? gain(env, s / rec.perSec) : 1))])
   }
   g.strokeStyle = g.fillStyle = style.wave

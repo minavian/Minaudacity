@@ -1,7 +1,7 @@
 import { h, effect, each, engine, onPage, onBatch, onCleanup, emitPage, signal, untracked, motion, still, animate } from './core.js'
 import { icon, button, slider, menu, engineMenu, textField, clamp, closePopups, popupOpen } from './kit.js'
 import { action, dispatch } from './actions.js'
-import { clipInfo, drawWave, drawSpectrogram, onTile, reach, outline } from './waves.js'
+import { clipInfo, drawWave, drawSpectrogram, onTile, reach, outline, listen, heard, inherit, moves, outdated, FINE } from './waves.js'
 
 const PAD = 14        // time zero starts a little inside, so its edge can be grabbed
 const TITLE = 22      // clip title strip, clips are moved by it
@@ -82,7 +82,7 @@ export function stage({ simple = false, onmenu } = {}) {
   // ---- what is on the stage, rebuilt when the engine sent something
   function build() {
     stale = false
-    const ends = recording()
+    const ends = recording(), old = scene
     const timeline = tl()
     scene = []
     let y = 0
@@ -110,7 +110,7 @@ export function stage({ simple = false, onmenu } = {}) {
         const own = row.trackId + ':' + it.$p.key.$k[1]
         // what was there before keeps its length, what gets longer is being recorded
         if (!ends) grown.has(own) || lengths.set(own, time.end ?? 0)
-        else if (!grown.has(own) && !lane.labels && time.end > (lengths.get(own) ?? time.start) + 1e-6) grown.set(own, { have: time.start, edge: Math.max(time.start, Math.min(pos.shown, time.end)) })
+        else if (!grown.has(own) && !lane.labels && (!(lengths.get(own) > time.start + 1e-6) || time.end > lengths.get(own) + 1e-6)) grown.set(own, { have: time.start, edge: Math.max(time.start, Math.min(pos.shown, time.end)) })
         lane.clips.push({
           grows: ends && grown.has(own), tip: grown.get(own)?.edge,
           item: it, key: it.$p.key, id: it.$p.key.$k[1], start: time.start ?? 0, end: time.end ?? 0, title: it.title || '', color: it.color,
@@ -164,7 +164,8 @@ export function stage({ simple = false, onmenu } = {}) {
 
   // ---- recording, the engine hands over a bite every fifth of a second, here it's one long line
   const grown = new Map(), lengths = new Map()
-  const pos = { at: 0, base: null, shown: 0, x: 0, rec: false, behind: .35, peak: .35, began: 0, glide: 0 }
+  const HOP = 170       // the line glides to a new place this long
+  const pos = { at: 0, base: null, shown: 0, x: 0, rec: false, held: false, lag: 0, waits: [], began: 0, glide: 0, last: 0, hop: 0, hopAt: 0 }
 
   function advance(now, dt) {
     const api = engine('api')?.$p, play = engine('playback')?.$p
@@ -181,7 +182,7 @@ export function stage({ simple = false, onmenu } = {}) {
     const near = tau => 1 - Math.exp(-dt / tau)
     if (rec) {
       if (!pos.rec) {
-        Object.assign(pos, { rec: true, behind: .35, peak: .35, began: ahead, shown: ahead })
+        Object.assign(pos, { rec: true, held: true, waits: [], began: ahead, shown: ahead, hop: 0 })
         fitted = false
         if (simple) { want.zoom = clamp(want.zoom, 80, 150); quick = 170; scrollTo({ start: Math.max(0, ahead - W * .3 / want.zoom) }, 170) }
       }
@@ -190,20 +191,30 @@ export function stage({ simple = false, onmenu } = {}) {
         const e = c.grows && grown.get(l.id + ':' + c.id)
         if (!e) continue
         const r = clipInfo(l.id, c, api.audioVersion ?? 0)
-        const x = X(pos.shown), y = l.y - view.y
-        // peaks are only loaded for what is on screen
-        const seen = l.waves && x > 0 && x < W && y < H - RULER && y + l.h > 0
-        if (r.ready) e.have = Math.max(e.have, Math.min(seen ? reach(r, l.stereo && r.channels > 1 ? 2 : 1, view, dpr, pos.shown) : Infinity, r.origin + r.samples / r.perSec))
+        if (r.ready) {
+          listen(r, l.id, c.id)
+          const x = X(pos.shown), y = l.y - view.y
+          // down to single samples only the stored peaks are fine enough, those are loaded for what is on screen
+          const close = r.perSec / view.zoom / dpr < 2 ** FINE && l.waves && x > 0 && x < W && y < H - RULER && y + l.h > 0
+          e.have = Math.max(e.have, close ? reach(r, l.stereo && r.channels > 1 ? 2 : 1, view, dpr, pos.shown) : heard(r) ?? e.have)
+        }
         have = Math.min(have, e.have)
       }
+      const t = now / 1000
       if (have === Infinity) { if (ahead - pos.began > 1.5) pos.shown = ahead }
+      else if (paused || have <= pos.began) { pos.shown = Math.max(pos.shown, pos.shown + (have - pos.shown) * near(60)); pos.held = true }
       else {
-        // stays behind by the longest wait seen lately, so there is always something to draw
-        pos.peak = paused ? ahead - have : Math.max(ahead - have + .02, pos.peak - dt * .00004)
-        pos.behind += (pos.peak - pos.behind) * near(paused ? 110 : 250)
-        const to = Math.min(ahead - pos.behind, have)
-        pos.shown = ahead < pos.shown - 1 ? to : Math.max(pos.shown, to)
+        // the sound card hands over a bite now and then, the tip runs on evenly behind by the longest wait of late
+        if (pos.held) { pos.held = false; pos.waits = []; pos.lag = t - pos.shown }
+        const wait = t - have
+        while (pos.waits.length && pos.waits.at(-1).wait <= wait) pos.waits.pop()
+        pos.waits.push({ at: now, wait })
+        while (now - pos.waits[0].at > 1200) pos.waits.shift()
+        const most = pos.waits[0].wait + .004
+        pos.lag += (most - pos.lag) * near(most > pos.lag ? 90 : 260)
+        pos.shown = Math.max(pos.shown, Math.min(t - pos.lag, have))
       }
+      pos.last = ahead
     } else {
       if (pos.rec) { pos.rec = false; pos.glide = now + 700 }
       const d = ahead - pos.shown
@@ -212,7 +223,7 @@ export function stage({ simple = false, onmenu } = {}) {
     for (const l of scene) for (const c of l.clips) {
       const e = grown.get(l.id + ':' + c.id)
       if (!e) continue
-      const to = rec ? Math.max(c.start, Math.min(pos.shown, c.end)) : c.end
+      const to = rec ? Math.max(c.start, Math.min(pos.shown, Math.max(c.end, e.have))) : c.end
       e.edge = rec ? Math.max(e.edge, to) : e.edge + (to - e.edge) * near(80)
       c.tip = e.edge
       if (!rec && Math.abs(to - e.edge) * view.zoom < .3) { grown.delete(l.id + ':' + c.id); c.tip = undefined }
@@ -559,7 +570,9 @@ export function stage({ simple = false, onmenu } = {}) {
     const rec = clipInfo(l.id, c, engine('api')?.$p.audioVersion ?? 0)
     if (rec.ready && (w > 2 || c.grows)) {
       const from = Math.max(a, 0), to = Math.min(b, W)
-      const style = { wave, peak: mix(back, wave, .45), rms: action('toggle-rms-in-waveform')?.checked, clipping: action('toggle-clipping-in-waveform')?.checked, signal: theme.signal, rise: c.tip === undefined ? null : { x: x1, w: Math.max(10, .16 * view.zoom) * Math.max(.02, fresh) } }
+      const style = { wave, peak: mix(back, wave, .45), rms: action('toggle-rms-in-waveform')?.checked, clipping: action('toggle-clipping-in-waveform')?.checked ? .9999 : rec.lift && lift.on ? 1.0005 : 0, signal: theme.signal,
+        lift: rec.lift && lift.tone > 0, more: mix(wave, mix(theme.signal, back, .25), lift.tone), less: mix(back, wave, .3 * lift.tone),
+        rise: c.tip === undefined ? null : { x: x1, w: Math.max(6, .05 * view.zoom) * Math.max(.02, fresh) } }
       const inner = h1 - strip - 4
       rec.look = l.look = looks.get(l.id) ?? 0
       if (to > from) for (const p of parts(l, rec.channels, y0 + strip, inner)) {
