@@ -1,5 +1,5 @@
 import { h, effect, engine, signal, untracked, animate, motion, still, onCleanup, emitPage, scope } from './core.js'
-import { icon, button, slider, menu, popup, clamp, prettyKeys, popupOpen } from './kit.js'
+import { icon, button, slider, menu, popup, clamp, prettyKeys, popupOpen, turn } from './kit.js'
 import { dispatch, does } from './actions.js'
 import { stage, live } from './stage.js'
 import { side, historyOpen } from './side.js'
@@ -42,7 +42,7 @@ export async function record() {
 // ---- the time, minutes and up only when there are some
 function clock() {
   const el = h('div.time.num', { role: 'timer', 'aria-label': 'Time' })
-  let cells = [], last = '', shape = ''
+  let cells = [], last = '', shape = '', shown = '', was = 0
   const draw = () => {
     const t = Math.max(0, live.runs ? live.time : untracked(() => api()?.playPosition) ?? 0) + 1e-6
     const p = (v, n) => String(Math.floor(v)).padStart(n, '0')
@@ -55,8 +55,12 @@ function clock() {
       const dot = text.indexOf('.')
       cells = [...text].map((c, i) => h(i > dot ? 'b.small' : i === dot ? 's.small' : /\d/.test(c) ? 'b' : 's', c))
       el.replaceChildren(...cells)
+      shown = text
     }
-    for (let i = 0; i < text.length; ++i) if (cells[i].textContent !== text[i]) cells[i].textContent = text[i]
+    const up = t >= was
+    was = t
+    for (let i = 0; i < text.length; ++i) if (shown[i] !== text[i]) cells[i].tagName === 'B' ? turn(cells[i], text[i], up) : cells[i].textContent = text[i]
+    shown = text
   }
   effect(() => { api()?.playPosition; draw() })
   live.fns.add(draw)

@@ -412,6 +412,9 @@ input:focus-visible { outline: none }
 .dock .play.going { border-radius: 18px }
 .time { display: flex; align-items: baseline; font: 300 clamp(40px, 4.6vw, 68px)/1 var(--display); letter-spacing: calc(-.05em * var(--snug)) }
 .time b { font-weight: 300; min-width: .56em; text-align: center }
+.time b, .digits b { position: relative }
+.time i, .digits i { display: inline-block; font-style: normal }
+.time i[data-gone], .digits i[data-gone] { position: absolute; left: 0; right: 0; top: 0 }
 .time s { text-decoration: none }
 .time .small { font-size: .5em; color: var(--ink3); letter-spacing: calc(-.02em * var(--snug)) }
 .dock .ends { display: flex; align-items: center; gap: 6px }

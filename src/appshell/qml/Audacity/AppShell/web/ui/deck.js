@@ -1,5 +1,5 @@
 import { h, effect, each, engine, signal, untracked, onCleanup } from './core.js'
-import { icon, button, slider, toggle, menu, popup, engineMenu, textField, timeParts, timeText, readTime, TIME_FORMATS, clamp, prettyKeys } from './kit.js'
+import { icon, button, slider, toggle, menu, popup, engineMenu, textField, timeParts, turn, timeText, readTime, TIME_FORMATS, clamp, prettyKeys } from './kit.js'
 import { action, dispatch } from './actions.js'
 import { live } from './stage.js'
 import { scope } from './core.js'
@@ -33,12 +33,14 @@ function clock() {
   const time = () => item('playback-time')
   const about = () => { const t = time() ?? engine('selectionStatus'); return t?.$p ?? {} }
   const format = () => time()?.currentFormat ?? engine('selectionStatus')?.currentFormat ?? 5
-  let shape = '', cells = [], last = ''
+  let shape = '', cells = [], last = '', shown = [], was = 0
 
   const draw = () => {
     const api = engine('api')?.$p
     if (!api) return
-    const parts = timeParts(live.runs ? live.time : api.playPosition, format(), about())
+    const value = live.runs ? live.time : api.playPosition, up = value >= was
+    was = value
+    const parts = timeParts(value, format(), about())
     const text = parts.map(p => p.join('')).join('|')
     if (text === last) return
     last = text
@@ -46,6 +48,7 @@ function clock() {
     if (now !== shape) {
       shape = now
       cells = []
+      shown = []
       digits.replaceChildren(...parts.flatMap(([d, u]) => [
         ...[...d].map(c => { const el = h(/\d/.test(c) ? 'b' : 's.dot', c); cells.push(el); return el }),
         u ? h('s' + (u === '.' || u === ':' ? '.dot' : ''), u) : null
@@ -55,8 +58,9 @@ function clock() {
     let i = 0, lead = true
     for (const [d] of parts) for (const c of d) {
       if (c > '0' && c <= '9') lead = false
-      const el = cells[i++]
-      if (el.textContent !== c) el.textContent = c
+      const el = cells[i]
+      if (shown[i] !== undefined && shown[i] !== c) el.tagName === 'B' ? turn(el, c, up) : el.textContent = c
+      shown[i++] = c
       el.classList.toggle('lead', lead && i < cells.length)
     }
   }
