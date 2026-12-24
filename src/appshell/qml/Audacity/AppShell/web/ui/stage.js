@@ -122,6 +122,7 @@ export function stage({ simple = false, onmenu } = {}) {
       scene.push(lane)
       y += now
     }
+    compare(old, ends)
     if (simple) even()
     total = scene.reduce((s, l) => s + l.goal, 0)
     if (simple && total < H && !resizing) { const y = Math.round((total - H) / 2); if (want.y !== y) { if (!known || view.y > 0 || !view.y) view.y = y; want.y = y } }
@@ -380,6 +381,7 @@ export function stage({ simple = false, onmenu } = {}) {
     let y = 0
     for (const l of scene) {
       const h = resizing === l.id ? l.goal : ease(l.h, l.goal, 1 - Math.exp(-dt / 70))
+      if (l.gone && l.h < 1.5) { gone.delete(l.id); stale = moving = true }
       if (h !== l.h) { l.h = Math.abs(h - l.goal) < .4 ? l.goal : h; laneH.set(l.id, l.h); moving = true }
       l.y = y
       y += l.h
@@ -402,7 +404,8 @@ export function stage({ simple = false, onmenu } = {}) {
     for (const l of scene) {
       const top = RULER + l.y - view.y
       if (top > H || top + l.h < RULER) continue
-      l.labels ? paintLabels(l, top, soften) : paintLane(l, top, soften)
+      if (l.gone) { g.globalAlpha = clamp(l.h / l.from, 0, 1); g.drawImage(l.picture, 0, top, W, l.h); g.globalAlpha = 1; continue }
+      if (after(l, top, soften, time)) moving = true
     }
     selection()
     leadIn()
@@ -431,7 +434,8 @@ export function stage({ simple = false, onmenu } = {}) {
     if (marks) ruler(marks)
     head()
     bars()
-    if (moving || softMoving || playing() || recording()) request()
+    mark()
+    if (stale || moving || softMoving || playing() || recording()) request()
     softMoving = false
     if (editing) editing()
   }
@@ -531,7 +535,7 @@ export function stage({ simple = false, onmenu } = {}) {
     return out
   }
 
-  function paintLane(l, top, k) {
+  function paintLane(l, top, k, now) {
     const y0 = top + 3, h1 = l.h - 6
     // an empty lane is only a quiet track to put things on
     if (l.selected || !l.clips.length) {
@@ -540,9 +544,11 @@ export function stage({ simple = false, onmenu } = {}) {
     }
     for (const pass of [0, 1]) for (const c of l.clips) {
       if ((c.ghost || c.selected ? 1 : 0) !== pass) continue
-      const x0 = X(c.start), x1 = Math.max(x0 + 3, X(endOf(c)))
-      if (x1 < -20 || x0 > W + 20) continue
+      const x0 = X(c.start), x1 = Math.max(x0 + 3, X(endOf(c))), by = slides.size ? slid(l.id + ':' + c.id, now) * view.zoom : 0
+      if (x1 + by < -20 || x0 + by > W + 20) continue
+      if (by) { g.save(); g.translate(by, 0) }
       paintClip(l, c, x0, x1, y0, h1, k)
+      if (by) g.restore()
     }
     // the track that would take the held files
     const drop = softly('drop' + l.id, 'hover', into === l.id ? 1 : 0, k)
@@ -575,6 +581,7 @@ export function stage({ simple = false, onmenu } = {}) {
 
     const strip = stripOf(h1)
     const rec = clipInfo(l.id, c, engine('api')?.$p.audioVersion ?? 0)
+    if (!rec.current) unread = true
     if (rec.ready && (w > 2 || c.grows)) {
       const from = Math.max(a, 0), to = Math.min(b, W)
       const style = { wave, peak: mix(back, wave, .45), rms: action('toggle-rms-in-waveform')?.checked, clipping: action('toggle-clipping-in-waveform')?.checked ? .9999 : rec.lift && lift.on ? 1.0005 : 0, signal: theme.signal,
@@ -619,6 +626,138 @@ export function stage({ simple = false, onmenu } = {}) {
     g.globalAlpha = 1
   }
   const rgbOf = c => c
+
+  // ---- what was cut out closes up or falls into its line, the rest slides to its new place
+  let unread = false    // something on screen still waits for its new peaks
+  const cuts = new Map(), slides = new Map(), gone = new Map()
+  const CUT = 280, SLIDE = 260
+  const span = (l, a = -Infinity, b = Infinity) => l.clips.reduce((s, c) => s + Math.max(0, Math.min(b, c.end) - Math.max(a, c.start)), 0)
+  let picked = null     // the marked time as it was on the last frame
+  const mark = () => { const t = tl()?.$p; picked = t?.selectionEndTime > t?.selectionStartTime ? [t.selectionStartTime, t.selectionEndTime] : null }
+
+  // the last frame of a lane, still on the canvas while the new state is being read
+  function photo(l) {
+    const c = document.createElement('canvas')
+    c.width = canvas.width; c.height = Math.max(1, Math.round(l.h * dpr))
+    const p = c.getContext('2d', { alpha: false })
+    p.fillStyle = theme.stage
+    p.fillRect(0, 0, c.width, c.height)
+    p.drawImage(canvas, 0, -Math.round((RULER + l.y - view.y) * dpr))
+    return c
+  }
+
+  let ended = false
+  function compare(old, ends) {
+    const skip = ends || ended || drag || !known || !theme || still.peek() || !old.length
+    ended = ends
+    for (const id of gone.keys()) if (scene.some(l => l.id === id)) gone.delete(id)
+    for (const l of [...gone.values()].sort((a, b) => a.at - b.at)) scene.splice(Math.min(l.at, scene.length), 0, l)
+    if (skip) return
+    const now = performance.now()
+    for (const [at, o] of old.entries()) {
+      if (o.gone) continue
+      const l = scene.find(s => s.id === o.id)
+      if (!l) {
+        for (const c of o.clips) soft.delete(o.id + ':' + c.id)
+        const g = { ...o, gone: true, at, clips: [], picture: photo(o), from: o.h, goal: 0, state: null, selected: false, labels: false }
+        gone.set(o.id, g)
+        scene.splice(Math.min(at, scene.length), 0, g)
+        continue
+      }
+      if (o.labels) continue
+      const were = new Map(o.clips.map(c => [c.id, c])), are = new Set(l.clips.map(c => c.id))
+      const lost = o.clips.filter(c => !are.has(c.id)), less = span(o) - span(l)
+      let cut = null, changed = false
+      for (const c of l.clips) {
+        const w = were.get(c.id), key = l.id + ':' + c.id
+        if (w) { if (Math.abs(w.end - w.start - c.end + c.start) > 1e-4) changed = true; continue }
+        const twin = lost.find(x => Math.abs(x.start - c.start) < 1e-4 && Math.abs(x.end - c.end) < 1e-4)
+        if (twin) inherit(l.id + '/' + twin.id, l.id + '/' + c.id)
+        // a rest of what was there doesn't come in as something new
+        if (twin || less > 1e-4 || o.clips.some(x => x.end > c.start + 1e-4 && x.start < c.end - 1e-4)) soft.set(key, { ...soft.get(l.id + ':' + (twin ?? lost[0])?.id) ?? { sel: 0, hover: 0, rec: 0 }, in: 1 })
+        else soft.delete(key)
+      }
+      for (const c of lost) soft.delete(l.id + ':' + c.id)
+      const last = s => s.clips.reduce((m, c) => Math.max(m, c.end), 0)
+      if (less > 1e-4) {
+        const marked = o.selected && picked && Math.abs(span(o, ...picked) - less) < .003 ? picked : null
+        const whole = !marked && lost.length && Math.abs(lost.reduce((s, c) => s + c.end - c.start, 0) - less) < .003 ? [Math.min(...lost.map(c => c.start)), Math.max(...lost.map(c => c.end))] : null
+        if (marked || whole) {
+          const [a, b] = marked ?? whole
+          // the rest moved up, or it stays and leaves a gap
+          cut = { a, b, closes: last(o) > b + 1e-4 && last(l) < last(o) - 1e-4 }
+        }
+      }
+      if (less < -1e-4 && o.clips.length) {
+        // something was put in or brought back, the rest makes room for it
+        const t = tl()?.$p, a = t?.selectionStartTime, b = t?.selectionEndTime
+        if (l.selected && b > a && Math.abs(span(l, a, b) + less) < .003) cut = { a, b, opens: true, closes: last(o) > a + 1e-4 && last(l) > last(o) + 1e-4 }
+        else if (lost.length) changed = true
+      }
+      if (cut || changed) { cuts.set(l.id, { ...cut, last: last(o), picture: photo(o), start: view.start, zoom: view.zoom, since: now, born: 0 }); if (cut?.closes) continue }
+      for (const c of l.clips) {
+        const w = were.get(c.id)
+        if (!w || Math.abs(w.start - c.start) < 1e-4 || Math.abs(w.end - w.start - c.end + c.start) > 1e-4) continue
+        slides.set(l.id + ':' + c.id, { d: w.start - c.start + slid(l.id + ':' + c.id, now), at: now })
+      }
+    }
+  }
+
+  const inOut = p => p <= 0 ? 0 : p >= 1 ? 1 : p < .5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2
+  function slid(key, now) {
+    const s = slides.get(key)
+    if (!s) return 0
+    const left = 1 - (now - s.at) / SLIDE
+    if (left <= 0) { slides.delete(key); return 0 }
+    return s.d * left ** 3
+  }
+
+  // a lane, on its way from the last state when there is one, -> still moving
+  function after(l, top, k, now) {
+    if (l.labels) { paintLabels(l, top, k); return false }
+    const c = cuts.get(l.id)
+    if (!c) { paintLane(l, top, k, now); return slides.size > 0 }
+    outdated()
+    unread = false
+    const old = t => (t - c.start) * c.zoom + PAD, scale = c.picture.width / W
+    // piece of the old picture, from time a to b, put where it belongs now
+    const piece = (a, b, x0, x1, y, h) => { const s0 = clamp(old(a), 0, W), s1 = clamp(old(b), 0, W); if (s1 - s0 > .5 && x1 - x0 > .2 && h > .2) g.drawImage(c.picture, s0 * scale, 0, (s1 - s0) * scale, c.picture.height, x0, y, x1 - x0, h) }
+    const p = c.born ? (now - c.born) / CUT : 0, e = inOut(p)
+    const a = Math.max(c.a ?? 0, T(0)), b = Math.min(c.b ?? 0, T(W)), wide = Math.max(0, b - a) * view.zoom
+    if (!c.closes || c.opens) paintLane(l, top, k, now)
+    else {
+      const x = X(a), gap = wide * (1 - e)
+      g.save(); g.beginPath(); g.rect(0, top, x, l.h); g.clip(); paintLane(l, top, k, now); g.restore()
+      g.save(); g.beginPath(); g.rect(x + gap, top, W, l.h); g.clip(); g.translate(gap, 0); paintLane(l, top, k, now); g.restore()
+    }
+    if (!c.born) {
+      // the new peaks are a few ms away, the old picture stays until they are here
+      if ((outdated() || unread) && now - c.since < 260) { g.drawImage(c.picture, 0, top, W, l.h); return true }
+      c.born = now
+      g.drawImage(c.picture, 0, top, W, l.h)
+      return true
+    }
+    g.save()
+    if (c.opens && c.closes) {
+      // the old picture parts at the seam, what is new shows in between
+      const x = X(a), gap = wide * e, end = Math.max(old(c.last), 0) + 2
+      g.fillStyle = theme.stage
+      if (x + gap < W) g.fillRect(x + gap, top, W, l.h)
+      piece(T(0), a, 0, x, top, l.h)
+      const s0 = clamp(old(a), 0, W), w = Math.min(end, W) - s0
+      if (w > .5) g.drawImage(c.picture, s0 * scale, 0, w * scale, c.picture.height, x + gap, top, w, l.h)
+      g.globalAlpha = 1 - e
+      g.fillRect(x, top, gap, l.h)
+    }
+    else if (c.opens) { g.globalAlpha = 1 - e; piece(a, b, X(a), X(a) + wide, top, l.h) }
+    else if (c.a === undefined) { g.globalAlpha = 1 - e; g.drawImage(c.picture, 0, top, W, l.h) }
+    else if (c.closes) { g.globalAlpha = 1 - e * e; piece(a, b, X(a), X(a) + wide * (1 - e), top, l.h) }
+    else { const h = l.h * (1 - e); g.globalAlpha = 1 - p * p; piece(a, b, X(a), X(a) + wide, top + (l.h - h) / 2, h) }
+    g.restore()
+    if (p >= 1) cuts.delete(l.id)
+    return true
+  }
+
   // ---- how loud amplify would make it, shown on the wave while its window is open
   const lift = { on: false, version: 0, to: 1, now: 1, tone: 0, done: 0, from: 0, until: 0, tracks: [] }
   const lifted = new Set()
@@ -925,7 +1064,7 @@ export function stage({ simple = false, onmenu } = {}) {
       return { zone: y < 21 ? 'loop' : 'ruler', x, y }
     }
     const ly = y - RULER + view.y
-    const lane = scene.find(l => ly >= l.y && ly < l.y + l.h)
+    const lane = scene.find(l => !l.gone && ly >= l.y && ly < l.y + l.h)
     if (!lane) return { zone: 'below', x, y }
     const top = lane.y, inY = ly - top
     if (!simple && inY > lane.h - 5) return { zone: 'resize', lane, x, y }
