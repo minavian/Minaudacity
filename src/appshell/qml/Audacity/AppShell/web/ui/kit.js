@@ -408,10 +408,23 @@ const wordIn = el => el?.querySelector('.swaps > b:not([data-gone]), b')
 const inkOf = el => { const r = el.getBoundingClientRect(), c = getComputedStyle(el); return { x: r.left, y: r.top + r.height / 2, size: parseFloat(c.fontSize), ink: c.color } }
 
 const ROOM = 24
+// what can be seen of a row, the edge must not cut through it
+function inkBox(x) {
+  const r = x.getBoundingClientRect(), box = { l: r.left, t: r.top, r: r.right, b: r.bottom }
+  if (!x.matches('.item')) return box
+  const kids = [...x.children].filter(c => c.textContent || c.firstElementChild || c.matches('svg'))
+  if (!kids.length) return box
+  box.l = kids[0].getBoundingClientRect().left
+  const last = kids.at(-1), text = document.createRange()
+  text.selectNodeContents(last)
+  box.r = (last === x.children[1] ? text : last).getBoundingClientRect().right
+  return box
+}
 const boxOf = el => el.$box ?? el.getBoundingClientRect()
 function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
   const look = getComputedStyle(el), own = look.backgroundColor, round = parseFloat(look.borderTopLeftRadius) || 16, st = el.style
-  let R, home = spot(), goal = null, end = null, resting = false, text = null, cover = null, said = '', dead = false
+  const pill = over ? el.$pill : null
+  let R, home = spot(), goal = null, end = null, resting = false, text = null, cover = null, said = '', lies = null, fades = [], off = 0, far = 0, dead = false
   // spare room on every side, so the edges can swing and what is in it is never stretched
   const OWN = ['left', 'top', 'width', 'height', 'maxWidth', 'maxHeight', 'padding'], FREE = ['transform', 'clipPath', 'backgroundColor', 'borderRadius', 'willChange', 'transition', 'opacity']
   let kept = null
@@ -441,9 +454,15 @@ function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
     if (text) text.el.style.transform = 'none'
     R = el.getBoundingClientRect()
     if (text) Object.assign(text, inkOf(text.el))
+    if (pill) { const i = el.querySelector('.items').getBoundingClientRect(); lies = { x: i.left, y: i.top, from: pillAt(i) } }
+  }
+  // the mark under the chosen row is what the box turns into, and the other way round
+  function pillAt(i) {
+    const n = end || goal ? pill.at() : null, r = text?.el.parentElement.getBoundingClientRect()
+    return n ? { l: n.l + i.left, t: n.t + i.top, r: n.r + i.left, b: n.b + i.top } : r && { l: r.left, t: r.top, r: r.right, b: r.bottom }
   }
   function writes(row) {
-    if (text) text.el.style.transform = text.el.style.color = ''
+    if (text) text.el.style.transform = text.el.style.color = text.el.style.opacity = ''
     text = row && anchor && wordIn(anchor) ? { el: row.children[1] } : null
     if (text) text.el.style.transformOrigin = '0 50%'
   }
@@ -453,10 +472,14 @@ function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
     if (!lid || !anchor?.isConnected) return
     said = anchor.textContent
     cover = copyOf(anchor)
-    if (text) { const w = wordIn(cover); if (w) (w.closest('.swaps') ?? w).style.visibility = 'hidden' }
+    const w = text && wordIn(cover), host = w && (w.closest('.swaps') ?? w), real = [...anchor.querySelectorAll('svg')]
+    cover.$word = host
+    cover.$rest = over ? [...cover.children].filter(x => !host || !x.contains(host)) : []
+    cover.$icons = [...cover.querySelectorAll('svg')].map((x, i) => [x, real[i]])
+    for (const [x] of cover.$icons) x.style.transition = 'none'
     layer().append(cover)
   }
-  function draw(n) {
+  function draw(n, speed) {
     if (end) follow()
     const W = R.width, H = R.height, w = Math.max(6, n.r - n.l), t = Math.max(6, n.b - n.t), p = n.p / 100, q = clamp(p, 0, 1)
     const [mx, left] = along((n.l + n.r) / 2 - R.left, w, W), [my, top] = along((n.t + n.b) / 2 - R.top, t, H), sx = Math.max(1, w / W), sy = Math.max(1, t / H)
@@ -466,21 +489,37 @@ function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
     st.clipPath = `inset(${top}px ${Math.max(0, W - w - left)}px ${Math.max(0, H - t - top)}px ${left}px round ${corner}px)`
     st.backgroundColor = `color-mix(in srgb, ${own} ${Math.min(100, q * 180)}%, ${home.tint ?? own})`
     if (faint || end && !over) st.opacity = clamp(n.p / 20, 0, 1)
+    if (pill && lies.from && pill.rides()) {
+      // both lie in the same card, the outer one never cuts the inner one
+      const f = lies.from, cx = R.left + W / 2, cy = R.top + H / 2, gap = whole(6) * q, z = {}
+      for (const e of EDGES) z[e] = home[e] + (f[e] - home[e]) * p
+      z.l = Math.max(z.l, n.l + gap); z.r = Math.min(z.r, n.r - gap); z.t = Math.max(z.t, n.t + gap); z.b = Math.min(z.b, n.b - gap)
+      pill.ride(pill.rides(), { l: (z.l - mx - cx) / sx + cx - lies.x, r: (z.r - mx - cx) / sx + cx - lies.x, t: (z.t - my - cy) / sy + cy - lies.y, b: (z.b - my - cy) / sy + cy - lies.y },
+        home.round + (10 - home.round) * q, `color-mix(in srgb, var(--hover) ${Math.min(100, q * 160)}%, ${home.tint ?? own})`, lies.dark ? clamp(2 - q * 2, 0, 1) : 1)
+    }
+    // words are gone before the edge gets to them, on the right all at once, they end at different places
+    for (const f of fades) f.el.style.opacity = f.was * clamp(n.f / 100, 0, 1) * clamp(Math.min((f.l + mx - n.l - 1) / 12, (n.r - far - mx + 28) / 40, (f.t + my - n.t + 9) / 14, (n.b - f.b - my + 9) / 14), 0, 1)
     if (text) {
       const at = word ? inkOf(wordIn(anchor) ?? anchor) : text, cx = R.left + W / 2, cy = R.top + H / 2
       const x = (at.x + (text.x - at.x) * p - mx - cx) / sx + cx - text.x, high = Math.min(t / 2, at.size * .8), y = (clamp(at.y + (text.y - at.y) * p, n.t + high, n.b - high) - my - cy) / sy + cy - text.y
       text.el.style.transform = `translate(${x}px,${y}px) scale(${at.size / text.size + (1 - at.size / text.size) * q})`
       // light on dark or dark on light, it turns over right when the card does
       text.el.style.color = `color-mix(in srgb, ${text.ink} ${clamp((q * 1.8 - .45) * 10, 0, 1) * 100}%, ${at.ink})`
+      // the last bit is the real word in its real place
+      off = Math.hypot(text.x - at.x, text.y - at.y) * Math.abs(p) + Math.abs(at.size - text.size) * q * 4
+      if (cover?.$word) text.el.style.opacity = clamp((off - .4) / .8, 0, 1)
     }
     if (cover) {
-      const c = cover.style
-      Object.assign(c, { left: home.l + 'px', top: home.t + 'px', width: home.r - home.l + 'px', height: home.b - home.t + 'px' })
+      const c = cover.style, real = home.real ?? home
+      Object.assign(c, { left: real.l + 'px', top: real.t + 'px', width: real.r - real.l + 'px', height: real.b - real.t + 'px' })
       // only where the card lies on it, else it would be there twice
       c.clipPath = `inset(${Math.max(0, n.t - home.t)}px ${Math.max(0, home.r - n.r)}px ${Math.max(0, home.b - n.b)}px ${Math.max(0, n.l - home.l)}px)`
-      if (over) c.opacity = clamp(1 - q * 2.8, 0, 1)
+      if (cover.$word) cover.$word.style.opacity = clamp((1.5 - off) / .8, 0, 1)
+      for (const x of cover.$rest) x.style.opacity = clamp(1 - q * 2.8, 0, 1)
+      for (const [x, real] of cover.$icons) if (real) x.style.transform = getComputedStyle(real).transform
     }
-    if (end && EDGES.every(e => Math.abs(n[e] - goal[e]) < 5) && n.p < 6) { const f = end; end = null; s.stop(); f({ ...n }) }
+    // the box itself only comes back when there is nothing left to see of the change
+    if (end && EDGES.every(e => Math.abs(n[e] - goal[e]) < (over ? .15 : 5) && (!over || Math.abs(speed?.[e] ?? 0) < 8)) && n.p < (over ? .5 : 6)) { const f = end; end = null; s.stop(); f({ ...n }) }
   }
   // what it goes back to may move or change its width meanwhile
   function follow() {
@@ -492,30 +531,34 @@ function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
   }
   // the edges in front pull, the others are dragged along, the bounce is a few pixels at any size
   function tune(to, quick) {
-    const k = { p: quick ? 480 : 400 }, c = { p: quick ? 42 : 37 }
+    const k = { p: quick ? 480 : 400, f: 1500 }, c = { p: quick ? 42 : 37, f: 78 }
     for (const e of EDGES) {
-      const by = to[e] - s.now[e], far = Math.abs(by), ahead = (e === 'r' || e === 'b' ? by : -by) > 0, over = Math.log(clamp(11 / (far + 1), .014, .13))
+      const by = to[e] - s.now[e], far = Math.abs(by), ahead = (e === 'r' || e === 'b' ? by : -by) > 0, wide = Math.log(clamp(11 / (far + 1), .014, .13))
       k[e] = quick ? ahead ? 520 : 430 : (260 + 170 * Math.exp(-far / 150)) * (ahead ? 1 : .7)
-      c[e] = 2 * Math.sqrt(k[e]) * (quick ? .86 : ahead ? -over / Math.hypot(Math.PI, over) : .92)
+      const soft = Math.log(clamp(2.4 / (far + 1), .003, .16))
+      c[e] = 2 * Math.sqrt(k[e]) * (quick ? over ? -soft / Math.hypot(Math.PI, soft) : .86 : ahead ? -wide / Math.hypot(Math.PI, wide) : .92)
     }
     return { k, c }
   }
-  const start = take?.now ?? { l: home.l, t: home.t, r: home.r, b: home.b, p: 0 }
+  // f is what is written on it, gone well before the edges get there
+  const start = { ...(take?.now ?? { l: home.l, t: home.t, r: home.r, b: home.b, p: 0 }), f: 100 }
   widen(start)
   writes(word)
   measure()
   const s = spring(start, draw)
   if (take) Object.assign(s.speed, take.speed)
   covers()
+  if (pill && text) pill.ride(word, { l: 0, t: 0, r: 0, b: 0 }, 0, 'transparent')
   draw(s.now)
-  const { $box: b } = el, box = { l: b.left, t: b.top, r: b.right, b: b.bottom, p: 100 }
+  const { $box: b } = el, box = { l: b.left, t: b.top, r: b.right, b: b.bottom, p: 100, f: 100 }
   s.to(box, { ...tune(box), then() {
-    if (text) text.el.style.transform = text.el.style.color = ''
+    if (text) text.el.style.transform = text.el.style.color = text.el.style.opacity = ''
+    pill?.free()
     cover?.remove()
     cover = null
     settled(el).then(() => { if (!goal && !dead) { resting = true; calm() } })
   } })
-  const now = () => { if (!resting) return { ...s.now }; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, p: 100 } }
+  const now = () => { if (!resting) return { ...s.now }; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, p: 100, f: 100 } }
   const quit = () => { dead = true; s.stop(); end = null; cover?.remove(); cover = null }
   return {
     quit, state: () => ({ now: now(), speed: { ...s.speed } }),
@@ -524,11 +567,23 @@ function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
       widen(at)
       word = over && (row ?? word)
       writes(word)
+      home = spot()
+      goal = { l: home.l, t: home.t, r: home.r, b: home.b, p: 0, f: 0 }
+      const lit = pill && pill.at()
       measure()
+      // it may close before it was all there, everything goes on from what it shows now
+      const p0 = clamp(at.p / 100, .05, 1)
+      const parts = partsOf(el).flatMap(x => x.matches('.glide') ? pill ? [] : [x] : word && x === word ? [x.children[0], ...[...x.children].slice(2)] : [x])
+      fades = parts.map(x => ({ el: x, ...inkBox(x), was: +getComputedStyle(x).opacity })).filter(f => f.b > at.t && f.t < at.b)
+      far = Math.max(...fades.map(f => f.r))
+      for (const f of fades) { f.el.$fade?.cancel(); f.el.style.transition = 'none' }
+      if (pill) {
+        const from = lies.from
+        if (from) { lies.from = Object.fromEntries(EDGES.map(e => [e, home[e] + (from[e] - home[e]) / p0])); pill.ride(word || el, { l: from.l - lies.x, t: from.t - lies.y, r: from.r - lies.x, b: from.b - lies.y }, 10, 'var(--hover)') }
+        lies.dark = !lit
+      }
       if (resting) s.set(at)
       resting = false
-      home = spot()
-      goal = { l: home.l, t: home.t, r: home.r, b: home.b, p: 0 }
       covers()
       const more = tune(goal, true)
       end = n => { quit(); done(n, home) }
@@ -554,7 +609,6 @@ function unfold(el, y, but, sideways = 0) {
     x.$fade = animate(x, [{ opacity: FAINT }, { opacity: o, offset: .45 }, { opacity: o }], TIME, how)
   }
 }
-const fold = (el, but) => { for (const x of partsOf(el)) for (const y of x === but ? [x.firstChild, x.children[2]] : [x]) if (y) animate(y, [{ opacity: 0 }], 100, { easing: 'linear', fill: 'forwards' }) }
 
 // ---- empty places that take the window along
 // app-region would do this too, but it makes a native window per button and floods the engine when they move
@@ -607,7 +661,9 @@ addEventListener('blur', () => closePopups(open.findLastIndex(p => p.keep) + 1))
 addEventListener('resize', () => closePopups())
 
 function place(el, at, side, from, word, anchor) {
-  if (side === 'over') el.style.minWidth = `max(216px, ${at.width}px)`
+  // the list lies around the box, else the boxes under it look out at the side
+  const rim = 12, room = innerWidth - 20
+  if (side === 'over') el.style.minWidth = `min(${room}px, max(216px, ${at.width + rim * 2}px))`
   el.style.minWidth = Math.ceil(el.getBoundingClientRect().width * devicePixelRatio - .02) / devicePixelRatio + 'px'
   const { width: w, height: t } = el.getBoundingClientRect()
   let x, y
@@ -616,7 +672,7 @@ function place(el, at, side, from, word, anchor) {
     const card = el.getBoundingClientRect(), row = (word ?? el.querySelector('.item') ?? el).getBoundingClientRect(), mid = at.top + at.height / 2, down = row.top + row.height / 2 - card.top
     const tall = Math.min(t, innerHeight - 20)
     y = clamp(mid - down, 10, innerHeight - tall - 10)
-    const over = word && !anchor.matches('.pick') && wordIn(anchor) ? wordIn(anchor).getBoundingClientRect().left - (word.children[1].getBoundingClientRect().left - card.left) : at.right - w
+    const over = word && !anchor.matches('.pick') && wordIn(anchor) ? wordIn(anchor).getBoundingClientRect().left - (word.children[1].getBoundingClientRect().left - card.left) : at.right - w + rim
     x = clamp(over, 10, innerWidth - w - 10)
     el.style.left = whole(x) + 'px'
     el.style.top = whole(y) + 'px'
@@ -658,11 +714,17 @@ function source(el, at, anchor, side) {
       const card = boxOf(anchor.closest('.menu')), right = el.dataset.way !== 'left', x = right ? card.right : card.left
       return last = { l: x - (right ? 14 : 2), r: x + (right ? 2 : 14), t: r.top + 6, b: r.bottom - 6, round: 8, tint: tone(anchor.closest('.menu')) }
     }
-    return last = { l: r.left, t: r.top, r: r.right, b: r.bottom, round: Math.min(r.height / 2, parseFloat(getComputedStyle(anchor).borderTopLeftRadius) || 0), tint: tone(anchor, !last) }
+    return last = { l: whole(r.left), t: whole(r.top), r: whole(r.right), b: whole(r.bottom), real: { l: r.left, t: r.top, r: r.right, b: r.bottom }, round: Math.min(r.height / 2, parseFloat(getComputedStyle(anchor).borderTopLeftRadius) || 0), tint: tone(anchor, !last) }
   }
 }
 // a box is gone while its list is open, the list is the box
-const hold = (el, on) => { el.$held = on; el.style.opacity = on ? 0 : '' }
+const hold = (el, on) => {
+  el.$held = on
+  const slow = /opacity|all/.test(getComputedStyle(el).transitionProperty)
+  if (slow) el.style.transition = 'none'
+  el.style.opacity = on ? 0 : ''
+  if (slow) { getComputedStyle(el).opacity; el.style.transition = '' }
+}
 const leaving = new Set()
 
 export function popup(el, at, { side = 'start', onclose, dispose, level = 0, enter, leave, keep = false, word } = {}) {
@@ -721,12 +783,11 @@ export function popup(el, at, { side = 'start', onclose, dispose, level = 0, ent
         const chosen = over ? el.$chosen : null
         leaving.add(g)
         queueMicrotask(() => { g.fresh = false })
-        fold(el, over && (chosen ?? word))
         morph.back(chosen, (n, home) => {
           leaving.delete(g)
           free()
           gone()
-          if (anchor?.isConnected && side !== 'beside') lands(anchor, n, home, over && (chosen ?? word))
+          if (anchor?.isConnected && side !== 'beside' && !over) lands(anchor, home)
         })
       }
       if (inside) { hush = true; back?.focus?.({ preventScroll: true }); hush = false }
@@ -736,15 +797,10 @@ export function popup(el, at, { side = 'start', onclose, dispose, level = 0, ent
   return p
 }
 
-// takes the last bit of the way and the push over from the card
-function lands(el, n, home, row) {
+// takes the push over from the card
+function lands(el, home) {
   const w = home.r - home.l, t = home.b - home.t
-  if (!row) return void animate(el, [{ transform: 'none' }, { transform: `scale(${1 + 3 / w},${1 - 2.4 / t})`, offset: .3 }, { transform: `scale(${1 - 1 / w},${1 + 1 / t})`, offset: .62 }, { transform: 'none' }], 300, { easing: 'ease-out' })
-  const at = (x, y, a, b) => `translate(${x}px,${y}px) scale(${a},${b})`, sx = (n.r - n.l) / w, sy = (n.b - n.t) / t
-  animate(el, [{ transform: at((n.l + n.r - home.l - home.r) / 2, (n.t + n.b - home.t - home.b) / 2, sx, sy) }, { transform: at(0, 0, 1 + 2.5 / w, 1 - 2 / t), offset: .34 }, { transform: at(0, 0, 1 - 1 / w, 1 + 1 / t), offset: .66 }, { transform: 'none' }], 340, { easing: 'ease-out' })
-  // it was not taken, or it is called something else here
-  const word = wordIn(el)
-  if (word && word.textContent !== row.children[1]?.textContent) animate(word, [{ opacity: 0 }, { opacity: 1 }], 160)
+  animate(el, [{ transform: 'none' }, { transform: `scale(${1 + 3 / w},${1 - 2.4 / t})`, offset: .3 }, { transform: `scale(${1 - 1 / w},${1 + 1 / t})`, offset: .62 }, { transform: 'none' }], 300, { easing: 'ease-out' })
 }
 
 const keyNames = { Return: '↵', Left: '←', Right: '→', Up: '↑', Down: '↓' }
