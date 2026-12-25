@@ -24,11 +24,6 @@ export const LOOKS = {
   noise(x, w, high) {
     const t = x / w, i = x / 3.4, a = Math.floor(i), r = rough[a & 1023] + (rough[(a + 1) & 1023] - rough[a & 1023]) * (i - a)
     return (Math.sin(x / 74 * Math.PI * 2) * high * .34 + r * high * .62 * (1 - t) ** 1.5) * smooth((w - x) / 26) * smooth(x / 10)
-  },
-  // deep to bright, how big the waves are is up to the eq
-  eq(x, w, big) {
-    const from = 96, to = 13, l = Math.log(to / from)
-    return Math.sin(Math.PI * 2 * w / from * (1 - Math.exp(-l * x / w)) / l) * big * smooth((w - x) / 26) * smooth(x / 26)
   }
 }
 
@@ -80,11 +75,9 @@ export function wire(canvas, look) {
       const p0 = off[Math.max(0, a - 1)], p1 = off[a], p2 = off[a + 1], p3 = off[Math.min(n - 1, a + 2)]
       return p1 + .5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)))
     },
-    // how much of it is there yet, 0 to 1
-    here: x => smooth((line.reach - Math.abs(x - line.from)) / 130),
-    y(x) { return look(x, W, line.high) * line.here(x) + line.out(x) },
-    // on is the coloured part, wall is where it ends for now, all in px. or shade says for every place how much colour, 0 to 1
-    draw({ ink, faint, tint }, on, wall = W, shade = null) {
+    y(x) { return look(x, W, line.high) * smooth((line.reach - Math.abs(x - line.from)) / 130) + line.out(x) },
+    // on is the coloured part, wall is where it ends for now, all in px
+    draw({ ink, faint, tint }, on, wall = W) {
       g.setTransform(dpr, 0, 0, dpr, 0, 0)
       g.clearRect(0, 0, canvas.width, canvas.height)
       const a = Math.max(0, line.from - line.reach), b = Math.min(W, line.from + line.reach)
@@ -103,11 +96,6 @@ export function wire(canvas, look) {
         g.strokeStyle = color
         g.stroke(path)
         g.restore()
-      }
-      if (shade) {
-        const hue = g.createLinearGradient(0, 0, W, 0)
-        for (let i = 0; i <= 24; ++i) hue.addColorStop(i / 24, `color-mix(in srgb, ${tint} ${(clamp(shade(i / 24), 0, 1) * 100).toFixed(1)}%, ${ink})`)
-        return part(-RIM, W + RIM, hue)
       }
       const [l, r] = on
       part(-RIM, Math.min(l, wall), ink)

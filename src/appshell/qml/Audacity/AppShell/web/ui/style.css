@@ -797,28 +797,52 @@ input.text::placeholder { color: var(--ink3) }
 .tagged .tag { padding: 4px 12px; border-radius: 13px; font: 400 15px/1.2 var(--display); white-space: pre; cursor: text; transition: background var(--fast) }
 .tagged .tag:hover { background: var(--hover) }
 .tagged .edit { width: 84px; text-align: center; border-radius: 14px; font-size: 15px }
-/* the three words of the eq */
-.tune.split .bob { visibility: hidden }
-.tune:not(.split) .tone { visibility: hidden }
-.tone {
-  position: absolute; left: 0; top: 0; display: flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 18px; background: var(--pastel); color: var(--on-pastel);
-  font: 400 15px/1 var(--display); white-space: nowrap; cursor: grab; outline: none; user-select: none; will-change: transform; transition: scale var(--slow) var(--ease), box-shadow var(--fast)
+/* the faders of the eq, it needs more room than one line */
+:root .tune.tune.eq, :root.tall { --tall: clamp(196px, 27vh, 280px) }
+.simple > .stage { transition: bottom 460ms var(--ease) }
+.tall .simple > .stage { bottom: var(--tall) }
+.deck { transition: height 460ms var(--ease) }
+.tall .deck { height: var(--tall) }
+.tune.split .wire > .bob { visibility: hidden }
+.tune:not(.split) .faders { visibility: hidden }
+.faders { position: absolute; inset: 0; touch-action: none; cursor: pointer }
+.faders.held, .fader.held .bob i { cursor: grabbing }
+.fader { position: absolute; left: 0; top: 0; width: 0; height: 100% }
+.fader .rail { position: absolute; left: -2px; top: calc(var(--mid) - var(--half)); width: 4px; height: calc(var(--half) * 2); border-radius: 2px; background: color-mix(in srgb, var(--ink) 13%, transparent); transform: scaleY(0); transition: transform 420ms var(--ease) }
+.fader .fill { position: absolute; left: 0; top: 50%; width: 4px; border-radius: 2px; background: var(--signal) }
+.fader .bob { top: var(--mid) }
+.fader .bob i { left: -12px; top: -12px; width: 24px; height: 24px; transition: scale var(--slow) var(--ease), box-shadow var(--fast), left var(--slow) var(--ease), top var(--slow) var(--ease), width var(--slow) var(--ease), height var(--slow) var(--ease) }
+.fader.lit .bob i { scale: 1.12 }
+.fader.held .bob i { scale: 1.2 }
+.fader > .tagged { top: calc(var(--mid) - var(--half) - 27px); opacity: 0; transition: opacity 260ms }
+.fader .tag { padding: 4px 8px; font-size: 15px }
+.fader .tag.none { color: var(--ink3) }
+.fader .edit { width: 62px }
+.fader .edit:focus { box-shadow: none }
+.fader > b { position: absolute; left: 0; top: calc(var(--mid) + var(--half) + 15px); transform: translateX(-50%); font: 400 12.5px/1.2 var(--text); white-space: nowrap; color: var(--ink2); pointer-events: none; opacity: 0; transition: opacity 260ms, color var(--fast) }
+.fader.lit > b, .tight .near > b { color: var(--ink) }
+.fader.here .rail { transform: none }
+.fader.here > :is(.tagged, b) { opacity: 1 }
+/* all of them in a row */
+.tight .bob i { left: -8px; top: -8px; width: 16px; height: 16px }
+.tight .fader:not(.near) > .tagged { opacity: 0; pointer-events: none }
+.tight .fader:not(.near):not(:nth-child(3n+4)) > b, .tight .fader.beside:not(.near) > b { opacity: 0 }
+.scale { position: absolute; right: calc(100% + 6px); top: 0; width: 40px; font-size: 11.5px; line-height: 14px; text-align: right; color: var(--ink3); pointer-events: none }
+.scale span { position: absolute; right: 0; top: calc(var(--mid) - 7px) }
+.scale span:nth-child(1) { top: calc(var(--mid) - var(--half) - 34px) }
+.scale span:nth-child(2) { top: calc(var(--mid) - var(--half) - 7px) }
+.scale span:nth-child(4) { top: calc(var(--mid) + var(--half) - 7px) }
+.scale span:nth-child(5) { top: calc(var(--mid) + var(--half) + 15px) }
+.tune.waits .scale { opacity: 0 }
+.scale { transition: opacity 300ms 200ms }
+@media (max-width: 1040px) {
+  :root .tune.tune.eq, :root.tall { --tall: clamp(236px, 36vh, 300px) }
+  .tune.eq .strip { grid-template: 60px minmax(0, 1fr) / minmax(0, 1fr) auto; padding: 0 18px 0 26px; row-gap: 0 }
+  .tune.eq .strip > .name { position: relative; left: auto; bottom: auto; grid-area: 1 / 1 }
+  .tune.eq h2 { font-size: 22px; font-weight: 300 }
+  .tune.eq .acts { grid-area: 1 / 2 }
+  .tune.eq .wire { grid-area: 2 / 1 / 3 / 3; margin-left: 26px }
 }
-.tone.near { scale: 1.05 }
-.tone.held { scale: 1.1; z-index: 1 }
-.held .tone { cursor: grabbing }
-.tone:focus-visible { box-shadow: 0 0 0 5px color-mix(in srgb, var(--pastel) 38%, transparent) }
-.tone .amount { width: 0; overflow: hidden; text-align: right; opacity: 0; font-variant-numeric: tabular-nums; line-height: 36px; cursor: text; transition: width 380ms var(--ease), opacity 200ms }
-.tone.set .amount { opacity: 1 }
-.tone.writes > span { display: none }
-.tone .edit { position: static; width: 64px; height: 36px; padding: 0; border: 0; text-align: center; font: inherit; color: inherit; background: none; outline: none; box-shadow: none }
-/* every band, behind the dots */
-.bands { display: flex; height: 132px; touch-action: none; cursor: pointer; outline: none; border-radius: 10px }
-.bands:focus-visible { box-shadow: 0 0 0 5px var(--hover) }
-.bands i { position: relative; flex: 1; --up: max(var(--v), 0); --down: max(0 - var(--v), 0) }
-.bands i::before { content: ''; position: absolute; left: 2px; right: 2px; top: calc(50% - var(--up) * 50%); bottom: calc(50% - var(--down) * 50%); margin: -3px 0; border-radius: 4px; background: color-mix(in srgb, var(--ink) 24%, transparent); transition: top 160ms var(--ease), bottom 160ms var(--ease), background var(--fast) }
-.bands i.here::before { background: var(--signal) }
-.bands-of { display: flex; justify-content: space-between; padding: 6px 2px 2px; font-size: 12px; color: var(--ink3) }
 .tune .acts { display: flex; align-items: center; justify-content: flex-end; gap: 8px }
 .tune .acts .btn { height: 44px; font-size: 14px }
 .tune .acts .btn.solid { padding: 0 24px }
