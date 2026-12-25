@@ -481,13 +481,14 @@ function tags({ model, reject, accept }) {
   })
 }
 
+// goes up w/ every release
+const VERSION = 2
+
 function about({ model, close }) {
   const m = () => model.about
   const tab = signal(0)
   const words = h('div.credits')
   const body = h('div', segments('About', [{ title: 'Credits', value: 0 }, { title: 'License', value: 1 }], tab, tab), words)
-  const version = signal('')
-  m().$call('appVersion').then(v => version(v || ''))
   const all = Promise.all([m().$call('creditList'), m().$call('gplText'), m().$call('appUrl')])
   effect(() => {
     const t = tab()
@@ -501,7 +502,7 @@ function about({ model, close }) {
   })
   return page({
     title: 'Minaudacity', cls: '.about',
-    side: h('div.summary', h('strong', version), h('span', 'A modified version of Audacity 4.0.2, the free, open source software for recording and editing sounds. It is not made, reviewed or endorsed by the Audacity team.'), h('span.by', 'Made simple by ', mina())),
+    side: h('div.summary', h('strong', 'Version ' + VERSION), h('span', 'A modified version of Audacity 4.0.2, the free, open source software for recording and editing sounds. It is not made, reviewed or endorsed by the Audacity team.'), h('span.by', 'Made simple by ', mina())),
     actions: [act('Close', close, { main: true })], body
   })
 }
