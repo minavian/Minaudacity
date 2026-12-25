@@ -1,5 +1,5 @@
 import { h, effect, engine, untracked, animate, motion, still, spring, emitPage } from './core.js'
-import { icon, button, menu, bloom, clamp, popupOpen, whole, FAINT } from './kit.js'
+import { icon, button, menu, bloom, clamp, popupOpen, whole, FAINT, face } from './kit.js'
 import { action, dispatch, does } from './actions.js'
 import { tints } from './form.js'
 import { quickExport, sheetOpen } from './sheets.js'
@@ -16,30 +16,7 @@ const BAR = { x: 26, y: 23 }, STAGE = { x: 38, y: 38 }   // its middle from the 
 const api = () => engine('api')
 const audible = () => !!api()?.hasProject && engine('shell')?.page === PROJECT && (engine('tracks')?.$rows.length ?? 0) > 0
 
-// three strokes that turn from one sign into the next, a stroke w/o length is a dot
-const MID = 'M10 10L10 10L10.01 10'
-const SIGNS = {
-  dots: [2.8, 'M5 10L5 10L5.01 10', MID, 'M15 10L15 10L15.01 10'],
-  away: [1.7, 'M5 10L7.5 10L10 10', MID, 'M15 10L12.5 10L10 10'],
-  big: [1.7, 'M5.5 10.5L5.5 14.5L9.5 14.5', '', 'M10.5 5.5L14.5 5.5L14.5 9.5'],
-  back: [1.7, 'M4.5 11L9 11L9 15.5', '', 'M15.5 9L11 9L11 4.5'],
-  off: [1.7, 'M5.5 5.5L10 10L14.5 14.5', MID, 'M14.5 5.5L10 10L5.5 14.5'],
-  done: [1.9, 'M5 10.6L8.3 13.9L8.31 13.9', '', 'M15.2 6.3L8.3 13.9L8.31 13.9']
-}
 const NS = 'http://www.w3.org/2000/svg'
-export function face() {
-  const el = document.createElementNS(NS, 'svg')
-  el.setAttribute('viewBox', '0 0 20 20')
-  el.setAttribute('aria-hidden', 'true')
-  const lines = [0, 1, 2].map(() => el.appendChild(document.createElementNS(NS, 'path')))
-  const show = name => {
-    const [width, ...d] = SIGNS[name]
-    lines.forEach((l, i) => { l.style.d = `path("${d[i] || MID}")`; l.style.strokeWidth = width; l.style.opacity = d[i] ? 1 : 0 })
-    el.dataset.sign = name
-  }
-  show('dots')
-  return { el, show }
-}
 
 // what hangs between two drops that still hold on to each other
 function between(ax, ay, ra, bx, by, rb) {

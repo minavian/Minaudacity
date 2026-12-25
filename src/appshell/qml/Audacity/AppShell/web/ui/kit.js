@@ -64,6 +64,45 @@ const ICONS = {
 }
 export const icon = (name, size = 20) => svg(ICONS[name] ?? ICONS.dot, size)
 
+const SHAPES = {
+  play: ['M6.500 4.200 L11 7 L11 13 L6.500 15.800 Z', 'M11 7 L15.800 10 L15.800 10 L11 13 Z'],
+  pause: ['M5.500 4.500 L8.500 4.500 L8.500 15.500 L5.500 15.500 Z', 'M11.500 4.500 L14.500 4.500 L14.500 15.500 L11.500 15.500 Z']
+}
+export function playGlyph(goes) {
+  const glyph = icon('dot', 26)
+  glyph.innerHTML = '<path/><path/>'
+  glyph.style.cssText = 'fill:currentColor;stroke-width:1.300'
+  effect(() => {
+    const going = goes()
+    SHAPES[going ? 'pause' : 'play'].forEach((d, i) => { glyph.children[i].style.d = `path("${d}")` })
+  })
+  return glyph
+}
+
+// three strokes that turn from one sign into the next, a stroke w/o length is a dot
+const MID = 'M10 10L10 10L10.01 10'
+const SIGNS = {
+  dots: [2.8, 'M5 10L5 10L5.01 10', MID, 'M15 10L15 10L15.01 10'],
+  away: [1.7, 'M5 10L7.5 10L10 10', MID, 'M15 10L12.5 10L10 10'],
+  big: [1.7, 'M5.5 10.5L5.5 14.5L9.5 14.5', '', 'M10.5 5.5L14.5 5.5L14.5 9.5'],
+  back: [1.7, 'M4.5 11L9 11L9 15.5', '', 'M15.5 9L11 9L11 4.5'],
+  off: [1.7, 'M5.5 5.5L10 10L14.5 14.5', MID, 'M14.5 5.5L10 10L5.5 14.5'],
+  done: [1.9, 'M5 10.6L8.3 13.9L8.31 13.9', '', 'M15.2 6.3L8.3 13.9L8.31 13.9']
+}
+export function face() {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  el.setAttribute('viewBox', '0 0 20 20')
+  el.setAttribute('aria-hidden', 'true')
+  const lines = [0, 1, 2].map(() => el.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'path')))
+  const show = name => {
+    const [width, ...d] = SIGNS[name]
+    lines.forEach((l, i) => { l.style.d = `path("${d[i] || MID}")`; l.style.strokeWidth = width; l.style.opacity = d[i] ? 1 : 0 })
+    el.dataset.sign = name
+  }
+  show('dots')
+  return { el, show }
+}
+
 // ---- tooltip, waits a little the first time, then follows quickly
 let tip = null
 let tipTimer = 0
@@ -141,7 +180,9 @@ export function glide(host, selector, extra = '') {
   // where it lies in here once it has come to rest, it may still be on its way in
   function boxIn(el) {
     const a = host.getBoundingClientRect(), r = el.getBoundingClientRect(), c = getComputedStyle(el).transform, m = c && c !== 'none' ? new DOMMatrixReadOnly(c) : { a: 1, d: 1, e: 0, f: 0 }
-    const w = r.width / m.a, t = r.height / m.d, x = r.left + r.width / 2 - m.e - w / 2 - a.left - host.clientLeft + host.scrollLeft, y = r.top + r.height / 2 - m.f - t / 2 - a.top - host.clientTop + host.scrollTop
+    // in something that is shown smaller it would be made smaller twice
+    const big = a.width / host.offsetWidth, k = Math.abs(big - 1) > .02 && big < Infinity ? big : 1
+    const w = r.width / m.a / k, t = r.height / m.d / k, x = (r.left + r.width / 2 - a.left) / k - m.e - w / 2 - host.clientLeft + host.scrollLeft, y = (r.top + r.height / 2 - a.top) / k - m.f - t / 2 - host.clientTop + host.scrollTop
     const fine = v => Math.round(v * 64) / 64
     return { l: fine(x), t: fine(y), r: fine(x + w), b: fine(y + t) }
   }
@@ -356,7 +397,7 @@ export function bloom(el, from) {
   }
   measure()
   widen()
-  const rest = () => { for (const p of ['transform', 'clipPath', 'backgroundColor', 'borderRadius', 'willChange']) el.style[p] = ''; Object.assign(el.style, kept); kept = el.$box = null }
+  const rest = () => { if (!kept) return; for (const p of ['transform', 'clipPath', 'backgroundColor', 'borderRadius', 'willChange']) el.style[p] = ''; Object.assign(el.style, kept); kept = el.$box = el.$land = null }
   const s = spring({ x: from.x, y: from.y, w: d, h: d }, draw)
   function draw(n) {
     const W = r.width, H = r.height, w = Math.max(4, n.w), t = Math.max(4, n.h)
@@ -371,6 +412,8 @@ export function bloom(el, from) {
     if (landed && Math.hypot(n.x - goal.x, n.y - goal.y) < 1.5 && Math.abs(w - d) < 2 && Math.abs(t - d) < 2) { const f = landed; landed = null; f() }
   }
   el.style.willChange = 'transform, clip-path'
+  // something in it needs it to stand still
+  el.$land = () => { s.stop(); rest() }
   draw(s.now)
   s.speed.x = from.vx ?? 0
   s.speed.y = from.vy ?? 0
@@ -378,8 +421,8 @@ export function bloom(el, from) {
   s.to({ x: full.left + full.width / 2, y: full.top + full.height / 2, w: full.width, h: full.height }, { k: { all: 230, w: 290, h: 215 }, c: { all: 25, w: 25, h: 22 }, then: () => settled(el).then(() => { if (!goal) rest() }) })
   return {
     back(spot, gone, pinned = false) {
-      const to = spot(), fresh = { ...s.now }, resting = el.style.clipPath === ''
-      if (resting) { measure(); Object.assign(fresh, { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }); s.set(fresh) }
+      const less = el.$fold?.() ?? 0, to = spot(), fresh = { ...s.now }, resting = el.style.clipPath === ''
+      if (resting) { measure(); const high = r.height - less; Object.assign(fresh, { x: r.left + r.width / 2, y: r.top + high / 2, w: r.width, h: high }); s.set(fresh) }
       d = to.d
       tint = to.tint ?? getComputedStyle(document.documentElement).getPropertyValue('--ball')
       for (const x of el.children) animate(x, [{ opacity: 1 }, { opacity: 0 }], 110, { fill: 'forwards' })
@@ -390,6 +433,83 @@ export function bloom(el, from) {
       s.to({ x: to.x, y: to.y, w: d, h: d }, pinned ? { k: 400, c: 37 } : { k: { all: 270, w: 560, h: 520 }, c: { all: 28, w: 45, h: 44 } })
     }
   }
+}
+
+// ---- a part of a card that folds out, one thing after the other: what is under it makes room, the lowest first, then what is in it comes in
+// right behind the edge, each one while the last is still on its way. all of it hangs on one time that runs forth and back,
+// so closing is the same backwards, it turns around anywhere and nothing gets cut through
+const FOLDS = .68, ROOMY = .5, LAG = .07, COMES = .4     // seconds for all of it, the others are parts of that
+const soft = v => .5 - .5 * Math.cos(Math.PI * clamp(v, 0, 1))
+export function fold(part) {
+  let run = null
+  function start() {
+    const box = part.closest('.menu, .ask'), was = part.classList.contains('open')
+    box.$land?.()
+    let roll = part.parentElement
+    while (roll !== box && !/auto|scroll/.test(getComputedStyle(roll).overflowY)) roll = roll.parentElement
+    const from = roll.scrollTop, k = box.getBoundingClientRect().width / box.offsetWidth || 1, round = getComputedStyle(box).borderTopLeftRadius, around = []
+    for (let x = part; x !== box; x = x.parentElement) for (const y of x.parentElement.children) if (y !== x && !y.matches('.glide, [data-gone]')) around.push(y)
+    const see = on => {
+      part.classList.toggle('open', on)
+      const r = box.getBoundingClientRect(), y = roll.scrollTop
+      return { t: r.top / k, b: r.bottom / k, most: roll.scrollHeight - roll.clientHeight, at: around.map(x => x.getBoundingClientRect().top / k + y) }
+    }
+    const shut = see(false), wide = see(true)
+    roll.scrollTop = from
+    const moves = around.map((el, i) => ({ el, d: shut.at[i] - wide.at[i], at: wide.at[i] })).filter(m => Math.abs(m.d) > .3).sort((a, b) => b.at - a.at)
+    const rise = Math.max(0, shut.t - wide.t), grow = Math.max(0, wide.b - shut.b), low = was ? Math.min(from, shut.most) : from
+    // a card that stands at the bottom goes up, what is in it comes from below then
+    const up = !moves.some(m => m.d < 0), far = Math.max(1, rise, ...moves.map(m => Math.abs(m.d))), own = part.getBoundingClientRect()
+    moves.forEach((m, i) => { m.late = moves.length > 1 ? LAG * i / (moves.length - 1) : 0 })
+    const rows = [...part.querySelectorAll('.part, .part > *')].map(el => {
+      const r = el.getBoundingClientRect(), line = el.matches('.part'), at = (up ? own.bottom - r.top : (line ? r.top : r.bottom) - own.top) / k - (line ? 0 : 14)
+      // the moment its place is free
+      return { el, line, seen: r.top / k < wide.b, when: Math.min(1 - COMES, (up ? 0 : LAG) + ROOMY * Math.acos(1 - 2 * clamp(at / far, 0, 1)) / Math.PI) }
+    })
+    box.style.willChange = 'clip-path'
+    // a row that fades on its own would come late
+    for (const { el, line } of [...moves, ...rows]) if (!line) { el.style.willChange = 'translate, opacity'; el.style.transition = 'none' }
+    // nobody waits for what is further down than one can see
+    let u = was ? Math.min(1, COMES * .96 + Math.max(0, ...rows.filter(r => r.seen).map(r => r.when))) : 0, v = (was ? -1 : 1) / FOLDS, goal = was, frame = 0, last = 0
+    function draw() {
+      const room = 1 - soft(u / (ROOMY + (up ? 0 : LAG)))
+      box.style.clipPath = `inset(${rise * room}px 0 ${grow * room}px round ${round})`
+      for (const { el, d, late } of moves) el.style.translate = `0 ${d * (1 - soft((u - late) / ROOMY))}px`
+      for (const { el, line, when } of rows) {
+        const a = (u - when) / COMES
+        if (line) el.style.setProperty('--in', soft(a))
+        else { el.style.opacity = soft(a); el.style.translate = `0 ${(up ? 20 : -20) * (1 - soft(a))}px` }
+      }
+      if (from !== low) roll.scrollTop = low + (from - low) * (1 - room)
+      return room
+    }
+    const clear = () => {
+      cancelAnimationFrame(frame)
+      run = box.$fold = null
+      box.style.clipPath = box.style.willChange = ''
+      for (const { el, line } of [...moves, ...rows]) { if (line) el.style.removeProperty('--in'); else el.style.opacity = el.style.translate = el.style.willChange = el.style.transition = '' }
+      if (!goal) { part.classList.remove('open'); roll.scrollTop = low }
+    }
+    function step(now) {
+      const dt = clamp((now - last) / 1000, .001, .034), to = (goal ? 1 : -1) / FOLDS, slip = Math.exp(-dt / .04)
+      last = now
+      // it never turns on the spot
+      const next = to + (v - to) * slip
+      u += (v + next) / 2 * dt
+      v = next
+      if (goal ? u >= 1 : u <= 0) return clear()
+      draw()
+      frame = requestAnimationFrame(step)
+    }
+    // the card goes away meanwhile, how much of it was still missing
+    box.$fold = () => { cancelAnimationFrame(frame); const left = grow * draw(); box.style.clipPath = ''; return left }
+    draw()
+    return { clear, to(on) { goal = on; if (still.peek()) return clear(); if (!frame) { last = performance.now(); frame = requestAnimationFrame(step) } } }
+  }
+  const turn = on => { if (run || on !== part.classList.contains('open')) (run ??= start()).to(on) }
+  // it is over at once, for one that is used again
+  turn.drop = () => run?.clear()
+  return turn
 }
 
 // ---- lists and small boxes swell out of what was pressed and get pulled back into it, every edge is a spring of its own

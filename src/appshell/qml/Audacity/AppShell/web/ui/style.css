@@ -621,6 +621,7 @@ input.typing::selection { background: transparent; color: transparent }
 
 .part { position: relative; padding: 30px 0 6px; max-width: 860px }
 .part + .part, .leaf > div > .part { border-top: 1px solid var(--line) }
+.folds .part + .part { border-color: color-mix(in srgb, var(--line) calc(var(--in, 1) * 100%), transparent) }
 .part h2 { font: 400 20px/1.2 var(--display); letter-spacing: calc(-.02em * var(--snug)); margin-bottom: 14px }
 .part .also { margin: 14px 2px 12px; color: var(--ink3); font-size: 13px }
 .entry { display: flex; align-items: center; justify-content: space-between; gap: 32px; min-height: 48px; padding: 6px 0 }
@@ -679,6 +680,8 @@ input.text::placeholder { color: var(--ink3) }
 .reveal.open { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition: grid-template-rows var(--slow) var(--ease), opacity var(--base) }
 /* once it is open nothing is cut off, rows on their way may still hang out below */
 .reveal.open > div { overflow: visible; transition: overflow 0s var(--slow) allow-discrete }
+/* fold() in kit.js moves this one */
+.reveal.folds, .reveal.folds > div { transition: none }
 .reveal .choices { padding: 14px 2px 6px }
 
 .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 250px)); gap: 20px; padding: 2px }

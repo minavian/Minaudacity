@@ -1,5 +1,5 @@
 import { h, effect, scope, engine, signal, untracked, animate, motion, emitPage, onCleanup } from './core.js'
-import { icon, button, slider, timeText, readTime, menu, levelOf, closePopups, clamp, roll, bloom, movesWindow, stir, goes, whole, FAINT, snug } from './kit.js'
+import { icon, button, slider, timeText, readTime, menu, levelOf, closePopups, clamp, roll, bloom, fold, movesWindow, stir, goes, whole, FAINT, snug } from './kit.js'
 import { row, switchRow, number, text, choices, cards, pick, part, path, segments, leaving } from './form.js'
 import { preferences, themes, CLIPS } from './prefs.js'
 
@@ -347,13 +347,14 @@ function briefParts({ model, m, split, sound, edges }, go) {
   const busy = { with: null }
   const choose = async () => { busy.with = model.files.$call('selectAny'); const f = await busy.with; if (f) m().$do('setFileDialogPath', f); busy.with = null }
   const name = text('Name', () => split() ? m()?.fileNamePrefix : m()?.filename, v => split() ? m().$put('fileNamePrefix', v) : m().$do('setFilename', v), { hint: 'Name', live: true, onenter: go })
-  return { more, busy,
-    deep: h('div.reveal', { class: () => more() ? 'open' : '', inert: () => !more() }, h('div', h('div.deep',
+  const deep = h('div.reveal.folds', { inert: () => !more() }, h('div', h('div.deep',
       part('What', row('Export', pick('What to export', () => m()?.processList, () => m()?.currentProcess, v => m().$do('setCurrentProcess', v))),
         switchRow('Number the files', () => m()?.includeNumbers, v => m().$put('includeNumbers', v), { when: split }),
         row('Format', pick('Format', () => m()?.formatsList, () => m()?.currentFormat, v => m().$do('setCurrentFormat', v))),
         row('Song details', h('button.btn.line', { onclick: () => m().$do('openMetadataDialog') }, 'Edit'), { when: () => m()?.hasMetadata })),
-      sound(), edges()))),
+      sound(), edges()))), turn = fold(deep)
+  effect(() => turn(more()))
+  return { more, busy, deep,
     // the whole line is the field, not only the bit under the letters
     name: h('div.name', { onpointerdown(e) { if (e.target === name || e.button) return; e.preventDefault(); name.focus(); name.setSelectionRange(name.value.length, name.value.length) } }, name, roll(() => now() ? '.' + now().title.toLowerCase() : '', () => formats.indexOf(now()))),
     pickers: h('div.pickers', segments('Format', formats, () => m()?.currentFormat, v => m().$do('setCurrentFormat', v)),

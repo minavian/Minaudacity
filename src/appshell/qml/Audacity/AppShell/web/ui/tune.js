@@ -1,10 +1,8 @@
 import { h, effect, scope, engine, signal, untracked, animate, motion, still } from './core.js'
-import { button, icon, menu, popup, popupOpen, closePopups, clamp, textField, words, tapped, movesWindow, levelOf, SPRING } from './kit.js'
+import { button, icon, menu, popup, popupOpen, closePopups, clamp, textField, words, tapped, movesWindow, levelOf, SPRING, face, playGlyph } from './kit.js'
 import { dispatch } from './actions.js'
 import { live } from './stage.js'
-import { playGlyph } from './deck.js'
 import { row, switchRow, number, pick } from './form.js'
-import { face } from './knob.js'
 import { wire, LOOKS } from './wire.js'
 import { BANDS, signed, shaper, setBand } from './bands.js'
 

@@ -1,5 +1,5 @@
 import { h, effect, each, engine, signal, untracked, onCleanup } from './core.js'
-import { icon, button, slider, toggle, menu, popup, engineMenu, textField, follow, timeParts, turn, words, timeText, readTime, TIME_FORMATS, clamp, prettyKeys } from './kit.js'
+import { icon, button, slider, toggle, menu, popup, engineMenu, textField, follow, timeParts, turn, words, timeText, readTime, TIME_FORMATS, clamp, prettyKeys, playGlyph } from './kit.js'
 import { action, dispatch } from './actions.js'
 import { live } from './stage.js'
 import { scope } from './core.js'
@@ -95,20 +95,6 @@ function clock() {
 const formats = (now, pick) => TIME_FORMATS.map((f, i) => ({ title: f.name, enabled: true, checked: untracked(now) === i, run: () => pick(i) }))
 
 // ---- play turns into pause, both halves move
-const SHAPES = {
-  play: ['M6.500 4.200 L11 7 L11 13 L6.500 15.800 Z', 'M11 7 L15.800 10 L15.800 10 L11 13 Z'],
-  pause: ['M5.500 4.500 L8.500 4.500 L8.500 15.500 L5.500 15.500 Z', 'M11.500 4.500 L14.500 4.500 L14.500 15.500 L11.500 15.500 Z']
-}
-export function playGlyph(goes) {
-  const glyph = icon('dot', 26)
-  glyph.innerHTML = '<path/><path/>'
-  glyph.style.cssText = 'fill:currentColor;stroke-width:1.300'
-  effect(() => {
-    const going = goes()
-    SHAPES[going ? 'pause' : 'play'].forEach((d, i) => { glyph.children[i].style.d = `path("${d}")` })
-  })
-  return glyph
-}
 // alone it only plays, a recording has its own button
 export function playButton(extra = {}, alone = false) {
   const goes = () => isPlaying() || !alone && isRecording() && !engine('api')?.recordingPaused
