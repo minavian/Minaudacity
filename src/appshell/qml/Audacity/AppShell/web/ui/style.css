@@ -455,6 +455,12 @@ input.typing::selection { background: transparent; color: transparent }
 .say .word { display: inline-block }
 .say .slot { display: inline-block; width: .7em; height: .7em; margin-left: .2em; vertical-align: -.09em }
 .say.go { top: 25% }
+/* who made it, w/ the first letter under the D. it comes last and is the first to leave */
+.simple .by { position: absolute; z-index: 2; left: clamp(28px, 6.4vw, 170px); bottom: clamp(26px, 5.6vh, 64px); font: 400 clamp(15px, 1.25vw, 22px)/1.4 var(--text); color: var(--ink2); white-space: nowrap; transition: opacity 420ms ease-out 520ms, transform 620ms var(--ease) 520ms; animation: by-in 700ms var(--ease) 900ms backwards }
+.simple:is(.up, .held, .taken) .by { pointer-events: none; opacity: 0; transform: translateY(.6em); transition-duration: 180ms, 260ms; transition-delay: 0ms }
+/* a very flat window has no room under the words */
+@media (min-aspect-ratio: 29/10) { .simple .by { display: none } }
+@keyframes by-in { from { opacity: 0; transform: translateY(.6em) } }
 
 .orb, .fall, .spin { position: absolute; left: 0; top: 0; width: 0; height: 0 }
 .orb { z-index: 5; transition: opacity var(--base) }
@@ -643,6 +649,7 @@ input.typing::selection { background: transparent; color: transparent }
 .index .glide { border-radius: 12px }
 .summary { display: grid; gap: 6px; color: var(--ink2); line-height: 1.55; max-width: 34ch }
 .summary strong { font-weight: 400; font-size: 17px; color: var(--ink); overflow-wrap: anywhere }
+.summary .by { margin-top: 14px; color: var(--ink); white-space: nowrap }
 .links { display: grid; justify-items: start; gap: 2px; margin-left: -14px }
 
 .part { position: relative; padding: 30px 0 6px; max-width: 860px }
