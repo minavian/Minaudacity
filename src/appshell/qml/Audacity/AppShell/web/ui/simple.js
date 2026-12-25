@@ -186,7 +186,8 @@ export function simplePage() {
     effects(),
     sound()))
   const floor = h('div.stage', st.head, st.area, side(true))
-  const page = h('main.simple' + (untracked(up) ? '.up.lies' : ''), floor, bars.canvas, start, dock, orb)
+  // named after its start from the first picture on, 'let go' showed through for a moment before
+  const page = h('main.simple.by-' + untracked(() => startOf(api()?.startAnimation)).value + (untracked(up) ? '.up.lies' : ''), floor, bars.canvas, start, dock, orb)
   // beside the tracks counts too
   floor.addEventListener('contextmenu', e => { if (docked && !e.defaultPrevented && !e.target.closest('.side')) { e.preventDefault(); around({}, { x: e.clientX, y: e.clientY }) } })
   // no bar here, every empty place around the tracks moves the window
