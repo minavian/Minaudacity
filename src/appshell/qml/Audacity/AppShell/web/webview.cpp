@@ -16,6 +16,7 @@
 #include <QFileInfo>
 #include <QQuickWindow>
 #include <QUrlQuery>
+#include <QVersionNumber>
 
 #include "webbridge.h"
 
@@ -43,6 +44,33 @@ static QString takeString(LPWSTR string)
 static LPCWSTR wide(const QString& string)
 {
     return reinterpret_cast<LPCWSTR>(string.utf16());
+}
+
+// windows sometimes points to a version that isn't there anymore, while a whole one lies next to it. empty when windows finds it by itself
+static QString webviewFolder()
+{
+    LPWSTR version = nullptr;
+    const bool found = SUCCEEDED(GetAvailableCoreWebView2BrowserVersionString(nullptr, &version)) && version;
+    CoTaskMemFree(version);
+    if (found) {
+        return QString();
+    }
+
+    QString best;
+    QVersionNumber newest;
+    for (const char* root : { "ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA" }) {
+        const QDir dir(qEnvironmentVariable(root) + "/Microsoft/EdgeWebView/Application");
+        for (const QString& name : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            const QVersionNumber number = QVersionNumber::fromString(name);
+            const QString folder = dir.filePath(name);
+            if (number > newest && QFile::exists(folder + "/msedgewebview2.exe") && QFile::exists(folder + "/EBWebView/x64/EmbeddedBrowserWebView.dll")) {
+                newest = number;
+                best = folder;
+            }
+        }
+    }
+    LOGW() << "webview2 isn't where windows says, using " << best;
+    return QDir::toNativeSeparators(best);
 }
 
 WebView::WebView(QQuickItem* parent)
@@ -264,8 +292,9 @@ void WebView::createWhenReady()
 
     QPointer<WebView> self(this);
 
+    const QString folder = webviewFolder();
     const HRESULT started = CreateCoreWebView2EnvironmentWithOptions(
-        nullptr, wide(QDir::toNativeSeparators(dataPath)), options.Get(),
+        folder.isEmpty() ? nullptr : wide(folder), wide(QDir::toNativeSeparators(dataPath)), options.Get(),
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [self, hwnd](HRESULT result, ICoreWebView2Environment* environment) -> HRESULT {
         if (!self) {

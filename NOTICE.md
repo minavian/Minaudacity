@@ -28,6 +28,7 @@ Audacity is a registered trademark of its owner. The name is used here only to s
 | Muse framework, in `muse/` | https://github.com/musescore/muse_framework | commit `dc29e8c4dde7bb7de379f74f19a71034e889099f` |
 | Dependency recipes, in `muse_deps/` | https://github.com/musescore/muse_deps | commit `bf433c8f4f6f9d9897aa78d9fddcb2bbd02e42dc`, unmodified |
 | Microsoft WebView2 SDK, used by the Windows build | https://www.nuget.org/packages/Microsoft.Web.WebView2 | 1.0.4370.26, unmodified |
+| Microsoft WebView2 Runtime, not included, the installer gets it from Microsoft on a PC that has none | https://go.microsoft.com/fwlink/?linkid=2124701 | a separate program under Microsoft's own terms |
 
 The Muse framework was a git submodule. It is now a normal folder here, since some of its files are changed.
 

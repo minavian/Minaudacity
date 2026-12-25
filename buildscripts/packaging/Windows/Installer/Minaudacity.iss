@@ -1,11 +1,14 @@
 ; one window, one button. makes build/installer/Minaudacity-Setup.exe out of the release install folder:
 ;   screen\make.bat     the window people see, see screen.cpp
 ;   ISCC.exe buildscripts\packaging\Windows\Installer\Minaudacity.iss
+; a windows w/o webview2 gets it downloaded from microsoft while installing
 ; only for the one who installs it, so windows doesn't ask for an admin
 
 #define Root "..\..\..\.."
 #define Files Root + "\build\release\install"
 #define Exe "Minaudacity4.exe"
+; microsoft's own link for the whole one, x64
+#define WebView "https://go.microsoft.com/fwlink/?linkid=2124701"
 #define Version GetVersionNumbersString(Files + "\bin\" + Exe)
 
 [Setup]
@@ -78,9 +81,46 @@ ClickFinish=
 [Code]
 var
   Screen: Longint;
+  Lacking: Boolean;
 
 function ShowScreen(Setup, App: String; Update: Integer): Integer;
   external 'ShowScreen@files:screen.dll stdcall setuponly delayload';
+function IsMicrosofts(FileName: String): Integer;
+  external 'IsMicrosofts@files:screen.dll stdcall setuponly delayload';
+function IsWindow(Wnd: Longint): Integer;
+  external 'IsWindow@user32.dll stdcall';
+
+{ where windows says it is, and where a whole one lies anyway, the app looks at the same places, see webviewFolder in webview.cpp }
+function Whole(Folder: String): Boolean;
+begin
+  Result := (Folder <> '') and FileExists(Folder + '\EBWebView\x64\EmbeddedBrowserWebView.dll') and FileExists(Folder + '\msedgewebview2.exe');
+end;
+
+function Noted(Root: Integer): Boolean;
+var
+  Folder: String;
+begin
+  Result := RegQueryStringValue(Root, 'SOFTWARE\Microsoft\EdgeUpdate\ClientState\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'EBWebView', Folder) and Whole(Folder);
+end;
+
+function LiesIn(Root: String): Boolean;
+var
+  Found: TFindRec;
+begin
+  Result := False;
+  Root := ExpandConstant(Root) + '\Microsoft\EdgeWebView\Application\';
+  if FindFirst(Root + '*', Found) then
+  try
+    repeat Result := Whole(Root + Found.Name) until Result or not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
+function Lacks: Boolean;
+begin
+  Result := not (Noted(HKLM32) or Noted(HKCU) or LiesIn('{commonpf32}') or LiesIn('{commonpf64}') or LiesIn('{localappdata}'));
+end;
 
 { somebody else's bin folder stays what it is }
 var
@@ -97,6 +137,7 @@ var
   App: String;
 begin
   Result := True;
+  Lacking := Lacks;
   Screen := StrToIntDef(ExpandConstant('{param:screen|0}'), 0);
   if WizardSilent then Exit;
   { an update stays where it is }
@@ -117,7 +158,35 @@ end;
 
 procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
 begin
-  if MaxProgress > 0 then Tell(Round(CurProgress / MaxProgress * 1000), 0);
+  if MaxProgress > 0 then Tell(Round(CurProgress / MaxProgress * 1000), Ord(Lacking));
+end;
+
+{ closing the window stops it }
+function OnLoad(const Url, FileName: String; const Progress, ProgressMax: Int64): Boolean;
+begin
+  if ProgressMax > 0 then Tell(Progress * 1000 div ProgressMax, 2);
+  Result := (Screen = 0) or (IsWindow(Screen) <> 0);
+end;
+
+procedure CurStepChanged(Step: TSetupStep);
+var
+  Code: Integer;
+  Part: String;
+begin
+  if (Step <> ssPostInstall) or not Lacking then Exit;
+  Tell(0, 2);
+  Part := ExpandConstant('{tmp}\webview2.exe');
+  try
+    DownloadTemporaryFile('{#WebView}', 'webview2.exe', '', @OnLoad);
+    if IsMicrosofts(Part) <> 1 then RaiseException('not signed by microsoft');
+  except
+    Log(GetExceptionMessage);
+    Tell(0, 4);
+    Exit;
+  end;
+  Tell(0, 3);
+  if not Exec(Part, '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then Log(Format('webview2 0x%x', [Code]));
+  if Lacks then Tell(0, 5);
 end;
 
 procedure CurPageChanged(Page: Integer);
