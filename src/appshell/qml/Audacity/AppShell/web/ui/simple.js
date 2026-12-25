@@ -90,6 +90,10 @@ const shown = signal(null)
 // ---- microphone, speakers and how loud both are
 function sound() {
   const level = () => item('action://record/level'), master = () => engine('master')
+  // the microphone is only told when someone asks, while recording nobody did and the bar stood still
+  const opened = signal(false)
+  effect(() => level()?.$do('listenMainAudioInput', opened() || isRecording()))
+  onCleanup(() => untracked(level)?.$do('listenMainAudioInput', false))
   const b = h('button.btn.quiet.loud', { class: () => shown() === 'sound' ? 'on' : '', 'aria-haspopup': 'dialog', 'aria-expanded': () => String(shown() === 'sound'), 'aria-label': 'Sound', 'data-tip': 'Microphone and speakers', onclick: open }, h('span', 'Sound'),
     h('div.meter', { 'aria-hidden': 'true' }, bar(() => isRecording() ? level()?.leftChannelPressure : Math.max(master()?.leftChannelPressure ?? -60, master()?.rightChannelPressure ?? -60))))
 
@@ -110,7 +114,7 @@ function sound() {
       // the device needs a moment to answer
       for (const wait of [60, 400, 900]) { await new Promise(ok => setTimeout(ok, wait)); await m.$call('load'); lists([...(m.items ?? [])]) }
     }, { two: true })
-    r?.$do('listenMainAudioInput', true)
+    opened(true)
     const s = scope(() => h('div.pop.ears', { role: 'dialog', 'aria-label': 'Sound' },
       h('div.line', icon('mic', 22), device('Microphone', 'recordingDeviceMenu')),
       h('div.how', h('div.meter', { 'aria-hidden': 'true' }, bar(() => r?.leftChannelPressure, () => r?.leftRecentPeak)),
@@ -118,7 +122,7 @@ function sound() {
       h('div.line', icon('sound', 22), device('Speakers', 'playbackDeviceMenu')),
       h('div.how', h('div.meter', { 'aria-hidden': 'true' }, bar(() => Math.max(master()?.leftChannelPressure ?? -60, master()?.rightChannelPressure ?? -60))),
         slider({ label: 'Speaker loudness', min: -60, max: 0, reset: 0, curve: 1.6, show: v => Math.round((v + 60) / .6) + '%', get: () => master()?.level ?? 0, set: v => master()?.$do('volumeLevelChangeRequested', v) }))))
-    popup(s.value, b, { side: 'end', dispose: s.dispose, onclose: () => { r?.$do('listenMainAudioInput', false); shown(null) } })
+    popup(s.value, b, { side: 'end', dispose: s.dispose, onclose: () => { opened(false); shown(null) } })
     shown('sound')
   }
   return b

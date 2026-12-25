@@ -207,5 +207,7 @@ void PlaybackToolBarRecordLevelItem::listenMainAudioInput(const bool listen)
         });
     } else {
         record()->audioInput()->recordSignalChanges().disconnect(this);
+        // the last level stayed up otherwise
+        resetAudioChannelsVolumePressure();
     }
 }

@@ -1,5 +1,5 @@
 import { h, effect, each, engine, onPage, onBatch, onCleanup, emitPage, signal, untracked, motion, still, animate } from './core.js'
-import { icon, button, slider, menu, engineMenu, textField, clamp, closePopups, popupOpen } from './kit.js'
+import { icon, button, slider, menu, engineMenu, textField, follow, clamp, closePopups, popupOpen } from './kit.js'
 import { action, dispatch } from './actions.js'
 import { chain } from './aperture.js'
 import { curve as along, PACE } from './move.js'
@@ -1828,7 +1828,7 @@ const dbText = v => v <= -60 ? '−∞' : (v > 0 ? '+' : v < 0 ? '−' : '') + M
 const panText = v => v === 0 ? 'Centre' : Math.abs(v) + (v < 0 ? ' left' : ' right')
 
 export function levelBar(value, hot) {
-  return h('i', { style: () => ({ '--l': clamp((value() + 60) / 60, 0, 1) }), class: () => hot?.() ? 'hot' : '' })
+  return follow(h('i', { class: () => hot?.() ? 'hot' : '' }), () => clamp((value() + 60) / 60, 0, 1))
 }
 
 // a round button that swaps its picture w/ a small turn
@@ -1897,7 +1897,7 @@ function headPanel({ simple, onmenu, heads, headList, tracks, resize, request, s
         h('button.flag', { 'data-tip': 'Solo', 'aria-pressed': () => String(!!t.solo), class: () => t.solo ? 'on' : '', onclick: () => t.$put('solo', !untracked(() => t.solo)) }, 'S')),
       h('div.level', { 'aria-hidden': 'true' },
         levelBar(() => t.leftChannelPressure ?? -60, () => t.leftChannelPressure >= -.1),
-        h('i', { style: () => ({ display: t.trackType === TYPE.stereo ? '' : 'none', '--l': clamp(((t.rightChannelPressure ?? -60) + 60) / 60, 0, 1) }), class: () => t.rightChannelPressure >= -.1 ? 'hot' : '' }))
+        follow(h('i', { style: () => ({ display: t.trackType === TYPE.stereo ? '' : 'none' }), class: () => t.rightChannelPressure >= -.1 ? 'hot' : '' }), () => clamp(((t.rightChannelPressure ?? -60) + 60) / 60, 0, 1)))
     ] : h('div.flags', h('button.flag', { onclick: () => model().$do('addLabelToSelection') }, 'Add label')),
     h('div.grip', {
       onpointerdown(e) { e.stopPropagation(); e.target.setPointerCapture(e.pointerId); e.target.$y = e.clientY; resize(id) },

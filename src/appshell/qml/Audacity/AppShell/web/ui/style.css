@@ -329,7 +329,7 @@ input.typing::selection { background: transparent; color: transparent }
 .flag.on { background: var(--ink); color: var(--stage); box-shadow: none }
 .head .level { position: absolute; right: 8px; top: 12px; bottom: 11px; display: flex; gap: 2px }
 .level i { width: 3px; border-radius: 2px; background: var(--press); overflow: hidden; position: relative }
-.level i::after { content: ''; position: absolute; inset: 0; border-radius: 2px; background: var(--ink); transform-origin: 50% 100%; transform: scaleY(var(--l, 0)); transition: transform 60ms linear }
+.level i::after { content: ''; position: absolute; inset: 0; border-radius: 2px; background: var(--ink); transform-origin: 50% 100%; transform: scaleY(var(--l, 0)) }
 .level i.hot::after { background: var(--signal) }
 .head .grip { position: absolute; left: 0; right: 0; bottom: -3px; height: 8px; cursor: ns-resize; z-index: 2 }
 .head.lifted { z-index: 5; background: var(--raise); border-radius: var(--r2) }
@@ -397,7 +397,7 @@ input.typing::selection { background: transparent; color: transparent }
 .out .facts { display: flex; align-items: center; gap: 2px; color: var(--ink2) }
 .meter { width: 220px; height: 18px; display: grid; align-content: center; gap: 3px; cursor: pointer }
 .meter i { display: block; height: 4px; border-radius: 2px; background: var(--press); position: relative; overflow: hidden }
-.meter i::before { content: ''; position: absolute; inset: 0; background: var(--ink); border-radius: 2px; transform: translateX(calc((var(--l, 0) - 1) * 100%)); transition: transform 60ms linear }
+.meter i::before { content: ''; position: absolute; inset: 0; background: var(--ink); border-radius: 2px; transform: translateX(calc((var(--l, 0) - 1) * 100%)) }
 .meter i::after { content: ''; position: absolute; top: 0; bottom: 0; width: 3px; border-radius: 2px; left: calc(var(--p, 0) * (100% - 3px)); background: var(--ink); opacity: var(--po, 0); transition: left 90ms linear }
 .meter i.hot::before, .meter i.hot::after { background: var(--signal) }
 .volume { display: flex; align-items: center; gap: 12px; width: 220px; --bg: var(--ground) }

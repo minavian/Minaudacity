@@ -1,7 +1,25 @@
-import { h, svg, effect, scope, animate, motion, engine, signal, untracked, spring, still, emitPage } from './core.js'
+import { h, svg, effect, scope, animate, motion, engine, signal, untracked, spring, still, onCleanup, emitPage } from './core.js'
 
 const layer = () => document.getElementById('layer')
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
+
+// a level bar goes after its value on every frame, up at once and down a bit softer, a css fade started over w/ every value and stayed behind
+export function follow(el, value) {
+  let at = 0, to = 0, last = 0, frame = 0
+  const step = now => {
+    at += (to - at) * (still.peek() ? 1 : 1 - Math.exp(-clamp(now - last, 1, 50) / (to > at ? 10 : 40)))
+    last = now
+    if (Math.abs(to - at) < .002) at = to
+    el.style.setProperty('--l', at.toFixed(4))
+    frame = at === to ? 0 : requestAnimationFrame(step)
+  }
+  effect(() => {
+    to = value()
+    if (to !== at && !frame) { last = performance.now(); frame = requestAnimationFrame(step) }
+  })
+  onCleanup(() => cancelAnimationFrame(frame))
+  return el
+}
 
 // ---- icons, 20px grid, round 1.5 strokes
 const ICONS = {

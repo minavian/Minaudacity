@@ -14,7 +14,8 @@
 namespace au::audio {
 namespace {
 constexpr double updatePeriod = 1 / 60.0;
-constexpr auto decayDbPerSecond = 36.0f;
+// was 36, the bar needed 1.7 s to come down and looked late
+constexpr auto decayDbPerSecond = 240.0f;
 constexpr int64_t MASTER_TRACK_ID = -2;
 }
 

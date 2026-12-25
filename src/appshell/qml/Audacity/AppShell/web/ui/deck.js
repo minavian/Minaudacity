@@ -1,5 +1,5 @@
 import { h, effect, each, engine, signal, untracked, onCleanup } from './core.js'
-import { icon, button, slider, toggle, menu, popup, engineMenu, textField, timeParts, turn, words, timeText, readTime, TIME_FORMATS, clamp, prettyKeys } from './kit.js'
+import { icon, button, slider, toggle, menu, popup, engineMenu, textField, follow, timeParts, turn, words, timeText, readTime, TIME_FORMATS, clamp, prettyKeys } from './kit.js'
 import { action, dispatch } from './actions.js'
 import { live } from './stage.js'
 import { scope } from './core.js'
@@ -141,7 +141,7 @@ function input() {
     const s = scope(() => h('div.pop', { style: { width: '290px' }, role: 'dialog', 'aria-label': 'Record level' },
       h('h3', 'Record level'),
       h('div.row', slider({ label: 'Record level', min: -60, max: 0, reset: 0, curve: 1.6, show: db, get: () => r.level, set: v => r.$put('level', v) }), h('span.num', { style: { width: '64px', textAlign: 'right' } }, () => db(r.level))),
-      h('div.meter', { style: { width: '100%', marginBottom: '10px' } }, bar(() => r.leftChannelPressure, () => r.leftRecentPeak), h('i', { style: () => r.recordingChannelsCount > 1 ? { '--l': unit(r.rightChannelPressure) } : { display: 'none' } })),
+      h('div.meter', { style: { width: '100%', marginBottom: '10px' } }, bar(() => r.leftChannelPressure, () => r.leftRecentPeak), follow(h('i', { style: () => ({ display: r.recordingChannelsCount > 1 ? '' : 'none' }) }), () => unit(r.rightChannelPressure))),
       h('div.row', h('span', 'Show level while not recording'), toggle('Show level while not recording', () => r.isMicMeteringOn, v => r.$put('isMicMeteringOn', v))),
       h('div.row', h('span', 'Hear the input'), toggle('Hear the input', () => r.isInputMonitoringOn, v => r.$put('isInputMonitoringOn', v)))))
     popup(s.value, b, { side: 'middle', dispose: s.dispose, onclose: () => r.$do('listenMainAudioInput', false) })
@@ -151,7 +151,7 @@ function input() {
 
 const unit = v => clamp(((v ?? -60) + 60) / 60, 0, 1)
 export function bar(level, peak) {
-  return h('i', { style: () => { const p = peak?.(); return { '--l': unit(level()), '--p': unit(p), '--po': p > -59 && p < 0 ? .9 : 0 } }, class: () => level() >= -.1 ? 'hot' : '' })
+  return follow(h('i', { style: () => { const p = peak?.(); return { '--p': unit(p), '--po': p > -59 && p < 0 ? .9 : 0 } }, class: () => level() >= -.1 ? 'hot' : '' }), () => unit(level()))
 }
 
 // ---- anything the person has added that has no place of its own
