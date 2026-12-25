@@ -622,6 +622,7 @@ input.typing::selection { background: transparent; color: transparent }
 .part { position: relative; padding: 30px 0 6px; max-width: 860px }
 .part + .part, .leaf > div > .part { border-top: 1px solid var(--line) }
 .part h2 { font: 400 20px/1.2 var(--display); letter-spacing: calc(-.02em * var(--snug)); margin-bottom: 14px }
+.part .also { margin: 14px 2px 12px; color: var(--ink3); font-size: 13px }
 .entry { display: flex; align-items: center; justify-content: space-between; gap: 32px; min-height: 48px; padding: 6px 0 }
 .entry .label { flex: 1 1 220px; min-width: 0 }
 .entry .label small { display: block; margin-top: 2px; font-size: 12px; color: var(--ink3); line-height: 1.45; max-width: 46ch }

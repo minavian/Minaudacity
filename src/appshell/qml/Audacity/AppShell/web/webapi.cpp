@@ -11,7 +11,9 @@
 #include <QQuickWindow>
 #include <qpa/qwindowsysteminterface.h>
 
+#include "framework/global/containers.h"
 #include "framework/global/settings.h"
+#include "framework/shortcuts/shortcutcontext.h"
 #include "framework/ui/signalcolor.h"
 #include "trackedit/trackedittypes.h"
 
@@ -19,6 +21,7 @@ using namespace au::appshell;
 
 static const muse::Settings::Key SIMPLE_KEY("appshell", "application/simpleMode");
 static const muse::Settings::Key START_KEY("appshell", "application/startAnimation");
+static const muse::Settings::Key DELETE_KEYS_KEY("appshell", "application/deleteKeysSplit");
 
 WebApi::WebApi(QObject* parent)
     : QObject(parent), muse::Contextable(muse::iocCtxForQmlObject(this))
@@ -39,7 +42,7 @@ void WebApi::init()
         emit audioChanged();
     });
 
-    shortcutsRegister()->shortcutsChanged().onNotify(this, [this]() { emit shortcutsChanged(); });
+    shortcutsRegister()->shortcutsChanged().onNotify(this, [this]() { splitDeleteKeys(); emit shortcutsChanged(); });
     uiConfiguration()->currentThemeChanged().onNotify(this, [this]() { emit themeChanged(); });
     uiConfiguration()->fontChanged().onNotify(this, [this]() { emit fontChanged(); });
     projectSceneConfiguration()->clipStyleChanged().onReceive(this, [this](auto) { emit themeChanged(); });
@@ -56,11 +59,60 @@ void WebApi::init()
 
     dispatcher()->reg(this, "toggle-history", [this]() { emit historyRequested(); });
 
+    splitDeleteKeys();
+
     emit shortcutsChanged();
     emit themeChanged();
     emit fontChanged();
     emit simpleChanged();
     emit startAnimationChanged();
+}
+
+// delete closes the gap and backspace leaves it, a setup saved before had both keys on one action. once only, after that it's up to them
+void WebApi::splitDeleteKeys()
+{
+    muse::settings()->setDefaultValue(DELETE_KEYS_KEY, muse::Val(false));
+    if (muse::settings()->value(DELETE_KEYS_KEY).toBool()) {
+        return;
+    }
+
+    static const std::string CLOSE("action://delete"), LEAVE("delete-leave-gap"), BACKSPACE("Backspace");
+    // the keys may be read a bit later than this starts, then it's called again
+    if (!shortcutsRegister()->shortcut(CLOSE).isValid()) {
+        return;
+    }
+
+    muse::settings()->setSharedValue(DELETE_KEYS_KEY, muse::Val(true));
+    trackeditConfiguration()->setDeleteBehavior(trackedit::DeleteBehavior::CloseGap);
+    trackeditConfiguration()->setCloseGapBehavior(trackedit::CloseGapBehavior::TrackRipple);
+
+    if (!muse::contains(shortcutsRegister()->shortcut(CLOSE).sequences, BACKSPACE)) {
+        return;
+    }
+
+    // all of them are saved, also the ones w/o a key, or a key somebody took away would be back
+    muse::shortcuts::ShortcutList list;
+    for (const muse::ui::UiAction& action : actionsRegister()->actionList()) {
+        if (action.scCtx == muse::shortcuts::CTX_DISABLED) {
+            continue;
+        }
+
+        muse::shortcuts::Shortcut shortcut = shortcutsRegister()->shortcut(action.code);
+        if (!shortcut.isValid()) {
+            shortcut.action = action.code;
+            shortcut.context = action.scCtx;
+        } else if (shortcut.action != action.code) {
+            // it only borrows the key of another one
+            continue;
+        }
+        if (action.code == CLOSE) {
+            muse::remove(shortcut.sequences, BACKSPACE);
+        } else if (action.code == LEAVE) {
+            shortcut.sequences.push_back(BACKSPACE);
+        }
+        list.push_back(shortcut);
+    }
+    shortcutsRegister()->setShortcuts(list);
 }
 
 void WebApi::onProjectChanged()

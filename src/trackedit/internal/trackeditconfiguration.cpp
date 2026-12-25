@@ -28,7 +28,7 @@ void TrackeditConfiguration::init()
         m_askBeforeConvertingToMonoOrStereoChanged.notify();
     });
 
-    muse::settings()->setDefaultValue(DELETE_BEHAVIOR, muse::Val(DeleteBehavior::NotSet));
+    muse::settings()->setDefaultValue(DELETE_BEHAVIOR, muse::Val(DeleteBehavior::CloseGap));
     muse::settings()->valueChanged(DELETE_BEHAVIOR).onReceive(nullptr, [this](const muse::Val&) {
         m_deleteBehaviorChanged.notify();
     });
@@ -38,7 +38,7 @@ void TrackeditConfiguration::init()
         m_rewindAfterDeletingAllChanged.notify();
     });
 
-    muse::settings()->setDefaultValue(CLOSE_GAP_BEHAVIOR, muse::Val(CloseGapBehavior::ClipRipple));
+    muse::settings()->setDefaultValue(CLOSE_GAP_BEHAVIOR, muse::Val(CloseGapBehavior::TrackRipple));
     muse::settings()->valueChanged(CLOSE_GAP_BEHAVIOR).onReceive(nullptr, [this](const muse::Val&) {
         m_closeGapBehaviorChanged.notify();
     });

@@ -23,6 +23,7 @@
 #include "projectscene/iprojectsceneconfiguration.h"
 #include "record/irecordcontroller.h"
 #include "trackedit/iprojecthistory.h"
+#include "trackedit/itrackeditconfiguration.h"
 
 namespace au::appshell {
 //! NOTE the few things the page needs that no view model has
@@ -60,6 +61,7 @@ class WebApi : public QObject, public muse::Contextable, public muse::async::Asy
     muse::GlobalInject<muse::ui::IUiConfiguration> uiConfiguration;
     muse::GlobalInject<projectscene::IProjectSceneConfiguration> projectSceneConfiguration;
     muse::GlobalInject<effects::IGainPreview> gainPreview;
+    muse::GlobalInject<trackedit::ITrackeditConfiguration> trackeditConfiguration;
 
     muse::ContextInject<muse::actions::IActionsDispatcher> dispatcher { this };
     muse::ContextInject<muse::ui::IUiActionsRegister> actionsRegister { this };
@@ -146,6 +148,7 @@ signals:
     void gainPreviewChanged();
 
 private:
+    void splitDeleteKeys();
     void onProjectChanged();
 
     int m_audioVersion = 0;

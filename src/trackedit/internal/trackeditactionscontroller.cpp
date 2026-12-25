@@ -639,9 +639,28 @@ muse::Defer TrackeditActionsController::rewindOnceAllIsDeleted()
     });
 }
 
+// a box drawn in the spectrum takes out only what's inside of it, that never makes a gap
+bool TrackeditActionsController::deleteSpectralSelection()
+{
+    const auto frequencySelection = frequencySelectionController()->frequencySelection();
+    if (frequencySelectionController()->showsSpectrogram(frequencySelection.trackId) && frequencySelection.isValid()) {
+        using namespace spectrogram;
+        if (const std::optional<SpectralEffect> effect = spectralEffectsRegister()->spectralEffect(SpectralEffectId::DeleteSelection)) {
+            dispatcher()->dispatch(effect->action);
+            return true;
+        }
+    }
+
+    return false;
+}
+
 void TrackeditActionsController::doGlobalDelete()
 {
     const muse::Defer rewind = rewindOnceAllIsDeleted();
+
+    if (deleteSpectralSelection()) {
+        return;
+    }
 
     const bool isTrackSelected = selectionController()->timeSelectionIsEmpty() && !selectionController()->selectedTracks().empty()
                                  && !selectionController()->hasSelectedClips() && !selectionController()->hasSelectedLabels();
@@ -683,47 +702,7 @@ void TrackeditActionsController::doGlobalDelete()
         }
     }
 
-    const auto frequencySelection = frequencySelectionController()->frequencySelection();
-    if (frequencySelectionController()->showsSpectrogram(frequencySelection.trackId) && frequencySelection.isValid()) {
-        using namespace spectrogram;
-        if (const std::optional<SpectralEffect> effect = spectralEffectsRegister()->spectralEffect(SpectralEffectId::DeleteSelection)) {
-            dispatcher()->dispatch(effect->action);
-            return;
-        }
-    }
-
-    if (!selectionController()->timeSelectionIsEmpty()) {
-        auto selectedTracks = selectionController()->selectedTracks();
-        secs_t selectedStartTime = selectionController()->dataSelectedStartTime();
-        secs_t selectedEndTime = selectionController()->dataSelectedEndTime();
-
-        dispatcher()->dispatch(RANGE_SELECTION_SPLIT_DELETE,
-                               ActionData::make_arg3<TrackIdList, secs_t, secs_t>(selectedTracks, selectedStartTime, selectedEndTime));
-
-        frequencySelectionController()->resetFrequencySelection();
-        return;
-    }
-
-    if (!clipsForInteraction().empty()) {
-        dispatcher()->dispatch(MULTI_CLIP_DELETE_CODE, ActionData::make_arg1(false));
-
-        return;
-    }
-
-    if (!labelsForInteraction().empty()) {
-        dispatcher()->dispatch(LABEL_DELETE_MULTI_CODE, ActionData::make_arg1(false));
-        return;
-    }
-
-    if (!selectionController()->selectedTracks().empty()) {
-        dispatcher()->dispatch(TRACK_DELETE);
-        return;
-    }
-
-    //: Title of an error dialog shown when an action requires selected audio
-    interactive()->errorSync(muse::trc("trackedit", "No audio selected"),
-                             //: Message of an error dialog shown when an action requires selected audio
-                             muse::trc("trackedit", "Select the audio to delete and try again."));
+    doGlobalDeleteLeaveGap();
 }
 
 void TrackeditActionsController::doGlobalCancel()
@@ -830,6 +809,10 @@ void TrackeditActionsController::doGlobalDeleteLeaveGap()
 {
     const muse::Defer rewind = rewindOnceAllIsDeleted();
 
+    if (deleteSpectralSelection()) {
+        return;
+    }
+
     if (!selectionController()->timeSelectionIsEmpty()) {
         auto selectedTracks = selectionController()->selectedTracks();
         secs_t selectedStartTime = selectionController()->dataSelectedStartTime();
@@ -852,7 +835,15 @@ void TrackeditActionsController::doGlobalDeleteLeaveGap()
         return;
     }
 
+    // backspace ends up here, on a whole track there is no gap to leave
+    if (!selectionController()->selectedTracks().empty()) {
+        dispatcher()->dispatch(TRACK_DELETE);
+        return;
+    }
+
+    //: Title of an error dialog shown when an action requires selected audio
     interactive()->errorSync(muse::trc("trackedit", "No audio selected"),
+                             //: Message of an error dialog shown when an action requires selected audio
                              muse::trc("trackedit", "Select the audio to delete and try again."));
 }
 

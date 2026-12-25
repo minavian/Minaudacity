@@ -96,6 +96,7 @@ private:
     void doGlobalCopy();
     void doGlobalCut();
     void doGlobalDelete();
+    bool deleteSpectralSelection();
     void doGlobalCancel();
     void doGlobalSplit();
     void doGlobalSplitIntoNewTrack();

@@ -107,7 +107,6 @@
     <SC>
         <key>action://delete</key>
         <seq>Del</seq>
-        <seq>Backspace</seq>
     </SC>
     <SC>
       <key>action://cancel</key>
@@ -363,6 +362,7 @@
     </SC>
     <SC>
         <key>delete-leave-gap</key>
+        <seq>Backspace</seq>
     </SC>
     <SC>
         <key>delete-per-clip-ripple</key>
