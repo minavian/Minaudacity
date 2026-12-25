@@ -173,8 +173,8 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     if (scene.some(l => l.automation)) wantGain(hover.clip && !hover.lane?.labels ? hover.clip : gainClip ?? scene.find(l => l.automation && l.clips.length)?.clips[0])
   }
 
-  // tracks share the height among them, the project gets its own heights back later
-  const fair = (n, taken = 0) => Math.round(clamp((H - 44 - taken) / n, 104, 270))
+  // tracks share the height among them, the project gets its own heights back later. the end of a sound doesn't lie under the round button
+  const fair = (n, taken = 0) => Math.round(clamp((H - TOP * 2 - taken) / n, 104, 270))
   function even() {
     const waves = scene.filter(l => !l.labels && l.state)
     if (!waves.length || !H) return
