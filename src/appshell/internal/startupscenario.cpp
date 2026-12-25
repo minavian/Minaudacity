@@ -36,7 +36,6 @@ using namespace au::project;
 
 static const muse::Settings::Key LAST_UPDATE_CHECK_DAY_KEY("appshell", "application/lastUpdateCheckRequestDay");
 
-static const muse::UriQuery FIRST_LAUNCH_SETUP_URI("audacity://firstLaunchSetup?floating=true");
 static const muse::Uri ALPHA_WELCOME_POPUP("audacity://alphaWelcomePopup");
 static const muse::UriQuery WELCOME_DIALOG_URI("audacity://welcomedialog");
 static const muse::Uri HOME_URI("audacity://home");
@@ -267,10 +266,9 @@ void StartupScenario::showStartupDialogsIfNeed(StartupModeType)
             configuration()->setWelcomeDialogLastShownVersion(configuration()->audacityVersion());
         };
 
+        // nothing is asked at the start, advanced mode asks when it is opened for the first time
         if (!configuration()->hasCompletedFirstLaunchSetup()) {
-            interactive()->open(FIRST_LAUNCH_SETUP_URI).then(this, [showWelcomePage](const muse::Val&, auto resolve) {
-                return resolve();
-            });
+            configuration()->setHasCompletedFirstLaunchSetup(true);
         } else {
             showWelcomePage();
         }

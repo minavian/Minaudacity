@@ -20,6 +20,7 @@
 using namespace au::appshell;
 
 static const muse::Settings::Key SIMPLE_KEY("appshell", "application/simpleMode");
+static const muse::Settings::Key GREETED_KEY("appshell", "application/greeted");
 static const muse::Settings::Key START_KEY("appshell", "application/startAnimation");
 static const muse::Settings::Key DELETE_KEYS_KEY("appshell", "application/deleteKeysSplit");
 
@@ -50,6 +51,8 @@ void WebApi::init()
     muse::settings()->valueChanged(muse::ui::SIGNAL_COLOR_KEY).onReceive(this, [this](const muse::Val&) { emit themeChanged(); });
     muse::settings()->setDefaultValue(SIMPLE_KEY, muse::Val(true));
     muse::settings()->valueChanged(SIMPLE_KEY).onReceive(this, [this](const muse::Val&) { emit simpleChanged(); });
+    muse::settings()->setDefaultValue(GREETED_KEY, muse::Val(false));
+    muse::settings()->valueChanged(GREETED_KEY).onReceive(this, [this](const muse::Val&) { emit greetedChanged(); });
     muse::settings()->setDefaultValue(START_KEY, muse::Val(std::string("hush")));
     muse::settings()->valueChanged(START_KEY).onReceive(this, [this](const muse::Val&) { emit startAnimationChanged(); });
     recordController()->isRecordingChanged().onNotify(this, [this]() { emit recordingChanged(); });
@@ -65,6 +68,7 @@ void WebApi::init()
     emit themeChanged();
     emit fontChanged();
     emit simpleChanged();
+    emit greetedChanged();
     emit startAnimationChanged();
 }
 
@@ -271,6 +275,16 @@ bool WebApi::simple() const
 void WebApi::setSimple(bool simple)
 {
     muse::settings()->setSharedValue(SIMPLE_KEY, muse::Val(simple));
+}
+
+bool WebApi::greeted() const
+{
+    return muse::settings()->value(GREETED_KEY).toBool();
+}
+
+void WebApi::setGreeted(bool greeted)
+{
+    muse::settings()->setSharedValue(GREETED_KEY, muse::Val(greeted));
 }
 
 QString WebApi::startAnimation() const

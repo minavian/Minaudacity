@@ -55,6 +55,7 @@ class WebApi : public QObject, public muse::Contextable, public muse::async::Asy
     Q_PROPERTY(QVariantList signalColors READ signalColors CONSTANT)
 
     Q_PROPERTY(bool simple READ simple WRITE setSimple NOTIFY simpleChanged)
+    Q_PROPERTY(bool greeted READ greeted WRITE setGreeted NOTIFY greetedChanged)
     Q_PROPERTY(QString startAnimation READ startAnimation WRITE setStartAnimation NOTIFY startAnimationChanged)
     Q_PROPERTY(bool recordingPaused READ recordingPaused NOTIFY recordingChanged)
     Q_PROPERTY(QVariantMap gainPreview READ gainPreviewState NOTIFY gainPreviewChanged)
@@ -107,6 +108,10 @@ public:
     bool simple() const;
     void setSimple(bool simple);
 
+    //! NOTE advanced mode asked its few questions already, the start asks nothing
+    bool greeted() const;
+    void setGreeted(bool greeted);
+
     //! NOTE how the sentence turns into the tracks in simple mode, the page knows the names, see starts.js
     QString startAnimation() const;
     void setStartAnimation(const QString& name);
@@ -146,6 +151,7 @@ signals:
     void themeChanged();
     void fontChanged();
     void simpleChanged();
+    void greetedChanged();
     void startAnimationChanged();
     void recordingChanged();
     void gainPreviewChanged();

@@ -15,6 +15,7 @@
 #include "au3-module-manager/ModuleManager.h"
 
 #include "framework/global/log.h"
+#include "framework/global/settings.h"
 #include "stringutils.h"
 
 #include <map>
@@ -27,6 +28,10 @@ void EffectsProvider::initOnce(const muse::modularity::ContextPtr& ctx, muse::II
                                muse::audioplugins::IRegisterAudioPluginsScenario& registerAudioPluginsScenario)
 {
     const auto doScanThirdPartyPlugins = [&interactive]() {
+        // simple mode asks nothing at the start, it can wait for a start in advanced mode
+        if (muse::settings()->value(muse::Settings::Key("appshell", "application/simpleMode")).toBool()) {
+            return false;
+        }
         auto ret = interactive.questionSync(muse::trc("appshell", "Validate audio plugins"),
                                             muse::trc(
                                                 "appshell",

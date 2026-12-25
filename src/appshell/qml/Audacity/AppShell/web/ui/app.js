@@ -183,6 +183,16 @@ effect(() => {
   untracked(() => show(plain ? 'simple' : p === PROJECT ? 'project' : 'home'))
 })
 
+// ---- advanced mode asks its few questions the first time it's there, once it stands still
+let greets = 0
+effect(() => {
+  const a = api()
+  clearTimeout(greets)
+  if (!connected() || !shell() || !a || a.simple || a.greeted !== false) return
+  const ask = () => { greets = 0; if (sheetOpen() || tuning.peek()) greets = setTimeout(ask, 600); else emitPage('page.open', 'audacity://firstLaunchSetup') }
+  greets = setTimeout(ask, still.peek() ? 0 : 700)
+})
+
 // ---- look
 const calmer = matchMedia('(prefers-reduced-motion: reduce)'), calm = signal(calmer.matches)
 calmer.addEventListener('change', () => calm(calmer.matches))

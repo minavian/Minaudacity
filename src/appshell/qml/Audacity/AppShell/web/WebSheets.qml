@@ -351,12 +351,10 @@ Item {
 
         QtObject {
             property var params: ({})
-            property FirstLaunchSetupModel setup: FirstLaunchSetupModel {}
             property AppearancePreferencesModel look: AppearancePreferencesModel {}
             property AccountModel account: AccountModel {}
 
             Component.onCompleted: {
-                setup.load()
                 look.init()
                 account.init()
             }

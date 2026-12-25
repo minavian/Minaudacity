@@ -1,7 +1,8 @@
-import { h, effect, scope, engine, signal, untracked, animate, motion, emitPage, onCleanup } from './core.js'
+import { h, effect, scope, engine, signal, untracked, animate, motion, emitPage, onCleanup, still } from './core.js'
+import { dispatch } from './actions.js'
 import { icon, button, slider, timeText, readTime, menu, levelOf, closePopups, clamp, roll, bloom, fold, movesWindow, stir, goes, whole, FAINT, snug } from './kit.js'
-import { row, switchRow, number, text, choices, cards, pick, part, path, segments, leaving } from './form.js'
-import { preferences, themes, CLIPS, FFMPEG, site } from './prefs.js'
+import { row, switchRow, number, text, choices, cards, picture, pick, part, path, segments, leaving } from './form.js'
+import { preferences, CLIPS, FFMPEG, site } from './prefs.js'
 
 // short questions take the place of the deck, long forms come in as a page
 
@@ -41,8 +42,7 @@ const plain = t => h('div.rich', String(t ?? '').split('\n').flatMap((l, i) => i
 // ---- one maker per dialog the engine asks for
 
 // the same questions in words anybody knows
-const PLAIN = { 'Mix down to mono': ['Fit it into this track?', 'Left and right become one sound, the same in both ears.'],
-  'Validate audio plugins': ['Set up your extra effects?', 'Some effects on this PC need a quick check before you can use them.'] }
+const PLAIN = { 'Mix down to mono': ['Fit it into this track?', 'Left and right become one sound, the same in both ears.'] }
 
 // leaving w/ something unsaved, this one comes out of the round button and stands in the middle
 const parting = p => !!(p.buttons?.includes(18) || p.customButtons?.some(b => b.buttonId === 18))
@@ -422,7 +422,6 @@ export function quickExport(model, { begin, back, end }) {
 
 // what simple mode answers by itself, nobody has to know about it
 const SETTLED = {
-  'audacity://firstLaunchSetup': o => { o.model.setup.$do('finish'); o.$do('accept') },
   'audacity://project/asklocationtype': o => o.$do('answer', { askAgain: true, locationType: 1 })
 }
 const settled = new Set()
@@ -506,21 +505,50 @@ function about({ model, close }) {
   })
 }
 
+// what a setup asks before anything is open elsewhere. simple mode never asks, these come w/ the first look at advanced mode.
+// a tap is the answer and brings the next one, the page behind already shows it
 function hello({ model, accept }) {
-  const l = () => model.look, a = () => model.account
-  const done = () => { model.setup.$do('finish'); accept() }
-  const el = page({
-    title: 'Hello', cls: '.hello',
-    side: h('div.summary', h('strong', 'Pick how it looks'), h('span', 'All of this can be changed later in Preferences.')),
-    actions: [act('Start', done, { main: true })],
-    body: [
-      part('Theme', themes(l), switchRow('Same as Windows', () => l()?.isFollowSystemTheme, v => l().$put('isFollowSystemTheme', v), { when: () => l()?.isFollowSystemThemeAvailable }),
-        switchRow('High contrast', () => l()?.highContrastEnabled, v => l().$put('highContrastEnabled', v))),
-      part('Clips', cards('Clip style', CLIPS, () => l()?.clipStyle, v => l().$do('setClipStyle', v))),
-      part('Cloud', row('audio.com', h('div.both', h('span.sample', () => a()?.isAuthorized ? a().displayName : ''), h('button.btn.line', { onclick: () => a().$do('openSignInDialog'), style: () => ({ display: a()?.isAuthorized ? 'none' : '' }) }, 'Sign in')), { note: 'Only needed to keep projects online or share a link. Everything else works without an account.' }))
-    ]
-  })
+  const l = () => model.look, a = () => model.account, at = signal(0), room = h('div.room')
+  const done = () => { engine('api').$put('greeted', true); accept() }
+  const windows = () => { const el = picture('light'), night = picture('dark'); night.classList.add('half'); el.append(night); return el }
+  const later = 'You can change it later in Preferences.'
+  const steps = [
+    ['Light or dark?', () => [h('p.rich', later), cards('Theme', [
+      ...untracked(() => (l()?.highContrastEnabled ? l().highContrastThemes : l()?.generalThemes) ?? []).map(t => /dark|black/i.test(t.codeKey) ? { title: 'Dark', value: t.codeKey, picture: 'dark' } : { title: 'Light', value: t.codeKey, picture: 'light' }),
+      ...untracked(() => l()?.isFollowSystemThemeAvailable) ? [{ title: 'Like Windows', value: 'windows', draw: windows }] : []
+    ], () => l()?.isFollowSystemTheme ? 'windows' : l()?.currentThemeCode, v => v === 'windows' ? l().$put('isFollowSystemTheme', true) : l().$put('currentThemeCode', v))]],
+    ['How should sounds look?', () => [h('p.rich', later), cards('Clip style', CLIPS, () => l()?.clipStyle, v => l().$do('setClipStyle', v))]],
+    ['Share your sounds online?', () => [h('p.rich', 'That goes over audio.com and needs an account there. Everything else works without one.'),
+      h('div.acts', act('Not now', done), act('Sign in', () => { done(); setTimeout(dispatch, 420, 'audacity://cloud/open-signin-dialog') }, { main: true }))]]
+  ]
+  const makes = i => scope(() => h('div.step', h('h2', steps[i][0]), steps[i][1]()))
+  let now = makes(0), timer = 0
+  room.append(now.value)
+  onCleanup(() => { clearTimeout(timer); now.dispose() })
+  const parts = el => [...el.children].flatMap(x => x.matches('.cards, .acts') ? [...x.children] : [x])
+  function go(i) {
+    clearTimeout(timer)
+    if (i === at.peek()) return
+    if (i >= steps.length || i === 2 && untracked(() => a()?.isAuthorized)) return done()
+    const d = i > at.peek() ? 1 : -1, old = now
+    old.value.inert = true
+    old.dispose()
+    parts(old.value).forEach((x, k) => animate(x, [{ opacity: getComputedStyle(x).opacity, transform: 'none' }, { opacity: 0, transform: `translateY(${-18 * d}px)` }], 170, { delay: k * 18, easing: motion.out, fill: 'both' }))
+    setTimeout(() => old.value.remove(), still.peek() ? 0 : 330)
+    now = makes(i)
+    room.append(now.value)
+    at(i)
+    parts(now.value).forEach((x, k) => animate(x, [{ opacity: FAINT, transform: `translateY(${26 * d}px)` }, { opacity: 1, transform: 'none' }], 520, { delay: 120 + k * 55, fill: 'backwards' }))
+    first(now.value).focus({ preventScroll: true })
+  }
+  const first = el => el.querySelector('.card[aria-checked=true]') ?? el.querySelector('.card, .acts .btn')
+  // long enough to see what it does
+  room.addEventListener('click', e => { if (!e.target.closest('.card')) return; clearTimeout(timer); timer = setTimeout(go, still.peek() ? 0 : 520, at.peek() + 1) })
+  const el = h('section.ask.mid.hello', { role: 'dialog', 'aria-modal': 'true', 'aria-label': () => steps[at()][0], tabindex: -1 }, room,
+    h('div.dots', steps.map(([title], i) => h('button', { 'aria-label': title, 'aria-current': () => at() === i ? 'step' : null, onclick: () => go(i) }, h('i')))),
+    button('close', 'Close', done, { cls: '.quiet.shut', size: 18 }))
   el.$cancel = done
+  el.$focus = () => first(now.value)
   return el
 }
 
