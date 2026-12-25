@@ -295,8 +295,8 @@ input.typing::selection { background: transparent; color: transparent }
 .heads .list { position: absolute; top: 44px; left: 0; right: 0; will-change: transform }
 .canvas { position: relative; flex: 1; min-width: 0 }
 .canvas canvas { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; touch-action: none }
-.playhead { position: absolute; left: 0; top: 0; bottom: 0; width: 1.5px; margin-left: -.75px; background: var(--signal); pointer-events: none; will-change: transform }
-.playhead::before { content: ''; position: absolute; left: 50%; top: 26px; width: 11px; height: 11px; margin-left: -5.5px; border-radius: 6px; background: var(--signal); transition: scale var(--base) var(--ease) }
+.playhead { position: absolute; left: 0; top: 0; bottom: 0; width: 1.5px; margin-left: -.75px; background: var(--needle, var(--signal)); pointer-events: none; will-change: transform }
+.playhead::before { content: ''; position: absolute; left: 50%; top: 26px; width: 11px; height: 11px; margin-left: -5.5px; border-radius: 6px; background: var(--on, var(--signal)); transition: scale var(--base) var(--ease) }
 .playhead.held::before { scale: 1.45 }
 .scrollbar { position: absolute; background: var(--ink); opacity: 0; border-radius: 3px; transition: opacity var(--base), width var(--base) var(--ease), height var(--base) var(--ease) }
 .canvas:hover .scrollbar { opacity: .2 }

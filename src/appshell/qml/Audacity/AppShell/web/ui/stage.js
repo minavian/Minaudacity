@@ -388,7 +388,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
   function colours() {
     const s = getComputedStyle(document.documentElement)
     const c = n => s.getPropertyValue(n).trim()
-    theme = { stage: c('--stage'), raise: c('--raise'), ink: c('--ink'), ink2: c('--ink2'), ink3: c('--ink3'), signal: c('--signal'), text: getComputedStyle(document.body).fontFamily, dark: !document.documentElement.classList.contains('light'), plain: !!untracked(() => engine('api')?.plainClips) }
+    theme = { stage: c('--stage'), raise: c('--raise'), ink: c('--ink'), ink2: c('--ink2'), ink3: c('--ink3'), signal: c('--signal'), pastel: c('--pastel'), text: getComputedStyle(document.body).fontFamily, dark: !document.documentElement.classList.contains('light'), plain: !!untracked(() => engine('api')?.plainClips) }
   }
 
   const ease = (now, to, k) => Math.abs(to - now) < .002 ? to : now + (to - now) * k
@@ -457,6 +457,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     g.beginPath(); g.rect(0, RULER, W, H - RULER); g.clip()
     const soften = 1 - Math.exp(-dt / 60)
     if (iris) lay(dt)
+    if (selection()) moving = true
     for (const l of scene) {
       const top = RULER + l.y - view.y
       if (top > H || top + l.h < RULER) continue
@@ -472,7 +473,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
       if (after(l, top, soften, time)) moving = true
     }
     silence()
-    if (selection()) moving = true
+    frequencies()
     leadIn()
     if (S) scales()
     if (guide !== null) {
@@ -508,7 +509,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
   let softMoving = false
   function softly(id, name, to, k) {
     let s = soft.get(id)
-    if (!s) { const at = bud.on || ajar < 1; soft.set(id, s = { sel: 0, hover: 0, rec: +at, ring: 0, in: still.peek() || !known || at ? 1 : 0 }); if (soft.size > 4000) soft.delete(soft.keys().next().value) }
+    if (!s) { const at = bud.on || ajar < 1; soft.set(id, s = { sel: 0, hover: 0, rec: +at, ring: 0, mark: 0, left: 0, right: 0, in: still.peek() || !known || at ? 1 : 0 }); if (soft.size > 4000) soft.delete(soft.keys().next().value) }
     const v = still.peek() ? to : ease(s[name], to, k)
     if (v !== s[name]) { s[name] = v; softMoving = true }
     return v
@@ -735,7 +736,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     const p = born.has(l.id) ? clamp((now - born.get(l.id)) / COME, 0, 1) : 1, e = 1 - (1 - p) ** 4
     if (p < 1) softMoving = true
     else born.delete(l.id)
-    const sel = softly('lane' + l.id, 'sel', l.selected || l.chosen ? 1 : 0, k)
+    const sel = softly('lane' + l.id, 'sel', l.selected && !simple || l.chosen ? 1 : 0, k)
     if (h1 < 1) return
     // it opens as one piece w/ the sound so far, what is still to come runs out to the right and turns into the area again
     if (bud.on) {
@@ -761,6 +762,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
       paintClip(l, c, x0, x1, y0, h1, k)
       if (by) g.restore()
     }
+    paintMark(l, y0, h1, now)
     // the track that would take the held files
     const drop = softly('drop' + l.id, 'hover', into === l.id ? 1 : 0, k)
     if (drop) { g.fillStyle = fade(theme.signal, .26 * drop); g.beginPath(); g.roundRect(PAD - 6 * drop, y0 - 3 * drop, W - PAD + 30, h1 + 6 * drop, simple ? 21 : 15); g.fill() }
@@ -784,7 +786,17 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     g.restore()
   }
 
-  function clipFace(l, c, x0, x1, y0, h1, k, sel) {
+  // the colours of what is picked: the pastel w/ the wave dark in it. a clip w/ a colour keeps its own, on light it needs a deeper one
+  const ON = '#161615'
+  function picks(c) {
+    const v = rgb(c.color), grey = theme.plain || Math.max(...v) - Math.min(...v) < 26
+    return grey ? [theme.pastel, ON] : theme.dark ? [c.color, ON] : [mix(`rgb(${v.map(v => v * v / 255).join()})`, ON, .18), '#ffffff']
+  }
+
+  const paperOf = (tone, over, fresh = 0) => mix(theme.stage, tone, theme.plain ? .1 + over * .05 + fresh * .1 : (theme.dark ? .17 : .52) + over * (theme.dark ? .07 : .12))
+
+  // only is the part of it that is drawn
+  function clipFace(l, c, x0, x1, y0, h1, k, sel, only) {
     const key = l.id + ':' + c.id
     const fresh = softly(key, 'rec', c.grows ? 1 : 0, k * .35)
     const tone = fresh ? mix(theme.plain ? theme.ink : c.color, theme.signal, fresh) : theme.plain ? theme.ink : c.color
@@ -797,10 +809,10 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     const w = Math.max(1.5, b - a)
     const grow = (1 - enter) * 8
     g.globalAlpha = enter * (c.dragged && !c.ghost ? .28 : 1) * (l.audible ? 1 : .45)
-    const paper = mix(theme.stage, tone, theme.plain ? .1 + over * .05 + fresh * .1 : (theme.dark ? .17 : .52) + over * (theme.dark ? .07 : .12))
-    const solid = theme.dark ? mix(tone, theme.ink, .3) : mix(tone, theme.ink, .86)
+    const paper = paperOf(tone, over, fresh)
+    const [solid, dark] = picks(c)
     const back = mix(mix(paper, solid, sel), theme.signal, ink ? ink.tone : 0)
-    const wave = mix(theme.dark ? mix(tone, theme.ink, .22) : mix(tone, theme.ink, .7), theme.stage, sel)
+    const wave = mix(theme.dark ? mix(tone, theme.ink, .22) : mix(tone, theme.ink, .7), dark, sel)
     g.save()
     g.beginPath()
     const r = Math.max(0, Math.min(simple ? 18 : 10, w / 2, h1 / 2)), tip = r * (1 - fresh * .8)
@@ -819,7 +831,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     const rec = clipInfo(l.id, c, engine('api')?.$p.audioVersion ?? 0)
     if (!rec.current) unread = true
     if (rec.ready && (w > 2 || c.grows)) {
-      const from = Math.max(a, 0), to = Math.min(b, W)
+      const from = Math.max(a, only?.from ?? 0, 0), to = Math.min(b, only?.to ?? W, W)
       const style = { wave, peak: mix(back, wave, .45), rms: action('toggle-rms-in-waveform')?.checked, clipping: action('toggle-clipping-in-waveform')?.checked ? .9999 : rec.lift && lift.on ? 1.0005 : 0, signal: theme.signal,
         lift: rec.lift && lift.tone > 0, more: mix(wave, mix(theme.signal, back, .25), lift.tone), less: mix(back, wave, .3 * lift.tone),
         rise: c.tip === undefined ? null : { x: x1, w: Math.max(6, .05 * view.zoom) * Math.max(.02, fresh) } }
@@ -828,6 +840,8 @@ export function stage({ simple = false, onmenu, opens } = {}) {
       if (to > from) for (const p of parts(l, rec.channels, y0 + strip, inner)) {
         if (p.kind === 'spectral') {
           drawSpectrogram(g, rec, p.ch, from, to, view, PAD, p.y, p.h + (strip ? 0 : 1), dpr)
+          // it hides what is under it
+          if (only) { g.fillStyle = fade(theme.signal, .34 * sel); g.fillRect(from, p.y, to - from, p.h + 1) }
           continue
         }
         const at = place(l)
@@ -839,7 +853,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     if (strip && w > 26) {
       g.font = '400 12px ' + face()
       g.textBaseline = 'middle'
-      g.fillStyle = mix(mix(back, theme.ink, .72), theme.stage, sel)
+      g.fillStyle = mix(mix(back, theme.ink, .72), dark, sel)
       const tx = Math.max(a, 0) + 10
       let extra = ''
       if (c.speed) extra += `   ${c.speed}%`
@@ -850,8 +864,11 @@ export function stage({ simple = false, onmenu, opens } = {}) {
         for (let i = 0; i < 3; ++i) { g.beginPath(); g.arc(Math.min(b, W) - 20 + i * 5, y0 + TITLE / 2 + 1, 1.3, 0, 7); g.fill() }
       }
     }
-    // here it can be picked up
-    if (simple && over && w > 70) { const wide = 22 + 14 * over; g.fillStyle = fade(wave, .4 * over); g.beginPath(); g.roundRect((Math.max(a, 0) + Math.min(b, W) - wide) / 2, y0 + 9, wide, 4, 2); g.fill() }
+    // here it can be picked up, not on a picked part, that one stays clean
+    if (simple && over && w > 70) {
+      const wide = 22 + 14 * over, x = (Math.max(a, 0) + Math.min(b, W) - wide) / 2, clean = X(band.a) < x + wide + 8 && X(band.b) > x - 8 ? 1 - markOf(l) : 1
+      g.fillStyle = fade(wave, .4 * over * clean); g.beginPath(); g.roundRect(x, y0 + 9, wide, 4, 2); g.fill()
+    }
     // the edge that would be grabbed
     if (hover.clip?.id === c.id && hover.edge || drag?.edge && drag.clip.id === c.id) {
       const left = (drag?.edge ?? hover.edge) === 'left'
@@ -967,7 +984,8 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     const piece = (a, b, x0, x1, y, h) => { const s0 = clamp(old(a), 0, W), s1 = clamp(old(b), 0, W); if (s1 - s0 > .5 && x1 - x0 > .2 && h > .2) g.drawImage(c.picture, s0 * scale, 0, (s1 - s0) * scale, c.picture.height, x0, y, x1 - x0, h) }
     const p = c.born ? (now - c.born) / (c.out ? SWEEP : CUT) : 0, e = inOut(p)
     const a = Math.max(c.a ?? 0, T(0)), b = Math.min(c.b ?? 0, T(W)), wide = Math.max(0, b - a) * view.zoom
-    if (!c.closes || c.opens) paintLane(l, top, k, now)
+    if (c.opens && c.closes) roomTill = X(a) + wide * e
+    if (!c.closes || c.opens) { paintLane(l, top, k, now); roomTill = Infinity }
     else {
       const x = X(a), gap = wide * (1 - e)
       g.save(); g.beginPath(); g.rect(0, top, x, l.h); g.clip(); paintLane(l, top, k, now); g.restore()
@@ -981,6 +999,10 @@ export function stage({ simple = false, onmenu, opens } = {}) {
       return true
     }
     g.save()
+    // in the middle of a clip the clip goes on under what comes or goes, there was a white hole before
+    const left = c.closes && l.clips.find(n => n.start < c.a - 1e-3 && n.end > c.a - 1e-3), right = left && l.clips.find(n => n.end > (c.opens ? c.b : c.a) + 1e-3 && n.start < (c.opens ? c.b : c.a) + 1e-3)
+    const under = right ? paperOf(theme.plain ? theme.ink : left.color, soft.get(l.id + ':' + left.id)?.hover ?? 0) : null
+    if (under && c.out) { g.fillStyle = under; g.fillRect(X(a) - 1, top + 3, wide * (1 - e) + 2, l.h - 6) }
     if (c.opens && c.closes) {
       // the old picture parts at the seam, what is new shows in between
       const x = X(a), gap = wide * e, end = Math.max(old(c.last), 0) + 2
@@ -990,11 +1012,12 @@ export function stage({ simple = false, onmenu, opens } = {}) {
       const s0 = clamp(old(a), 0, W), w = Math.min(end, W) - s0
       if (w > .5) g.drawImage(c.picture, s0 * scale, 0, w * scale, c.picture.height, x + gap, top, w, l.h)
       g.globalAlpha = 1 - e
-      g.fillRect(x, top, gap, l.h)
+      if (under) { g.fillStyle = under; g.fillRect(x - 1, top + 3, gap + 2, l.h - 6) }
+      else g.fillRect(x, top, gap, l.h)
     }
     else if (c.opens) { g.globalAlpha = 1 - e; piece(a, b, X(a), X(a) + wide, top, l.h) }
     else if (c.a === undefined) { g.globalAlpha = 1 - e; g.drawImage(c.picture, 0, top, W, l.h) }
-    else { swept(X(a), X(a) + wide, top, l.h, e, c.closes && c.sharp); piece(a, b, X(a), X(a) + wide, top, l.h) }
+    else { swept(X(a), X(a) + wide, top, l.h, e, c.closes && c.sharp && !under); piece(a, b, X(a), X(a) + wide, top, l.h) }
     g.restore()
     if (p >= 1) cuts.delete(l.id)
     return true
@@ -1188,6 +1211,8 @@ export function stage({ simple = false, onmenu, opens } = {}) {
   function paintLabels(l, top, k) {
     g.fillStyle = fade(theme.ink, .03)
     g.beginPath(); g.roundRect(PAD, top + 3, W - PAD + 30, l.h - 6, 12); g.fill()
+    const on = markOf(l), x0 = X(band.a) + .75, w = X(band.b) - .75 - x0
+    if (on && w > .5) { g.fillStyle = fade(theme.signal, (theme.dark ? .16 : .2) * on); g.beginPath(); g.roundRect(x0, top + 3, w, l.h - 6, Math.min(10, w / 2)); g.fill() }
     g.save()
     g.beginPath(); g.rect(0, top + 3, W, l.h - 6); g.clip()
     for (const c of l.clips) {
@@ -1219,55 +1244,87 @@ export function stage({ simple = false, onmenu, opens } = {}) {
   }
 
   // opens up where the pointer is, its edges run after the real ones, let go of it closes. -> still moving
-  const band = { a: 0, b: 0, on: 0, runs: [] }
+  const band = { a: 0, b: 0, on: 0 }
   function selection() {
     const t = tl()?.$p, a = t?.selectionStartTime, b = t?.selectionEndTime
-    const runs = []
-    // touching lanes read as one piece
-    if (b > a) for (const l of scene) {
-      if (!l.selected || l.gone) continue
-      const last = runs.at(-1)
-      if (last && Math.abs(last.y + last.h - l.y) < .5) last.h += l.h
-      else runs.push({ y: l.y, h: l.h })
-    }
-    const is = runs.length > 0, near = tau => still.peek() ? 1 : 1 - Math.exp(-tick / tau)
+    const is = b > a && scene.some(l => l.selected && !l.gone), near = tau => still.peek() ? 1 : 1 - Math.exp(-tick / tau)
     // what was cut out took its mark along
     if (!is && (!band.on || cuts.size)) { band.on = 0; return false }
     let moving = false
     const run = (from, to, k, unit) => { const v = from + (to - from) * k; if (Math.abs(to - v) * unit < .3) return to; moving = true; return v }
     if (is) {
-      if (!band.on) { band.a = band.b = hand && !cuts.size ? clamp(T(hand.x), a, b) : (a + b) / 2; band.runs = runs }
+      if (!band.on) { band.a = band.b = hand ? clamp(T(hand.x), a, b) : (a + b) / 2; if (cuts.size) { band.a = a; band.b = b } }
       const k = near(drag ? 26 : 70)
       band.a = run(band.a, a, k, view.zoom)
       band.b = run(band.b, b, k, view.zoom)
-      band.runs = band.runs.length === runs.length ? runs.map((r, i) => ({ y: run(band.runs[i].y, r.y, near(55), 1), h: run(band.runs[i].h, r.h, near(55), 1) })) : runs
+      for (const l of scene) if (!l.gone) softly('lane' + l.id, 'mark', l.selected ? 1 : 0, band.on ? near(55) : 1)
     }
     band.on = run(band.on, is ? 1 : 0, near(is ? 55 : 65), 40)
-    if (band.on) paintBand(t, is)
     return moving
   }
+  let roomTill = Infinity      // while the rest still makes room it ends there
+  const markOf = l => band.on * (soft.get('lane' + l.id)?.mark ?? 0)
 
-  function paintBand(t, is) {
+  // the picked part is a piece of its own, the pastel w/ the wave dark in it, round on all four corners
+  function paintMark(l, y0, h1, now) {
+    const on = markOf(l), x0 = X(band.a) + .75, x1 = Math.min(X(band.b), roomTill) - .75, w = x1 - x0
+    if (!on || w < .5 || x1 < 0 || x0 > W) return
+    g.save()
+    g.beginPath(); g.roundRect(x0, y0, w, h1, Math.max(0, Math.min(simple ? 18 : 10, w / 2, h1 / 2)))
+    // where there's no sound it is only a hint of it
+    g.fillStyle = fade(theme.signal, (theme.dark ? .16 : .2) * on)
+    g.fill()
+    g.clip()
+    for (const pass of [0, 1]) for (const c of l.clips) {
+      if ((c.ghost || c.selected ? 1 : 0) !== pass) continue
+      const by = slides.size ? slid(l.id + ':' + c.id, now) * view.zoom : 0, from = X(c.start) + by, to = Math.max(from + 3, X(endOf(c)) + by)
+      if (to < x0 || from > x1) continue
+      if (by) { g.save(); g.translate(by, 0) }
+      clipFace(l, c, from - by, to - by, y0, h1, 0, Math.max(on, soft.get(l.id + ':' + c.id)?.sel ?? 0), { from: x0 - by, to: x1 - by })
+      if (by) g.restore()
+    }
+    // the side that would be taken along
+    const taken = hover.zone === 'select' && hover.lane?.id === l.id ? hover.edge : null, near = still.peek() ? 1 : 1 - Math.exp(-tick / 60)
+    for (const side of ['left', 'right']) {
+      const v = softly('lane' + l.id, side, taken === side ? 1 : 0, near), tall = clamp(h1 / 3, 12, 44)
+      if (!v || w < 26) continue
+      g.fillStyle = fade(ON, .6 * v * on)
+      g.beginPath(); g.roundRect(side === 'left' ? x0 + 5 : x1 - 7.5, y0 + (h1 - tall) / 2, 2.5, tall, 1.25); g.fill()
+    }
+    g.restore()
+  }
+
+  // picked pitches, a frame inside of it
+  function frequencies() {
+    if (!band.on) return
     const x0 = X(band.a), x1 = X(band.b)
     if (x1 < 0 || x0 > W) return
-    for (const run of band.runs) {
-      const less = (1 - band.on) * run.h * .07
-      const y = RULER + run.y - view.y + 1 + less, hh = run.h - 2 - less * 2
+    for (const l of scene) if (l.selected && !l.gone) frequencyBand(l, x0, x1, (p, top, low) => {
       g.globalAlpha = band.on
-      g.fillStyle = fade(theme.ink, theme.dark ? .13 : .09)
-      g.beginPath(); g.roundRect(x0, y, Math.max(1, x1 - x0), hh, Math.min(10, (x1 - x0) / 2)); g.fill()
-      const over = hover.zone === 'select' ? hover.edge : null
-      for (const [x, side] of [[x0, 'left'], [x1, 'right']]) {
-        g.fillStyle = over === side || drag?.zone === 'select' ? theme.ink : fade(theme.ink, .55)
-        g.beginPath(); g.roundRect(x - .75, y + 9, 1.5, Math.max(4, hh - 18), 1); g.fill()
-      }
-    }
-    if (is) for (const l of scene) if (l.selected && !l.gone) frequencyBand(l, x0, x1, (p, top, low) => {
       g.strokeStyle = theme.ink
       g.lineWidth = 1.5
       g.beginPath(); g.roundRect(x0, top, x1 - x0, Math.max(3, low - top), Math.min(6, (x1 - x0) / 2, Math.max(1.5, (low - top) / 2))); g.stroke()
     })
     g.globalAlpha = 1
+  }
+
+  // over the picked part the playhead has the same colour, so in there it is as dark as the wave
+  let shade = ''
+  function shadeHead(x) {
+    let css = '', dot = ''
+    const within = band.on > .5 && x > X(band.a) + 1 && x < X(band.b) - 1
+    for (const l of scene) {
+      const c = l.gone || l.labels ? null : l.clips.find(c => x > X(c.start) + 1 && x < X(endOf(c)) - 1)
+      if (!c || !(within && markOf(l) > .5) && !(soft.get(l.id + ':' + c.id)?.sel > .5)) continue
+      const top = RULER + l.y - view.y + 3, low = top + l.h - 6, color = picks(c)[1]
+      css += `,var(--signal) ${top}px,${color} ${top}px,${color} ${low}px,var(--signal) ${low}px`
+      if (top < 14 && low > 14 && !RULER) dot = color
+    }
+    if (css === shade) return
+    shade = css
+    const put = (n, v) => v ? playhead.style.setProperty(n, v) : playhead.style.removeProperty(n)
+    put('--needle', css && `linear-gradient(var(--signal) 0px${css})`)
+    put('--on', dot)
   }
 
   function leadIn() {
@@ -1297,6 +1354,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
       if (left || turns) { x = to + (pos.fly.x - to) * left ** 3; softMoving = true } else pos.fly = null
     }
     if (iris?.paper) x = irisHead(x)
+    shadeHead(x)
     playhead.style.transform = `translateX(${x}px)`
     playhead.style.visibility = x < 4 || x > W || wet && !wet.line ? 'hidden' : 'visible'
     if (simple) budHead()
