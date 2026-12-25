@@ -242,6 +242,8 @@ input.typing::selection { background: transparent; color: transparent }
 .hub .glide { border-radius: 12px }
 .hub hr { margin: round(10px, var(--dp)) 12px }
 .hub .colors { padding: 8px 6px 2px 8px }
+/* who made it, in line w/ the words above */
+.hub .by { padding: 12px 12px 6px; color: var(--ink3); line-height: 1.4; white-space: nowrap }
 .hub .items > .item:first-of-type { margin-right: 0 }
 .hub:not(:has(.quick)) { padding-top: 46px }
 .quick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 0 10px 0 12px }
@@ -455,12 +457,6 @@ input.typing::selection { background: transparent; color: transparent }
 .say .word { display: inline-block }
 .say .slot { display: inline-block; width: .7em; height: .7em; margin-left: .2em; vertical-align: -.09em }
 .say.go { top: 25% }
-/* who made it, w/ the first letter under the D. it comes last and is the first to leave */
-.simple .by { position: absolute; z-index: 2; left: clamp(28px, 6.4vw, 170px); bottom: clamp(26px, 5.6vh, 64px); font: 400 clamp(15px, 1.25vw, 22px)/1.4 var(--text); color: var(--ink2); white-space: nowrap; transition: opacity 420ms ease-out 520ms, transform 620ms var(--ease) 520ms; animation: by-in 700ms var(--ease) 900ms backwards }
-.simple:is(.up, .held, .taken) .by { pointer-events: none; opacity: 0; transform: translateY(.6em); transition-duration: 180ms, 260ms; transition-delay: 0ms }
-/* a very flat window has no room under the words */
-@media (min-aspect-ratio: 29/10) { .simple .by { display: none } }
-@keyframes by-in { from { opacity: 0; transform: translateY(.6em) } }
 
 .orb, .fall, .spin { position: absolute; left: 0; top: 0; width: 0; height: 0 }
 .orb { z-index: 5; transition: opacity var(--base) }

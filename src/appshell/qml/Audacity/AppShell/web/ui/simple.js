@@ -10,7 +10,6 @@ import { drip } from './drip.js'
 import { STARTS, startOf } from './starts.js'
 import { whole } from './letters.js'
 import { sheetOpen } from './sheets.js'
-import { mina } from './mina.js'
 
 // only a record button, then only the tracks, everything else waits behind the round button
 
@@ -168,7 +167,7 @@ export function simplePage() {
   const slot = h('span.slot'), word = (w, i) => h('span.word', { style: { '--i': i } }, w)
   const say = h('h1.say', { 'aria-label': 'Drop audio in, or press record' }, h('span.row', word('Drop', 0), ' ', word('audio', 1), ' ', word('in,', 2)), h('span.row.low', word('or', 3), ' ', word('press', 4), slot))
   const let_ = h('h1.say.go', { 'aria-hidden': 'true' }, h('span.row', word('Let', 0), ' ', word('go.', 1)))
-  const start = h('section.start', say, let_), by = h('p.by', 'Made simple by ', mina())
+  const start = h('section.start', say, let_)
 
   // ---- the button, one element for its whole life
   const halo = h('i.halo'), core = h('i.core')
@@ -187,7 +186,7 @@ export function simplePage() {
     effects(),
     sound()))
   const floor = h('div.stage', st.head, st.area, side(true))
-  const page = h('main.simple' + (untracked(up) ? '.up.lies' : ''), floor, bars.canvas, start, dock, orb, by)
+  const page = h('main.simple' + (untracked(up) ? '.up.lies' : ''), floor, bars.canvas, start, dock, orb)
   // beside the tracks counts too
   floor.addEventListener('contextmenu', e => { if (docked && !e.defaultPrevented && !e.target.closest('.side')) { e.preventDefault(); around({}, { x: e.clientX, y: e.clientY }) } })
   // no bar here, every empty place around the tracks moves the window
@@ -239,7 +238,7 @@ export function simplePage() {
     docked = is
     page.classList.toggle('up', is)
     floor.inert = dock.inert = !is
-    start.inert = by.inert = is
+    start.inert = is
     if (first || calm) { put(); if (!is && !calm) style.enter(); return }
     // the ring breathes at rest, it calms down from where it is
     if (is && big > 1) halo.animate([{ scale: big }, { scale: 1 }], { duration: 360, easing: motion.ease })
