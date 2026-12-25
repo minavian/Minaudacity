@@ -6,6 +6,7 @@
 *.jpg -text
 *.icns -text
 *.wav -text
+*.webm -text
 *.au -text
 *.ico -text
 # and weird stuff in lib-src
