@@ -650,6 +650,9 @@ document.addEventListener('pointerdown', e => {
     return
   }
   const anchor = open[0].anchor
+  // the one next to it takes this one over, see popup()
+  const other = e.button ? null : e.target.closest?.('[aria-haspopup]')
+  if (other && other !== anchor && other.parentElement === anchor?.parentElement && other.parentElement.matches('.ends')) return closePopups(1)
   closePopups()
   // same button again only closes it
   if (anchor && anchor.contains?.(e.target)) { e.stopPropagation(); e.preventDefault(); swallow = anchor }
@@ -750,7 +753,18 @@ export function popup(el, at, { side = 'start', onclose, dispose, level = 0, ent
     const d = next ? anchor.getBoundingClientRect().left - heir.anchor.getBoundingClientRect().left : 0
     unfold(el, next && !d ? mine.top : (from.t + from.b) / 2, over && word, next && d ? 26 * Math.sign(d) : 0, asks ? 90 : 0)
     if (next) {
-      const old = heir.el.querySelector('.items'), wideOld = boxOf(heir.el).width
+      let old = heir.el.querySelector('.items')
+      const was = boxOf(heir.el), wideOld = was.width
+      // another kind of box, what was in it keeps its look while it goes
+      if (heir.el.className !== el.className) {
+        const all = h('div', { class: heir.el.className }, ...heir.el.childNodes), f = () => all.remove()
+        Object.assign(all.style, { position: 'absolute', left: ROOM + 'px', bottom: ROOM + 'px', width: wideOld + 'px', height: was.height + 'px', background: 'none', maxHeight: 'none' })
+        all.dataset.gone = ''
+        all.inert = true
+        el.append(all)
+        animate(all, [{ opacity: 1 }, { opacity: 0 }], 90, { easing: 'linear', fill: 'forwards' }).finished.then(f, f)
+        old = null
+      }
       if (old) {
         Object.assign(old.style, { position: 'absolute', left: ROOM + 6 + 'px', top: ROOM + 6 + 'px', width: wideOld - 12 + 'px' })
         old.dataset.gone = ''

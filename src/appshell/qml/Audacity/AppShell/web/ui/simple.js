@@ -1,8 +1,8 @@
 import { h, effect, engine, signal, untracked, animate, motion, still, onCleanup, emitPage, scope } from './core.js'
-import { icon, button, slider, menu, popup, clamp, prettyKeys, popupOpen, turn, movesWindow } from './kit.js'
+import { icon, button, slider, menu, popup, closePopups, clamp, prettyKeys, popupOpen, turn, movesWindow } from './kit.js'
 import { dispatch, does } from './actions.js'
 import { stage, live, addTrack } from './stage.js'
-import { side, historyOpen } from './side.js'
+import { side, effectItems } from './side.js'
 import { item, isRecording, playButton, bar, PLAY } from './deck.js'
 import { pick } from './form.js'
 import { rain } from './drop.js'
@@ -84,10 +84,13 @@ function clock() {
   return el
 }
 
+// which one of the two next to each other is open
+const shown = signal(null)
+
 // ---- microphone, speakers and how loud both are
 function sound() {
   const level = () => item('action://record/level'), master = () => engine('master')
-  const b = h('button.btn.quiet.loud', { 'aria-label': 'Sound', 'data-tip': 'Microphone and speakers', onclick: open }, h('span', 'Sound'),
+  const b = h('button.btn.quiet.loud', { class: () => shown() === 'sound' ? 'on' : '', 'aria-haspopup': 'dialog', 'aria-expanded': () => String(shown() === 'sound'), 'aria-label': 'Sound', 'data-tip': 'Microphone and speakers', onclick: open }, h('span', 'Sound'),
     h('div.meter', { 'aria-hidden': 'true' }, bar(() => isRecording() ? level()?.leftChannelPressure : Math.max(master()?.leftChannelPressure ?? -60, master()?.rightChannelPressure ?? -60))))
 
   async function open() {
@@ -115,7 +118,8 @@ function sound() {
       h('div.line', icon('sound', 22), device('Speakers', 'playbackDeviceMenu')),
       h('div.how', h('div.meter', { 'aria-hidden': 'true' }, bar(() => Math.max(master()?.leftChannelPressure ?? -60, master()?.rightChannelPressure ?? -60))),
         slider({ label: 'Speaker loudness', min: -60, max: 0, reset: 0, curve: 1.6, show: v => Math.round((v + 60) / .6) + '%', get: () => master()?.level ?? 0, set: v => master()?.$do('volumeLevelChangeRequested', v) }))))
-    popup(s.value, b, { side: 'end', dispose: s.dispose, onclose: () => r?.$do('listenMainAudioInput', false) })
+    popup(s.value, b, { side: 'end', dispose: s.dispose, onclose: () => { r?.$do('listenMainAudioInput', false); shown(null) } })
+    shown('sound')
   }
   return b
 }
@@ -123,7 +127,7 @@ function sound() {
 function around(z, at, time, more) {
   const add = { title: 'Add track', enabled: !untracked(isRecording), run: addTrack }
   // the first track is number 0
-  if (z.track !== undefined) return menu([does('Effects', '', { enabled: true, run: () => effectsOpen(true) }), '-', add, does('Duplicate', 'track-duplicate'), does('Delete track', 'track-delete')], at)
+  if (z.track !== undefined) return menu([{ title: 'Effects', enabled: true, subitems: effectItems(false) }, '-', add, does('Duplicate', 'track-duplicate'), does('Delete track', 'track-delete')], at)
   if (z.clip && !z.clip.selected && !z.lane.selected) z.lane.host.items.$do('selectClip', z.clip.key)
   // nothing under the pointer, nothing to cut
   const t = engine('timeline')?.$p, on = z.clip || z.lane?.selected && t?.selectionEndTime > t?.selectionStartTime
@@ -135,7 +139,19 @@ function around(z, at, time, more) {
   ], at, more)
 }
 
-const effectsOpen = on => { historyOpen(false); engine('effectsSection')?.$put('showEffectsSection', on) }
+function effects() {
+  const open = e => { menu(effectItems(), b, { side: 'end', cls: '.fxs', focusFirst: !e?.detail, onclose: () => shown(null) }); shown('effects') }
+  const b = h('button.btn.quiet', { class: () => shown() === 'effects' ? 'on' : '', 'aria-haspopup': 'menu', 'aria-expanded': () => String(shown() === 'effects'), onclick: open }, icon('effects'), h('span', 'Effects'))
+  // the shortcut for the panel of advanced mode opens this one here, the panel stays how it was
+  let was
+  effect(() => {
+    const s = engine('effectsSection'), on = s?.showEffectsSection
+    if (on === undefined || was === undefined || on === was) { was ??= on; return }
+    s.$put('showEffectsSection', was)
+    untracked(() => shown() === 'effects' ? closePopups() : tracks() > 0 && !isRecording() && open())
+  })
+  return b
+}
 
 export function simplePage() {
   let style = null      // how the start turns into the tracks, see starts.js
@@ -163,9 +179,9 @@ export function simplePage() {
     () => new DOMMatrixReadOnly(getComputedStyle(disc).transform).a)
   onCleanup(play.stop)
   const dock = h('footer.dock', clock(), home, play.el, h('div.ends',
-    h('button.btn.quiet', { class: () => engine('effectsSection')?.showEffectsSection ? 'on' : '', 'aria-pressed': () => String(!!engine('effectsSection')?.showEffectsSection), onclick: () => effectsOpen(!engine('effectsSection')?.$p.showEffectsSection) }, icon('effects'), h('span', 'Effects')),
+    effects(),
     sound()))
-  const floor = h('div.stage', st.head, st.area, side())
+  const floor = h('div.stage', st.head, st.area, side(true))
   const page = h('main.simple' + (untracked(up) ? '.up.lies' : ''), floor, bars.canvas, start, dock, orb)
   // beside the tracks counts too
   floor.addEventListener('contextmenu', e => { if (docked && !e.defaultPrevented && !e.target.closest('.side')) { e.preventDefault(); around({}, { x: e.clientX, y: e.clientY }) } })

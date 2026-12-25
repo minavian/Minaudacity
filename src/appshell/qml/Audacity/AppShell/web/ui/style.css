@@ -172,6 +172,13 @@ input.typing::selection { background: transparent; color: transparent }
 .cut { display: flex; white-space: pre }
 .cut > :first-child { overflow: hidden; min-width: 0 }
 .cut > .long { mask-image: linear-gradient(to left, transparent, #000 18px) }
+/* effects of simple mode, what it does below its name */
+.menu.fxs { width: round(256px, var(--dp)); padding: round(8px, var(--dp)); border-radius: 22px }
+.menu.fxs .item { height: round(44px, var(--dp)); padding: 0 round(14px, var(--dp)); border-radius: 14px; font-size: 14px }
+.menu.fxs .item:has(> .key:not(:empty)) { flex-direction: column; align-items: stretch; justify-content: center; gap: round(1px, var(--dp)); height: round(56px, var(--dp)) }
+.menu.fxs .item:has(> .key:not(:empty)) > span:nth-child(2) { flex: none; line-height: round(20px, var(--dp)) }
+.menu.fxs .item .key:not(:empty) { padding: 0; font-size: 12px; line-height: round(17px, var(--dp)) }
+.fxs .glide { border-radius: 14px }
 .menu .head { padding: 8px 10px 4px; color: var(--ink3); font-size: 11.5px }
 .pop { position: fixed; padding: 18px; border-radius: 20px; background: var(--raise); --bg: var(--raise); transition: background var(--base) }
 .pop .row { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 34px }
@@ -436,19 +443,6 @@ input.typing::selection { background: transparent; color: transparent }
 .simple .playhead::before { top: 8px }
 .simple .side > div { border: 0; padding: 0 16px 16px 24px }
 .simple .side header { height: 56px; margin-bottom: 4px; padding-right: 38px }
-.simple .side header h2 { margin: 0 }
-.side .scroll:has(> .easy) { margin-left: -12px; padding-left: 12px }
-.easy { position: relative; margin: 6px 0 10px -12px }
-.easy button { position: relative; display: block; width: 100%; padding: 9px 12px 10px; text-align: left; border-radius: var(--r2); transition: opacity var(--base) }
-.easy button b { display: block; font: 400 16px/1.25 var(--text); transition: transform var(--base) var(--ease) }
-.easy button span { display: block; font-size: 12.5px; color: var(--ink3); transition: transform var(--base) var(--ease) }
-.easy button:hover b, .easy button:hover span, .easy button:focus-visible b, .easy button:focus-visible span { transform: translateX(4px) }
-.easy button:active b { transform: translateX(4px) scale(.985) }
-.easy button:disabled { opacity: .4; pointer-events: none }
-.easy .glide { border-radius: var(--r2) }
-.easy ~ .kept { margin-top: 26px }
-.side .scroll + .btn.line { flex: none; align-self: flex-start; margin-top: 12px }
-.kept .btn.line { display: none }
 .rain { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3 }
 
 .start { position: absolute; inset: 0; z-index: 2; pointer-events: none }
@@ -499,6 +493,7 @@ input.typing::selection { background: transparent; color: transparent }
 .time s { text-decoration: none }
 .time .small { font-size: .5em; color: var(--ink3); letter-spacing: calc(-.02em * var(--snug)) }
 .dock .ends { display: flex; align-items: center; gap: 6px }
+.dock .ends .btn.on { background: var(--hover); color: var(--ink) }
 .dock .ends .btn { height: 44px; padding: 0 18px; font-size: 14px }
 .loud .meter { width: 54px; height: auto; pointer-events: none }
 .loud .meter i { height: 6px; border-radius: 3px }
