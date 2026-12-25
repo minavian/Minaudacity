@@ -486,7 +486,7 @@ input.typing::selection { background: transparent; color: transparent }
 .dock .play.going { border-radius: 18px }
 .dock .wet .play { border-radius: 50%; color: var(--on-pastel); transition-duration: 90ms }
 .time { display: flex; align-items: baseline; font: 300 clamp(40px, 4.6vw, 68px)/1 var(--display); letter-spacing: calc(-.05em * var(--snug)) }
-.time b { font-weight: 300; min-width: .56em; text-align: center }
+.time b { flex: none; width: .585em; font-weight: 300; text-align: center }
 .time b, .digits b { position: relative }
 .time i, .digits i { display: inline-block; font-style: normal }
 .time i[data-gone], .digits i[data-gone] { position: absolute; left: 0; right: 0; top: 0 }

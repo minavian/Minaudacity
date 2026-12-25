@@ -449,13 +449,15 @@ function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
   function widen(at) {
     if (kept) return
     st.transform = 'none'
-    const r = el.getBoundingClientRect(), pad = parseFloat(getComputedStyle(el).paddingTop), scrolled = el.scrollTop
+    const r = el.getBoundingClientRect(), own = getComputedStyle(el), scrolled = el.scrollTop
+    // every side has its own, or what is in it jumps when it settles
+    const [top, right, bottom, left] = ['Top', 'Right', 'Bottom', 'Left'].map(k => parseFloat(own['padding' + k]))
     kept = Object.fromEntries(OWN.map(k => [k, st[k]]))
     el.$box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
     const more = Math.max(0, at.r - at.l - r.width), deep = Math.max(0, at.b - at.t - r.height), ROOM = whole(24)
     Object.assign(st, {
       left: r.left - ROOM + 'px', top: r.top - ROOM + 'px', width: r.width + ROOM * 2 + more + 'px', height: r.height + ROOM * 2 + deep + 'px', maxWidth: 'none', maxHeight: 'none',
-      padding: `${pad + ROOM}px ${pad + ROOM + more}px ${pad + ROOM + deep}px ${pad + ROOM}px`, transformOrigin: '50% 50%', transition: 'none', willChange: 'transform, clip-path', borderRadius: '0'
+      padding: `${top + ROOM}px ${right + ROOM + more}px ${bottom + ROOM + deep}px ${left + ROOM}px`, transformOrigin: '50% 50%', transition: 'none', willChange: 'transform, clip-path', borderRadius: '0'
     })
     el.scrollTop = scrolled
   }
@@ -765,7 +767,7 @@ export function popup(el, at, { side = 'start', onclose, dispose, level = 0, ent
   let morph = null
   if (enter) enter(el)
   else {
-    const spot = source(el, at, anchor, side), from = spot(), take = heir?.morph.state()
+    const spot = source(el, at, anchor, side), from = spot(), take = heir?.morph.state(), first = next && heir.el.firstElementChild?.getBoundingClientRect()
     heir?.kill()
     morph = swell(el, spot, { take: next ? { ...take, now: { ...take.now, p: 100 } } : take, anchor, over, word: over && word, lid: !!anchor && side !== 'beside' && !next, faint: !anchor })
     const d = next ? anchor.getBoundingClientRect().left - heir.anchor.getBoundingClientRect().left : 0
@@ -780,6 +782,9 @@ export function popup(el, at, { side = 'start', onclose, dispose, level = 0, ent
         all.dataset.gone = ''
         all.inert = true
         el.append(all)
+        // it goes on from where it was
+        const now = all.firstElementChild?.getBoundingClientRect()
+        if (first && now) { all.style.left = ROOM + first.left - now.left + 'px'; all.style.bottom = ROOM - first.top + now.top + 'px' }
         animate(all, [{ opacity: 1 }, { opacity: 0 }], 90, { easing: 'linear', fill: 'forwards' }).finished.then(f, f)
         old = null
       }
@@ -788,6 +793,8 @@ export function popup(el, at, { side = 'start', onclose, dispose, level = 0, ent
         old.dataset.gone = ''
         old.inert = true
         el.append(old)
+        const now = old.getBoundingClientRect()
+        if (first) { old.style.left = ROOM + 6 + first.left - now.left + 'px'; old.style.top = ROOM + 6 + first.top - now.top + 'px' }
         const f = () => old.remove()
         animate(old, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-16 * Math.sign(d)}px)` }], 80, { easing: 'linear', fill: 'forwards' }).finished.then(f, f)
       }
@@ -831,8 +838,9 @@ export function popup(el, at, { side = 'start', onclose, dispose, level = 0, ent
   return p
 }
 
-// takes the push over from the card
+// takes the push over from the card, only signs do, words would shake
 function lands(el, home) {
+  if (el.textContent.trim()) return
   const w = home.r - home.l, t = home.b - home.t
   animate(el, [{ transform: 'none' }, { transform: `scale(${1 + 3 / w},${1 - 2.4 / t})`, offset: .3 }, { transform: `scale(${1 - 1 / w},${1 + 1 / t})`, offset: .62 }, { transform: 'none' }], 300, { easing: 'ease-out' })
 }
