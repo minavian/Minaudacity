@@ -797,44 +797,34 @@ input.text::placeholder { color: var(--ink3) }
 .tagged .tag { padding: 4px 12px; border-radius: 13px; font: 400 15px/1.2 var(--display); white-space: pre; cursor: text; transition: background var(--fast) }
 .tagged .tag:hover { background: var(--hover) }
 .tagged .edit { width: 84px; text-align: center; border-radius: 14px; font-size: 15px }
-/* the faders of the eq, it needs more room than one line */
+/* the sound itself for the eq, it needs more room than one line */
 :root .tune.tune.eq, :root.tall { --tall: clamp(196px, 27vh, 280px) }
 .simple > .stage { transition: bottom 460ms var(--ease) }
 .tall .simple > .stage { bottom: var(--tall) }
 .deck { transition: height 460ms var(--ease) }
 .tall .deck { height: var(--tall) }
 .tune.split .wire > .bob { visibility: hidden }
-.tune:not(.split) .faders { visibility: hidden }
-.faders { position: absolute; inset: 0; touch-action: none; cursor: pointer }
-.faders.held, .fader.held .bob i { cursor: grabbing }
-.fader { position: absolute; left: 0; top: 0; width: 0; height: 100% }
-.fader .rail { position: absolute; left: -2px; top: calc(var(--mid) - var(--half)); width: 4px; height: calc(var(--half) * 2); border-radius: 2px; background: color-mix(in srgb, var(--ink) 13%, transparent); transform: scaleY(0); transition: transform 420ms var(--ease) }
-.fader .fill { position: absolute; left: 0; top: 50%; width: 4px; border-radius: 2px; background: var(--signal) }
-.fader .bob { top: var(--mid) }
-.fader .bob i { left: -12px; top: -12px; width: 24px; height: 24px; transition: scale var(--slow) var(--ease), box-shadow var(--fast), left var(--slow) var(--ease), top var(--slow) var(--ease), width var(--slow) var(--ease), height var(--slow) var(--ease) }
-.fader.lit .bob i { scale: 1.12 }
-.fader.held .bob i { scale: 1.2 }
-.fader > .tagged { top: calc(var(--mid) - var(--half) - 27px); opacity: 0; transition: opacity 260ms }
-.fader .tag { padding: 4px 8px; font-size: 15px }
-.fader .tag.none { color: var(--ink3) }
-.fader .edit { width: 62px }
-.fader .edit:focus { box-shadow: none }
-.fader > b { position: absolute; left: 0; top: calc(var(--mid) + var(--half) + 15px); transform: translateX(-50%); font: 400 12.5px/1.2 var(--text); white-space: nowrap; color: var(--ink2); pointer-events: none; opacity: 0; transition: opacity 260ms, color var(--fast) }
-.fader.lit > b, .tight .near > b { color: var(--ink) }
-.fader.here .rail { transform: none }
-.fader.here > :is(.tagged, b) { opacity: 1 }
+.tune:not(.split) .bands { visibility: hidden }
+.bands { position: absolute; inset: 0; touch-action: none; cursor: ns-resize }
+.bands canvas { left: 0 }
+.band { position: absolute; left: 0; top: 0; width: 0; height: 100% }
+.band .grip { position: absolute; left: 0; top: var(--mid); width: 0; height: 0; outline: none }
+.band > .tagged { top: calc(var(--mid) - var(--half) - 24px); opacity: 0; pointer-events: none; transition: opacity 260ms }
+.band .tag { padding: 4px 8px; font-size: 15px }
+.band.none .tag { color: var(--ink3) }
+.band .edit { width: 62px }
+.band .edit:focus { box-shadow: none }
+.band > b { position: absolute; left: 0; top: calc(var(--mid) + var(--half) + 14px); transform: translateX(-50%); font: 400 12.5px/1.2 var(--text); white-space: nowrap; color: var(--ink2); pointer-events: none; opacity: 0; transition: opacity 260ms, color var(--fast) }
+.band.lit > b, .tight .near > b, .band.lit .tag { color: var(--ink) }
+.band.here > :is(.tagged, b) { opacity: 1; pointer-events: auto }
+.band:not(.here) .grip { display: none }
 /* all of them in a row */
-.tight .bob i { left: -8px; top: -8px; width: 16px; height: 16px }
-.tight .fader:not(.near) > .tagged { opacity: 0; pointer-events: none }
-.tight .fader:not(.near):not(:nth-child(3n+4)) > b, .tight .fader.beside:not(.near) > b { opacity: 0 }
-.scale { position: absolute; right: calc(100% + 6px); top: 0; width: 40px; font-size: 11.5px; line-height: 14px; text-align: right; color: var(--ink3); pointer-events: none }
-.scale span { position: absolute; right: 0; top: calc(var(--mid) - 7px) }
-.scale span:nth-child(1) { top: calc(var(--mid) - var(--half) - 34px) }
-.scale span:nth-child(2) { top: calc(var(--mid) - var(--half) - 7px) }
-.scale span:nth-child(4) { top: calc(var(--mid) + var(--half) - 7px) }
-.scale span:nth-child(5) { top: calc(var(--mid) + var(--half) + 15px) }
-.tune.waits .scale { opacity: 0 }
-.scale { transition: opacity 300ms 200ms }
+.tight .band:not(.near) > .tagged { opacity: 0; pointer-events: none }
+.tight .band:not(.near):not(:nth-child(3n+5)) > b, .tight .band.beside:not(.near) > b { opacity: 0 }
+.units { position: absolute; right: calc(100% + 6px); top: 0; width: 40px; font-size: 11.5px; line-height: 14px; text-align: right; color: var(--ink3); pointer-events: none; transition: opacity 300ms 200ms }
+.units span { position: absolute; right: 0; top: calc(var(--mid) - var(--half) - 31px) }
+.units span:last-child { top: calc(var(--mid) + var(--half) + 14px) }
+.tune.waits .units { opacity: 0 }
 @media (max-width: 1040px) {
   :root .tune.tune.eq, :root.tall { --tall: clamp(236px, 36vh, 300px) }
   .tune.eq .strip { grid-template: 60px minmax(0, 1fr) / minmax(0, 1fr) auto; padding: 0 18px 0 26px; row-gap: 0 }

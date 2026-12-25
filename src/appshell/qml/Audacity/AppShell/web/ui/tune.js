@@ -6,12 +6,12 @@ import { playGlyph } from './deck.js'
 import { row, switchRow, number, pick } from './form.js'
 import { face } from './knob.js'
 import { wire, LOOKS } from './wire.js'
-import { BANDS, signed, faders, setBand } from './bands.js'
+import { BANDS, signed, shaper, setBand } from './bands.js'
 
 // amplify, eq, noise reduction and pitch: one line w/ one ball on it, in place of what is at the bottom of the window.
 // what was tapped curls up, falls down there and lands on the line, the swing of that brings in the rest.
 // done throws the ball up into the sound, pulling it all down calls it off, everything exact is behind the dots.
-// for the eq the ball turns into ten faders, see bands.js
+// for the eq the ball turns into the sound itself, see bands.js
 
 const api = () => engine('api')
 const FALL = 4000                     // px/s², how heavy the ball is
@@ -97,7 +97,7 @@ function key(e, reached) {
   else a.nudge(e.key)
 }
 
-// all 31 faders, stays for the next time
+// all 31 bands, stays for the next time
 const full = signal(localStorage.getItem('eq31') === '1')
 let kept = JSON.parse(localStorage.getItem('eqSet') || '[]')
 
@@ -118,8 +118,8 @@ function control(kind, from) {
   const bob = h('div.bob', { role: 'slider', tabindex: 0, 'aria-label': k.name, 'aria-valuemin': k.min, 'aria-valuemax': k.max }, h('i'))
   const tag = h('button.tag.num', { tabindex: -1, 'aria-label': 'Type a value', onclick: type })
   const tagged = h('div.tagged', tag)
-  const colors = { ink: '', faint: '', tint: '', until: 0 }
-  const deck = eq ? faders({ goals, wake: () => wake(), ready: () => phase === 'on' && !!untracked(m), onset: slide }) : null
+  const colors = { ink: '', faint: '', tint: '', full: '', pastel: '', until: 0 }
+  const deck = eq ? shaper({ goals, colors, wake: () => wake(), ready: () => phase === 'on' && !!untracked(m), onset: slide, onlit: name => note(name || (goals.some(v => Math.abs(v) > .04) ? '' : 'Pull a part of your sound up or down')) }) : null
   const line = h('div.wire', canvas, eq ? deck.el : [h('div.sides', { 'aria-hidden': 'true' }, k.sides.map(s => h('span', s))), tagged], bob)
   let was = false
   const changed = () => me.ending ? was : was = !!m() && (eq ? (m().bandsModel?.$rows ?? []).some(r => Math.abs(r.dbGain) > .04) : kind === 'noise' ? true : !k.same(m()[k.key]))
@@ -163,7 +163,7 @@ function control(kind, from) {
 
   function read() {
     const c = getComputedStyle(el), ink = c.getPropertyValue('--ink')
-    Object.assign(colors, { tint: c.getPropertyValue('--signal'), ink: `color-mix(in srgb, ${ink} 34%, transparent)`, faint: `color-mix(in srgb, ${ink} 13%, transparent)` })
+    Object.assign(colors, { tint: c.getPropertyValue('--signal'), full: ink, pastel: c.getPropertyValue('--pastel'), ink: `color-mix(in srgb, ${ink} 34%, transparent)`, faint: `color-mix(in srgb, ${ink} 13%, transparent)` })
   }
   read()
 
@@ -221,7 +221,7 @@ function control(kind, from) {
     string.from = ball.x
     reach = 1
     el.classList.remove('waits')
-    if (eq) { el.classList.add('split'); deck.split() }
+    if (eq) { el.classList.add('split'); deck.grow() }
     const w = Math.max(string.w, 1), after = d => still.peek() ? 0 : d / 2300 * 1000
     // everything comes in when the swing gets there
     const letters = [...S.name.children]
@@ -257,7 +257,7 @@ function control(kind, from) {
       string.reach = reach
       calm ? string.still() : string.swing(dt, clamp(ball.x, 0, string.w), ball.dip)
       ball.y = ball.dip
-      if (eq) moves = deck.step(dt, calm, string) || moves
+      if (eq) moves = deck.step(dt, calm) || moves
       const rests = Math.abs(to - ball.x) < .05 && Math.abs(ball.vx) < 2 && Math.abs(ball.dip) < .05 && Math.abs(ball.vdip) < 3
       if (rests) { ball.x = to; ball.vx = ball.dip = ball.vdip = 0 }
       if (!rests || Math.abs(pull.to - pull.y) > .05 || Math.abs(pull.v) > 2 || !string.calm) moves = true
@@ -314,7 +314,7 @@ function control(kind, from) {
   }
   const showAll = v => { full(v); localStorage.setItem('eq31', v ? '1' : '0'); deck.show(v) }
   if (eq) deck.show(full.peek())
-  // one fader is moved
+  // one part is pulled
   function slide(i, db, base, done, alone) {
     setBand(i, db, base, goals, alone)
     wake()
@@ -536,6 +536,14 @@ function control(kind, from) {
     await untracked(m).$call('stopPreview')
     if (!me.ending && heard.peek()) play()
   }
+  // while it plays the wave is what is heard right then
+  async function follows() {
+    while (heard.peek() && !me.ending) {
+      const at = untracked(() => api()?.playPosition) ?? 0
+      if (!rendering) { const v = await untracked(m)?.$call('soundOf', at - .04, at + .06); if (heard.peek()) deck.sound(v, true) }
+      await new Promise(ok => setTimeout(ok, 34))
+    }
+  }
   me.listen = () => {
     if (!untracked(m) || !learnt.peek() || rendering) return
     if (heard.peek()) { heard(false); untracked(m).$do('stopPreview') } else play()
@@ -566,6 +574,7 @@ function control(kind, from) {
       f.$call('fromPitchModel').then(v => { known.notes = (v ?? []).map(x => ({ title: x.text, value: x.value })) })
       f.$call('useSBSMSEnabled').then(v => { known.best = !!v })
     }
+    if (eq) f.$call('soundOf', -1, -1).then(v => { if (!me.ending) deck.sound(v) })
     if (kind === 'noise') { if (untracked(() => f.reduction) < 1) f.$put('reduction', 12); findNoise() }
     wake()
   }
@@ -581,10 +590,12 @@ function control(kind, from) {
         const same = now.length === kept.length && now.every((v, i) => Math.abs(v - kept[i]) < .35)
         now.forEach((v, i) => { goals[i] = same ? kept[i] : v })
         deck.count(now.length)
+        untracked(() => deck.mark())
       } else { const v = f[k.key]; f.canClip; if (!held) wanted(v) }
       wake()
     }),
     effect(() => { const on = m()?.isPreviewing; if (on === false && !swaps) heard(false) }),
+    eq && effect(() => { const on = heard(); untracked(() => { deck.plays(on); if (on) follows() }) }),
     effect(() => { api()?.dark; api()?.signalColor; api()?.highContrast; colors.until = performance.now() + 700; wake() })
   ]
   const patience = setTimeout(() => { if (!me.o) me.leave(false) }, 6000)
@@ -623,7 +634,7 @@ function control(kind, from) {
       animate(S.pane, [{ opacity: 1 }, { opacity: 0 }], 160, { fill: 'forwards' })
       return wake()
     }
-    if (eq) { phase = 'join'; deck.join(() => { el.classList.remove('split'); ball.x = string.w / 2; ball.y = ball.vx = 0; up() }); return wake() }
+    if (eq) { phase = 'join'; deck.shrink(() => { el.classList.remove('split'); ball.x = string.w / 2; ball.y = ball.vx = 0; up() }); return wake() }
     up()
   }
   // up into the sound that was changed
@@ -660,7 +671,7 @@ function control(kind, from) {
     dead = true
     cancelAnimationFrame(frame); frame = -1
     clearTimeout(patience); clearTimeout(later); clearTimeout(hint)
-    for (const f of ends) f?.()
+    for (const f of ends) if (f) f()
     live.fns.delete(place)
     watch.disconnect()
     s.dispose()

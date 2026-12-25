@@ -6,6 +6,8 @@
 #include "effects/builtin/view/builtineffectmodel.h"
 #include "../common/params.h"
 
+#include <QVariantList>
+
 namespace au::effects {
 class GraphicEq;
 class GraphicEqBandsModel;
@@ -22,6 +24,9 @@ public:
     GraphicEqBandsModel* bandsModel() const;
     double minDbGain() const;
     double maxDbGain() const;
+
+    // how loud the sound is from deep to high, dB, nothing given means all that is picked
+    Q_INVOKABLE QVariantList soundOf(double from = -1.0, double to = -1.0) const;
 
 signals:
     void bandsModelChanged();

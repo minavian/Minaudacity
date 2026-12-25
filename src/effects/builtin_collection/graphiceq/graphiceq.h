@@ -16,5 +16,7 @@ public:
     ComponentInterfaceSymbol GetSymbol() const override;
 
     int GetOptions() const;
+
+    using EqualizationBase::inputTracks;
 };
 }
