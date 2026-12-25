@@ -393,7 +393,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
   function colours() {
     const s = getComputedStyle(document.documentElement)
     const c = n => s.getPropertyValue(n).trim()
-    theme = { stage: c('--stage'), raise: c('--raise'), ink: c('--ink'), ink2: c('--ink2'), ink3: c('--ink3'), signal: c('--signal'), pastel: c('--pastel'), text: getComputedStyle(document.body).fontFamily, dark: !document.documentElement.classList.contains('light'), plain: !!untracked(() => engine('api')?.plainClips) }
+    theme = { stage: c('--stage'), raise: c('--raise'), ink: c('--ink'), ink2: c('--ink2'), ink3: c('--ink3'), signal: c('--signal'), pastel: c('--pastel'), deep: c('--deep'), text: getComputedStyle(document.body).fontFamily, dark: !document.documentElement.classList.contains('light'), plain: !!untracked(() => engine('api')?.plainClips) }
   }
 
   const ease = (now, to, k) => Math.abs(to - now) < .002 ? to : now + (to - now) * k
@@ -798,6 +798,22 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     return grey ? [theme.pastel, ON] : theme.dark ? [c.color, ON] : [mix(`rgb(${v.map(v => v * v / 255).join()})`, ON, .18), '#ffffff']
   }
 
+  // what a preview adds to it, halfway between the piece and its wave so it stands out from both
+  const lum = v => v.map(x => (x /= 255) <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4).reduce((s, x, i) => s + x * [.2126, .7152, .0722][i], .05)
+  const halves = new Map()
+  function between(solid, dark) {
+    const key = solid + dark + theme.deep
+    if (halves.has(key)) return halves.get(key)
+    const v = rgb(solid), goal = Math.sqrt(lum(v) * lum(rgb(dark)))
+    // a deep rose, not a grey one and not a red one, that looks like an error
+    const full = dark === ON ? rgb(solid === theme.pastel ? theme.deep : solid).map(x => (x / 255) ** 1.4 * 255) : v, bright = lum(full) > goal
+    const at = t => mix(`rgb(${full.join()})`, bright === (dark === ON) ? dark : solid, t)
+    let a = 0, b = 1
+    for (let i = 0; i < 12; ++i) { const t = (a + b) / 2; if (lum(rgb(at(t))) > goal === bright) a = t; else b = t }
+    halves.set(key, at(a))
+    return at(a)
+  }
+
   const paperOf = (tone, over, fresh = 0) => mix(theme.stage, tone, theme.plain ? .1 + over * .05 + fresh * .1 : (theme.dark ? .17 : .52) + over * (theme.dark ? .07 : .12))
 
   // only is the part of it that is drawn
@@ -818,6 +834,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     const [solid, dark] = picks(c)
     const back = mix(mix(paper, solid, sel), theme.signal, ink ? ink.tone : 0)
     const wave = mix(theme.dark ? mix(tone, theme.ink, .22) : mix(tone, theme.ink, .7), dark, sel)
+    const strong = plain => sel ? mix(plain, between(solid, dark), sel) : plain
     g.save()
     g.beginPath()
     const r = Math.max(0, Math.min(simple ? 18 : 10, w / 2, h1 / 2)), tip = r * (1 - fresh * .8)
@@ -837,11 +854,14 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     if (!rec.current) unread = true
     if (rec.ready && (w > 2 || c.grows)) {
       const from = Math.max(a, only?.from ?? 0, 0), to = Math.min(b, only?.to ?? W, W)
-      const style = { wave, peak: mix(back, wave, .45), rms: action('toggle-rms-in-waveform')?.checked, clipping: action('toggle-clipping-in-waveform')?.checked ? .9999 : rec.lift && lift.on ? 1.0005 : 0, signal: theme.signal,
-        lift: rec.lift && lift.tone > 0, more: mix(wave, mix(theme.signal, back, .25), lift.tone), less: mix(back, wave, .3 * lift.tone),
+      const style = { wave, peak: mix(back, wave, .45), rms: action('toggle-rms-in-waveform')?.checked, clipping: action('toggle-clipping-in-waveform')?.checked ? .9999 : rec.lift && lift.on ? 1.0005 : 0, signal: strong(theme.signal),
+        lift: rec.lift && lift.tone > 0, more: mix(wave, strong(mix(theme.signal, back, .25)), lift.tone), less: mix(back, wave, .3 * lift.tone),
         rise: c.tip === undefined ? null : { x: x1, w: Math.max(6, .05 * view.zoom) * Math.max(.02, fresh) } }
       const inner = h1 - strip - 4
       rec.look = l.look = looks.get(l.id) ?? 0
+      // the preview is on the picked part that lies over this, here it would stick out at its sides
+      const preview = rec.lift
+      if (!only && markOf(l)) rec.lift = null, style.lift = false
       if (to > from) for (const p of parts(l, rec.channels, y0 + strip, inner)) {
         if (p.kind === 'spectral') {
           drawSpectrogram(g, rec, p.ch, from, to, view, PAD, p.y, p.h + (strip ? 0 : 1), dpr)
@@ -853,6 +873,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
         if (p.ch) { g.fillStyle = fade(wave, .16); g.fillRect(from, Math.round(p.y), to - from, 1) }
         drawWave(g, rec, p.ch, from, to, view, PAD, v => p.y + 2 + at.to(v) * (p.h - 4), style, dpr)
       }
+      rec.lift = preview
       if (l.automation) curve(l, c, rec, a, b, y0 + strip, inner, wave, back)
     }
     if (strip && w > 26) {

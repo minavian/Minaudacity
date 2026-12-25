@@ -50,12 +50,20 @@ static bool isNyquistPrompt(const Effect& effect)
 
 muse::Ret EffectExecutionScenario::performEffect(const EffectId& effectId)
 {
+    if (!globalContext()->currentProject()) {
+        return make_ret(Err::UnknownError);
+    }
+
     au3::Au3Project& project = projectRef();
     return performEffectWithShowError(project, effectId, 0);
 }
 
 muse::Ret EffectExecutionScenario::performEffect(const EffectId& effectId, const std::string& params)
 {
+    if (!globalContext()->currentProject()) {
+        return make_ret(Err::UnknownError);
+    }
+
     EffectId resolved;
     EffectId titleFallback;
     // Search effect by id with a conviniece fallback to title for scripting

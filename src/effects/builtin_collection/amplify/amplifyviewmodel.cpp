@@ -158,5 +158,6 @@ void AmplifyViewModel::setCanClip(bool newClipping)
 bool AmplifyViewModel::isApplyAllowed() const
 {
     const auto& ae = effect<AmplifyEffect>();
-    return ae.canClip() || ae.ratio() * ae.inputPeak() <= 1.0f;
+    // a hair of room, right at the limit the rounding of db said no by itself
+    return ae.canClip() || ae.ratio() * ae.inputPeak() <= 1.00001f;
 }
