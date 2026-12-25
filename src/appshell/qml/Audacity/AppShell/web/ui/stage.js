@@ -62,7 +62,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
   let guide = null
   let theme = null
   const face = () => theme?.text || 'sans-serif'
-  let themeUntil = 0
+  let themeUntil = 0, fading = false
 
   // shown view runs after the wanted one
   const view = { start: 0, zoom: 60, y: 0 }
@@ -405,11 +405,11 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     const dt = clamp(time - (before || time - 16), 0, 50)
     before = time
     tick = dt
-    if (!theme || time < themeUntil) {
+    if (!theme || fading || time < themeUntil) {
       colours()
-      // the fade ends later than planned when the page is busy, stay with it till it's done
-      if (document.documentElement.getAnimations().length) themeUntil = time + 60
-      if (time < themeUntil) request()
+      // the fade ends later than planned when the page is busy, stay with it till it's done, however long one picture takes
+      fading = document.documentElement.getAnimations().length > 0
+      if (fading || time < themeUntil) request()
     }
     if (stale) build()
 
