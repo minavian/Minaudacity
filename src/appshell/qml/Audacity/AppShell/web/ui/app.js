@@ -196,10 +196,13 @@ effect(() => {
 // ---- look
 const calmer = matchMedia('(prefers-reduced-motion: reduce)'), calm = signal(calmer.matches)
 calmer.addEventListener('change', () => calm(calmer.matches))
+const turned = () => { document.documentElement.getAnimations().length ? requestAnimationFrame(turned) : document.documentElement.classList.remove('turns') }
 effect(() => {
   const a = api()
   if (!a) return
-  const c = document.documentElement.classList
+  const root = document.documentElement, c = root.classList
+  // everything takes its colour from the page while that one fades, w/ a fade of its own on top it came late
+  if (c.contains('light') === !!a.dark) { c.add('turns'); requestAnimationFrame(turned) }
   c.toggle('light', !a.dark)
   c.toggle('contrast', !!a.highContrast)
   const tint = (a.signalColors ?? []).find(x => x.name === a.signalColor)

@@ -31,6 +31,8 @@
 }
 :root.contrast { --ink2: var(--ink); --ink3: var(--ink2); --line: color-mix(in srgb, var(--ink) 45%, transparent) }
 :root.light.contrast { --signal: color-mix(in srgb, var(--deep) 62%, #000) }
+/* while light and dark change, the colours come from up here only, everything else goes on */
+:root.turns :is(*, ::before, ::after) { transition-property: transform, translate, scale, rotate, opacity, width, height, max-width, grid-template-rows, padding, margin, inset, border-radius, filter, clip-path, d, visibility !important }
 :root.still { --fast: 0ms; --base: 0ms; --slow: 0ms }
 
 * { box-sizing: border-box; margin: 0 }
