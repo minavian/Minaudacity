@@ -5,19 +5,19 @@ import { live } from './stage.js'
 import { playGlyph } from './deck.js'
 import { row, switchRow, number, pick } from './form.js'
 import { face } from './knob.js'
-import { wire, LOOKS, RIM } from './wire.js'
+import { wire, LOOKS } from './wire.js'
+import { BANDS, MOST, signed, trio, level, pullTo, eqLook, eqShade, every } from './bands.js'
 
 // amplify, eq, noise reduction and pitch: one line w/ one ball on it, in place of what is at the bottom of the window.
 // what was tapped curls up, falls down there and lands on the line, the swing of that brings in the rest.
-// done throws the ball up into the sound, pulling it all down calls it off, everything exact is behind the dots
+// done throws the ball up into the sound, pulling it all down calls it off, everything exact is behind the dots.
+// for the eq the ball turns into three words, see bands.js
 
 const api = () => engine('api')
 const FALL = 4000                     // px/s², how heavy the ball is
 const LONGEST = .54                   // s in the air, from further up it falls harder
 const BALL = 30
-const BANDS = 31, MOST = 25           // of the eq, and how far one goes, dB
 
-const signed = (v, n = 0) => (+v.toFixed(n) > 0 ? '+' : +v.toFixed(n) < 0 ? '−' : '') + Math.abs(v).toFixed(n)
 const lerp = (a, b, v) => a + (b - a) * v
 
 const KINDS = {
@@ -27,7 +27,7 @@ const KINDS = {
     of(p) { const d = (p - .5) * 2, v = Math.sign(d) * Math.abs(d) ** 1.7 * 50; return Math.abs(v) < .3 ? 0 : Math.round(v * 10) / 10 },
     says: v => signed(v, 1) + ' dB', same: v => Math.abs(v) < .005
   },
-  eq: { name: 'EQ', sides: ['Bass', 'Voices', 'Treble'], zero: .5, step: 1 },
+  eq: { name: 'EQ', sides: [], zero: .5, step: 1 },
   noise: {
     name: 'Noise reduction', sides: ['A little', 'A lot'], key: 'reduction', zero: 0, min: 0, max: 48, step: 1, digits: 0,
     to: v => v / 48, of: p => Math.round(p * 48), says: v => (v ? '−' : '') + v + ' dB', same: v => !v
@@ -100,12 +100,13 @@ function key(e, reached) {
 function control(kind, from) {
   const k = KINDS[kind], eq = kind === 'eq'
   const me = { kind, o: null, ending: false }
-  const fx = signal(null), note = signal(''), learnt = signal(kind !== 'noise'), heard = signal(false), only = signal(false), about = signal(null), hinted = signal(false)
+  const fx = signal(null), note = signal(''), learnt = signal(kind !== 'noise'), heard = signal(false), only = signal(true), drawn = signal(0), about = signal(null), hinted = signal(false)
   const p = () => fx()?.presets, m = () => fx()?.fx
-  const wanted = signal(eq ? .5 : null)       // the value, for the eq where on the line the ball is
+  const wanted = signal(eq ? .5 : null)       // the value, for the eq where the line is held
   const known = { notes: [], best: false }    // asked for once, so the panel has its size right away
   let limit = Infinity                        // dB, as loud as it gets before it distorts
-  let gains = new Float64Array(BANDS), goals = new Float64Array(BANDS), sentAt = 0
+  const gains = new Float64Array(BANDS), goals = new Float64Array(BANDS)
+  let sentAt = 0
 
   // ---- what it is made of
   const canvas = h('canvas', { 'aria-hidden': 'true' })
@@ -113,7 +114,9 @@ function control(kind, from) {
   const bob = h('div.bob', { role: 'slider', tabindex: 0, 'aria-label': k.name, 'aria-valuemin': eq ? -MOST : k.min, 'aria-valuemax': eq ? MOST : k.max }, h('i'))
   const tag = h('button.tag.num', { tabindex: -1, 'aria-label': 'Type a value', onclick: type })
   const tagged = h('div.tagged', tag)
-  const line = h('div.wire', canvas, h('div.sides', { 'aria-hidden': 'true' }, k.sides.map(s => h('span', s))), tagged, bob)
+  const words3 = eq ? trio({ gains, goals, wake: () => wake(), onfocus: i => { chosen = i } }) : null
+  let chosen = 1                              // the word the keys are for
+  const line = h('div.wire', canvas, eq ? words3.all.map(p => p.el) : [h('div.sides', { 'aria-hidden': 'true' }, k.sides.map(s => h('span', s))), tagged], bob)
   let was = false
   const changed = () => me.ending ? was : was = !!m() && (eq ? (m().bandsModel?.$rows ?? []).some(r => Math.abs(r.dbGain) > .04) : kind === 'noise' ? true : !k.same(m()[k.key]))
   const S = {}
@@ -136,15 +139,14 @@ function control(kind, from) {
   el.classList.add('waits')
 
   // ---- the line and the ball
-  const string = wire(canvas, eq ? (x, w, high) => -gainAt(x / w * (BANDS - 1), gains) / MOST * high : LOOKS[kind])
-  function gainAt(i, of) {
-    i = clamp(i, 0, BANDS - 1.0001)
-    const n = Math.floor(i), t = i - n, g = j => of[clamp(j, 0, BANDS - 1)], p0 = g(n - 1), p1 = g(n), p2 = g(n + 1), p3 = g(n + 2)
-    return p1 + .5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)))
-  }
+  const string = wire(canvas, eq ? eqLook(gains) : LOOKS[kind]), shade = eq ? eqShade(gains) : null
   const measure = () => {
     const w = line.clientWidth, t = line.clientHeight
-    return w > 0 && string.size(w, t, eq ? t * .5 : t * .56, eq ? t * .335 : t * .2)
+    // in a narrow window the name is under the line
+    const under = eq && innerWidth <= 860 ? 13 : 0
+    const news = w > 0 && string.size(w, t, eq ? t * .5 - under : t * .56, eq ? t * .5 - 20 - under : t * .2)
+    if (news) words3?.size(w)
+    return news
   }
   measure()
   // x along the line, y up and down from it, dip is how far it is pushed out of its place
@@ -218,6 +220,7 @@ function control(kind, from) {
     string.from = ball.x
     reach = 1
     el.classList.remove('waits')
+    if (eq) { el.classList.add('split'); words3.split() }
     const w = Math.max(string.w, 1), after = d => still.peek() ? 0 : d / 2300 * 1000
     // everything comes in when the swing gets there
     const letters = [...S.name.children]
@@ -225,7 +228,7 @@ function control(kind, from) {
     animate(S.note, [{ opacity: 0 }, { opacity: 1 }], 300, { delay: after(ball.x) + 120, fill: 'backwards' })
     ;[S.listen, S.done, S.dots].forEach((b, i) => animate(b, [{ opacity: 0, transform: 'translateY(44px)' }, { opacity: 1, offset: .35 }, { opacity: 1, transform: 'none' }], 620, { easing: SPRING, delay: after(w - ball.x) + i * 45, fill: 'backwards' }))
     ;[...line.querySelectorAll('.sides span')].forEach((b, i, all) => animate(b, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 420, { delay: after(Math.abs(i / (all.length - 1) * w - ball.x)) + 40, fill: 'backwards' }))
-    animate(tagged.firstChild, [{ opacity: 0 }, { opacity: 1 }], 260, { delay: 90, fill: 'backwards' })
+    if (!eq) animate(tagged.firstChild, [{ opacity: 0 }, { opacity: 1 }], 260, { delay: 90, fill: 'backwards' })
   }
 
   // ---- every frame, sleeps when nothing moves
@@ -239,21 +242,22 @@ function control(kind, from) {
     if (now < colors.until) read()
     let moves = now < colors.until
     if (phase === 'air') { calm ? land() : inAir(dt); moves = true }
-    if (phase === 'on' || phase === 'down') {
+    if (phase === 'on' || phase === 'down' || phase === 'join') {
       const n = Math.ceil(dt / .004), d = dt / n, to = goal(), [f, c] = held && !eq ? [1500, 74] : held || eq ? [900, 58] : [250, 26]
       for (let i = 0; i < n; ++i) {
         ball.vx += ((to - ball.x) * f - ball.vx * c) * d; ball.x += ball.vx * d
         ball.vdip += (-ball.dip * 560 - ball.vdip * 21) * d; ball.dip += ball.vdip * d
-        if (phase === 'on') { pull.v += ((pull.to - pull.y) * (home ? 1000 : 420) - pull.v * (home ? 58 : 25)) * d; pull.y += pull.v * d }
+        if (phase !== 'down') { pull.v += ((pull.to - pull.y) * (home ? 1000 : 420) - pull.v * (home ? 58 : 25)) * d; pull.y += pull.v * d }
         else { pull.v += FALL * d; pull.y += pull.v * d }
       }
-      if (calm) { ball.x = to; ball.vx = ball.dip = ball.vdip = 0; if (phase === 'on') { pull.y = pull.to; pull.v = 0 } }
+      if (calm) { ball.x = to; ball.vx = ball.dip = ball.vdip = 0; if (phase !== 'down') { pull.y = pull.to; pull.v = 0 } }
       const wide = Math.max(ball.x, string.w - ball.x, string.from, string.w - string.from) + 140
       if (reach < wide) { reach = calm ? wide : Math.min(wide, reach + 2300 * dt); moves = true }
       string.reach = reach
       if (eq) moves = bend(dt, calm) || moves
       calm ? string.still() : string.swing(dt, clamp(ball.x, 0, string.w), ball.dip)
-      ball.y = eq ? string.y(clamp(ball.x, 0, string.w)) : ball.dip
+      ball.y = ball.dip
+      if (eq) moves = words3.step(dt, calm, string, held) || moves
       const rests = Math.abs(to - ball.x) < .05 && Math.abs(ball.vx) < 2 && Math.abs(ball.dip) < .05 && Math.abs(ball.vdip) < 3
       if (rests) { ball.x = to; ball.vx = ball.dip = ball.vdip = 0 }
       if (!rests || Math.abs(pull.to - pull.y) > .05 || Math.abs(pull.v) > 2 || !string.calm) moves = true
@@ -269,7 +273,7 @@ function control(kind, from) {
     for (let i = 0; i < BANDS; ++i) { const d = goals[i] - gains[i]; if (Math.abs(d) > .01) { gains[i] += d * near; on = true } else gains[i] = goals[i] }
     return on
   }
-  let said = '', tagY = 0
+  let said = ''
   function paint() {
     const speed = phase === 'air' ? Math.hypot(air.vx, air.vy) : phase === 'up' ? Math.hypot(ball.vx, ball.vy) : Math.abs(ball.vx), turn = phase === 'air' ? Math.atan2(air.vy, air.vx) : phase === 'up' ? Math.atan2(ball.vy, ball.vx) : 0
     const long = still.peek() ? 0 : Math.min(.2, speed / 7000), z = ball.size
@@ -278,21 +282,14 @@ function control(kind, from) {
     S.strip.style.transform = Math.abs(pull.y) > .02 ? `translateY(${pull.y.toFixed(2)}px)` : ''
     if (phase === 'air') return
     const zero = k.zero * string.w
-    string.draw(colors, [Math.min(zero, ball.x), Math.max(zero, ball.x)], wall(), eq)
+    string.draw(colors, [Math.min(zero, ball.x), Math.max(zero, ball.x)], wall(), shade)
+    if (eq) return words3.paint(string.mid)
     // the number rides above the ball, it counts while the ball rolls
-    const v = wanted.peek(), rolls = !eq && !held && v !== null && Math.abs(goal() - ball.x) > 1.5
-    const text = eq ? eqText() : v === null ? '' : k.says(rolls ? k.of(clamp(ball.x / string.w, 0, 1)) : v)
-    if (text !== said) { tag.textContent = said = text; bob.setAttribute('aria-valuetext', text); bob.setAttribute('aria-valuenow', eq ? gainAt(ball.x / string.w * (BANDS - 1), goals).toFixed(1) : v ?? 0) }
-    const under = eq && ball.y < -string.high * .42, rest = eq ? under ? Math.max(ball.y + 38, 20) : Math.min(ball.y - 38, -20) : -string.high - 24
-    tagY = Math.abs(rest - tagY) < .3 || !tagY ? rest : tagY + (rest - tagY) * .22
+    const v = wanted.peek(), rolls = !held && v !== null && Math.abs(goal() - ball.x) > 1.5
+    const text = v === null ? '' : k.says(rolls ? k.of(clamp(ball.x / string.w, 0, 1)) : v)
+    if (text !== said) { tag.textContent = said = text; bob.setAttribute('aria-valuetext', text); bob.setAttribute('aria-valuenow', v ?? 0) }
     const half = tag.offsetWidth / 2 || 30
-    tagged.style.transform = `translate(${clamp(ball.x, half - 12, string.w - half + 12).toFixed(2)}px,${(string.mid + tagY).toFixed(2)}px)`
-  }
-  function eqText() {
-    const i = Math.round(ball.x / string.w * (BANDS - 1)), at = String(m()?.bandsModel?.$rows[clamp(i, 0, BANDS - 1)]?.centerFreq ?? '')
-    if (!at) return ''
-    const g = gainAt(ball.x / string.w * (BANDS - 1), goals)
-    return (at.endsWith('k') ? at.slice(0, -1) + ' kHz' : at + ' Hz') + '  ' + signed(g, Math.abs(g) < .05 ? 0 : 1) + ' dB'
+    tagged.style.transform = `translate(${clamp(ball.x, half - 12, string.w - half + 12).toFixed(2)}px,${(string.mid - string.high - 24).toFixed(2)}px)`
   }
 
   // ---- values, to the engine and back
@@ -319,21 +316,32 @@ function control(kind, from) {
       all?.$rows.forEach((r, i) => { if (Math.abs(r.dbGain - goals[i]) > .004) api().$do('setRow', all, i, 'dbGain', +goals[i].toFixed(3)) })
     })
   }
-  // one place is pulled, what is next to it comes along
+  // one band is moved, what is next to it comes along or not
   function bendAt(i, db, base) {
-    const d = clamp(db, -MOST, MOST) - gainAt(i, base), n = Math.round(i)
-    for (let j = 0; j < BANDS; ++j) goals[j] = clamp(base[j] + d * (only.peek() ? j === n : Math.exp(-((j - i) ** 2) / 6.5)), -MOST, MOST)
+    const d = clamp(db, -MOST, MOST) - base[i]
+    for (let j = 0; j < BANDS; ++j) goals[j] = clamp(base[j] + d * (only.peek() ? j === i : Math.exp(-((j - i) ** 2) / 6.5)), -MOST, MOST)
+    drawn(drawn.peek() + 1)
     wake()
+  }
+  // a word is
+  function pullWord(i, db, base = goals.slice(), done = true) {
+    chosen = i
+    wanted(clamp(words3.all[i].x / string.w, 0, 1))
+    pullTo(i, db, base, goals)
+    drawn(drawn.peek() + 1)
+    wake()
+    if (!done) return
+    send()
+    note(heard.peek() ? '' : 'Press play to hear it')
   }
 
   me.nudge = name => {
     const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5 }[name]
     if (phase !== 'on' || !untracked(m)) return
     if (eq) {
-      const i = Math.round(wanted.peek() * (BANDS - 1))
-      if (name === 'ArrowLeft' || name === 'ArrowRight') { wanted(clamp((i + d) / (BANDS - 1), 0, 1)); return wake() }
-      if (name === 'Home' || name === 'End') { wanted(name === 'Home' ? 0 : 1); return wake() }
-      if (d) { bendAt(i, Math.round(gainAt(i, goals) + d), goals.slice()); send() }
+      if (name === 'ArrowLeft' || name === 'ArrowRight') return words3.all[clamp(chosen + d, 0, 2)].el.focus()
+      if (d) pullWord(chosen, clamp(Math.round(level(chosen, goals)) + d, -MOST, MOST))
+      else if (name === 'Delete' || name === 'Backspace') pullWord(chosen, 0)
       return
     }
     if (d) set(Math.round((wanted.peek() + d * k.step) / k.step) * k.step)
@@ -344,11 +352,10 @@ function control(kind, from) {
   // the number itself can be typed
   function type() {
     if (tagged.querySelector('input') || phase !== 'on') return
-    const i = ball.x / string.w * (BANDS - 1), now = eq ? gainAt(i, goals) : wanted.peek()
     const close = () => { field.remove(); tag.style.display = ''; wake() }
-    const field = textField(String(+(+now).toFixed(2)), {
+    const field = textField(String(+(+wanted.peek()).toFixed(2)), {
       cls: '.edit.num', label: 'Value',
-      onset(v) { close(); const n = parseFloat(v.replace(',', '.').replace('−', '-')); if (Number.isFinite(n)) { if (eq) { bendAt(i, n, goals.slice()); send() } else set(n) } }, oncancel: close
+      onset(v) { close(); const n = parseFloat(v.replace(',', '.').replace('−', '-')); if (Number.isFinite(n)) set(n) }, oncancel: close
     })
     tag.style.display = 'none'
     tagged.append(field)
@@ -362,26 +369,34 @@ function control(kind, from) {
     closePopups()
     line.setPointerCapture(e.pointerId)
     const [x, y] = spot(e), on = e.target.closest('.bob')
-    held = eq ? { x: clamp(x, 0, string.w), i: clamp(x / string.w, 0, 1) * (BANDS - 1), dy: Math.abs(y - ball.y) < 24 ? y - ball.y : 0, base: goals.slice(), moved: false, y } : { x, dx: on ? x - ball.x : 0 }
-    if (eq) wanted(held.x / string.w)
+    if (eq) {
+      // anywhere near it is enough, it goes as far as the hand goes
+      const i = words3.near(x)
+      held = { k: i, x: words3.all[i].x, y, from: level(i, goals), base: goals.slice(), number: !!e.target.closest('.amount'), over: 0, v: 0, last: y, at: e.timeStamp }
+      chosen = i
+      wanted(clamp(held.x / string.w, 0, 1))
+      words3.held(i)
+    } else held = { x, dx: on ? x - ball.x : 0 }
     ball.vdip += eq ? 0 : 230
     el.classList.add('held')
     move(e)
   })
   line.addEventListener('pointermove', e => {
     if (held) return move(e)
-    if (!eq || phase !== 'on' || e.pointerType !== 'mouse') return
-    wanted(clamp(spot(e)[0] / string.w, 0, 1))
-    wake()
+    if (eq && phase === 'on' && e.pointerType === 'mouse') words3.hover(words3.near(spot(e)[0]))
   })
+  line.addEventListener('pointerleave', () => { if (!held) words3?.hover(-1) })
   function move(e) {
     const [x, y] = spot(e)
     if (eq) {
-      if (!held.moved && Math.abs(y - held.y) < 2) return
-      if (!held.moved) note('')
-      held.moved = true
-      const db = -(y - held.dy) / string.high * MOST
-      bendAt(held.i, Math.abs(db) < .9 ? 0 : db, held.base)
+      held.v += ((y - held.last) / Math.max(1, e.timeStamp - held.at) * 1000 - held.v) * .4
+      held.last = y; held.at = e.timeStamp
+      if (!held.moved && Math.abs(y - held.y) < 3) return
+      if (!held.moved) { held.moved = true; held.y += Math.sign(y - held.y) * 3; note('') }
+      const far = Math.max(words3.FAR, Math.abs(held.from)), db = held.from - (y - held.y) / string.high * words3.FAR, out = (Math.abs(db) - far) / words3.FAR * string.high
+      // at the end it gives a little
+      held.over = out > 0 ? -Math.sign(db) * 9 * (1 - Math.exp(-out / 40)) : 0
+      pullWord(held.k, Math.abs(db) < .6 ? 0 : clamp(db, -far, far), held.base, false)
     } else {
       const at = x - held.dx, end = wall(), v = k.of(clamp(at / string.w, 0, 1))
       // against the wall it gives a little and says why
@@ -394,9 +409,14 @@ function control(kind, from) {
   }
   const release = () => {
     if (!held) return
-    const { moved } = held
+    const { moved, number, base, v } = held, i = held.k
     held = null
-    if (eq) { if (moved) send() } else { ball.vdip -= 150; note(kind === 'noise' ? untracked(note) : '') }
+    if (eq) {
+      words3.held(-1)
+      if (moved) { pullWord(i, Math.round(level(i, goals)), base); ball.vdip = clamp(v * .22, -260, 260) }
+      else if (number) words3.type(i, v => pullWord(i, v))
+      else ball.vdip -= 190
+    } else { ball.vdip -= 150; note(kind === 'noise' ? untracked(note) : '') }
     el.classList.remove('held')
     wake()
   }
@@ -404,16 +424,15 @@ function control(kind, from) {
   line.addEventListener('pointercancel', release)
   line.addEventListener('dblclick', e => {
     if (e.target.closest('.tag, input') || !untracked(m)) return
-    if (eq) { bendAt(wanted.peek() * (BANDS - 1), 0, goals.slice()); send() } else set(kind === 'noise' ? 6 : 0)
+    eq ? pullWord(words3.near(spot(e)[0]), 0) : set(kind === 'noise' ? 6 : 0)
   })
   line.addEventListener('wheel', e => {
     e.preventDefault()
     if (!untracked(m) || held) return
     const d = -Math.sign(e.deltaY)
     if (!eq) return set(Math.round((wanted.peek() + d * k.step) / k.step) * k.step)
-    const i = wanted.peek() * (BANDS - 1)
-    bendAt(i, gainAt(i, goals) + d, goals.slice())
-    send()
+    const i = words3.near(spot(e)[0])
+    pullWord(i, clamp(Math.round(level(i, goals)) + d, -MOST, MOST))
   }, { passive: false })
 
   // ---- the hand on everything else, pulled down it is called off
@@ -569,6 +588,7 @@ function control(kind, from) {
   }
   me.listen = () => {
     if (!untracked(m) || !learnt.peek() || rendering) return
+    if (eq) note('')
     if (heard.peek()) { heard(false); untracked(m).$do('stopPreview') } else play()
   }
 
@@ -577,7 +597,7 @@ function control(kind, from) {
   function more() {
     if (opened || !untracked(m)) return closePopups()
     const f = untracked(m)
-    const q = scope(() => h('div.pop.finer', { role: 'dialog', 'aria-label': 'More' }, FINER[kind](f, { put, change, only, known }), kind === 'noise' ? null : presetRows(untracked(p), change),
+    const q = scope(() => h('div.pop.finer', { role: 'dialog', 'aria-label': 'More' }, FINER[kind](f, { put, change, only, known, goals, drawn, bendAt, send }), kind === 'noise' ? null : presetRows(untracked(p), change),
       h('button.btn.quiet.off', { onclick: () => { closePopups(); me.finish(false) } }, 'Cancel')))
     opened = true
     S.dots.classList.add('open')
@@ -597,7 +617,7 @@ function control(kind, from) {
       f.$call('fromPitchModel').then(v => { known.notes = (v ?? []).map(x => ({ title: x.text, value: x.value })) })
       f.$call('useSBSMSEnabled').then(v => { known.best = !!v })
     }
-    if (eq && !untracked(changed)) note('Pull the line up or down')
+    if (eq) note('Pull a word up for more, down for less')
     if (kind === 'noise') { if (untracked(() => f.reduction) < 1) f.$put('reduction', 12); findNoise() }
     wake()
   }
@@ -610,6 +630,7 @@ function control(kind, from) {
         const now = rows.map(r => r.dbGain)
         if (held || performance.now() - sentAt < 250) return
         now.forEach((v, i) => { goals[i] = v })
+        untracked(() => drawn(drawn.peek() + 1))
       } else { const v = f[k.key]; f.canClip; if (!held) wanted(v) }
       wake()
     }),
@@ -652,7 +673,11 @@ function control(kind, from) {
       animate(S.pane, [{ opacity: 1 }, { opacity: 0 }], 160, { fill: 'forwards' })
       return wake()
     }
-    // up into the sound that was changed
+    if (eq) { phase = 'join'; words3.join(() => { el.classList.remove('split'); ball.x = string.w / 2; ball.y = words3.all[1].y; ball.vx = 0; up() }); return wake() }
+    up()
+  }
+  // up into the sound that was changed
+  function up() {
     const area = track()?.getBoundingClientRect(), box = line.getBoundingClientRect(), g = untracked(() => api()?.gainPreview), to = g?.to > g?.from ? [live.spot.X(g.from), live.spot.X(g.to)].map(x => clamp(x, 0, area.width)) : [0, area?.width ?? 0]
     const x = area ? area.left + (to[0] + to[1]) / 2 - box.left : ball.x, y = (area ? area.top + clamp(live.spot.y, 40, area.height - 40) : box.top - 200) - box.top - string.mid
     const v = Math.sqrt(2 * FALL * Math.max(40, ball.y - y))
@@ -661,7 +686,7 @@ function control(kind, from) {
     phase = 'up'
     el.classList.add('flies')
     ;[...S.name.children].forEach((l, i) => animate(l, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(.6em)' }], 170, { delay: i * 7, easing: motion.out, fill: 'forwards' }))
-    for (const b of [S.note, tagged.firstChild, ...line.querySelectorAll('.sides span')]) animate(b, [{ opacity: 1 }, { opacity: 0 }], 120, { fill: 'forwards' })
+    for (const b of [S.note, ...eq ? [] : [tagged.firstChild], ...line.querySelectorAll('.sides span')]) animate(b, [{ opacity: 1 }, { opacity: 0 }], 120, { fill: 'forwards' })
     ;[S.dots, S.done, S.listen].forEach((b, i) => animate(b, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(40px)' }], 200, { delay: i * 24, easing: motion.out, fill: 'forwards' }))
     animate(S.pane, [{ opacity: 1 }, { opacity: 0 }], 200, { fill: 'forwards' })
     setTimeout(free, 130)
@@ -707,7 +732,8 @@ const FINER = {
     row('Loudest point', number('Loudest point', () => f.newPeakValue ?? -100, v => put('newPeakValue', v), { step: .5, digits: 2, unit: 'dB' })),
     switchRow('Allow distortion', () => f.canClip, v => put('canClip', v))
   ],
-  eq: (f, { change, only }) => [
+  eq: (f, { change, only, ...line }) => [
+    ...every(f, { ...line, only }),
     switchRow('One band at a time', only, only),
     h('div.does', h('button.btn.line', { onclick: () => change('bands', () => f.bandsModel.$do('flatten')) }, 'Make flat'), h('button.btn.line', { onclick: () => change('bands', () => f.bandsModel.$do('invert')) }, 'Flip over'))
   ],

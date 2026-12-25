@@ -797,6 +797,28 @@ input.text::placeholder { color: var(--ink3) }
 .tagged .tag { padding: 4px 12px; border-radius: 13px; font: 400 15px/1.2 var(--display); white-space: pre; cursor: text; transition: background var(--fast) }
 .tagged .tag:hover { background: var(--hover) }
 .tagged .edit { width: 84px; text-align: center; border-radius: 14px; font-size: 15px }
+/* the three words of the eq */
+.tune.split .bob { visibility: hidden }
+.tune:not(.split) .tone { visibility: hidden }
+.tone {
+  position: absolute; left: 0; top: 0; display: flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 18px; background: var(--pastel); color: var(--on-pastel);
+  font: 400 15px/1 var(--display); white-space: nowrap; cursor: grab; outline: none; user-select: none; will-change: transform; transition: scale var(--slow) var(--ease), box-shadow var(--fast)
+}
+.tone.near { scale: 1.05 }
+.tone.held { scale: 1.1; z-index: 1 }
+.held .tone { cursor: grabbing }
+.tone:focus-visible { box-shadow: 0 0 0 5px color-mix(in srgb, var(--pastel) 38%, transparent) }
+.tone .amount { width: 0; overflow: hidden; text-align: right; opacity: 0; font-variant-numeric: tabular-nums; line-height: 36px; cursor: text; transition: width 380ms var(--ease), opacity 200ms }
+.tone.set .amount { opacity: 1 }
+.tone.writes > span { display: none }
+.tone .edit { position: static; width: 64px; height: 36px; padding: 0; border: 0; text-align: center; font: inherit; color: inherit; background: none; outline: none; box-shadow: none }
+/* every band, behind the dots */
+.bands { display: flex; height: 132px; touch-action: none; cursor: pointer; outline: none; border-radius: 10px }
+.bands:focus-visible { box-shadow: 0 0 0 5px var(--hover) }
+.bands i { position: relative; flex: 1; --up: max(var(--v), 0); --down: max(0 - var(--v), 0) }
+.bands i::before { content: ''; position: absolute; left: 2px; right: 2px; top: calc(50% - var(--up) * 50%); bottom: calc(50% - var(--down) * 50%); margin: -3px 0; border-radius: 4px; background: color-mix(in srgb, var(--ink) 24%, transparent); transition: top 160ms var(--ease), bottom 160ms var(--ease), background var(--fast) }
+.bands i.here::before { background: var(--signal) }
+.bands-of { display: flex; justify-content: space-between; padding: 6px 2px 2px; font-size: 12px; color: var(--ink3) }
 .tune .acts { display: flex; align-items: center; justify-content: flex-end; gap: 8px }
 .tune .acts .btn { height: 44px; font-size: 14px }
 .tune .acts .btn.solid { padding: 0 24px }
