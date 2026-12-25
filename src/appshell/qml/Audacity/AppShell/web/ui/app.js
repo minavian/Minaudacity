@@ -7,7 +7,7 @@ import { sequences } from './keys.js'
 import { sheets, sheetOpen, sheetKey } from './sheets.js'
 import { side, historyOpen } from './side.js'
 import { home } from './home.js'
-import { simplePage, record } from './simple.js'
+import { simplePage, record, key } from './simple.js'
 import { knob } from './knob.js'
 import { smoothTyping } from './typing.js'
 
@@ -230,6 +230,7 @@ addEventListener('keydown', e => {
   const s = sequences(e).find(s => s in list && !OURS.has(s))
   if (!s) return
   e.preventDefault()
+  if (untracked(simple) && s in list && (e.repeat ? ['Space', 'R'].includes(s) : key(s))) return
   if (e.repeat && !list[s]) return
   api().$do('activateShortcut', s)
 })

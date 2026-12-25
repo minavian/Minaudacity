@@ -3,9 +3,10 @@ import { icon, button, slider, menu, popup, clamp, prettyKeys, popupOpen, turn, 
 import { dispatch, does } from './actions.js'
 import { stage, live, addTrack } from './stage.js'
 import { side, historyOpen } from './side.js'
-import { item, isRecording, playButton, bar } from './deck.js'
+import { item, isRecording, playButton, bar, PLAY } from './deck.js'
 import { pick } from './form.js'
 import { rain } from './drop.js'
+import { drip } from './drip.js'
 import { sheetOpen } from './sheets.js'
 
 // only a record button, then only the tracks, everything else waits behind the round button
@@ -34,9 +35,22 @@ export async function record() {
   if (going.peek() || loading.peek()) return
   if (untracked(isRecording)) return dispatch(STOP)
   going(true)
+  // recording goes on from where it plays, the engine would only refuse
+  if (untracked(() => { const p = engine('playback'); return p?.isPlaying && !p.isPaused })) dispatch('action://playback/pause')
   if (!untracked(() => api()?.hasProject)) dispatch('file-new')
   if (await until(ready, 9000)) { dispatch(RECORD); await until(() => isRecording() || sheetOpen(), 4000) }
   going(false)
+}
+
+// the keys do what the two buttons show: a recording is started and stopped, paused it only looked finished while everything stayed locked
+export function key(s) {
+  const is = id => (item(id)?.shortcuts ?? '').split(/[;,] ?/).includes(s)
+  return untracked(() => {
+    if (is(RECORD)) record()
+    else if ((s === 'Space' || is(PLAY)) && (isRecording() || going())) isRecording() && dispatch(STOP)
+    else return false
+    return true
+  })
 }
 
 // ---- the time, minutes and up only when there are some
@@ -141,8 +155,11 @@ export function simplePage() {
   const spin = h('div.spin', halo, disc), fall = h('div.fall', spin)
   const orb = h('div.orb', { class: () => isRecording() ? 'live' : '' }, fall)
 
-  const home = h('div.home-of-orb'), play = playButton({ disabled: () => !isRecording() && !(inProject() && tracks() > 0) })
-  const dock = h('footer.dock', clock(), home, play, h('div.ends',
+  const home = h('div.home-of-orb')
+  const play = drip(playButton({}, true), (x, w, t) => { spin.style.translate = x ? x.toFixed(2) + 'px' : ''; spin.style.transform = w === 1 ? '' : `scale(${w.toFixed(4)},${t.toFixed(4)})` },
+    () => new DOMMatrixReadOnly(getComputedStyle(disc).transform).a)
+  onCleanup(play.stop)
+  const dock = h('footer.dock', clock(), home, play.el, h('div.ends',
     h('button.btn.quiet', { class: () => engine('effectsSection')?.showEffectsSection ? 'on' : '', 'aria-pressed': () => String(!!engine('effectsSection')?.showEffectsSection), onclick: () => effectsOpen(!engine('effectsSection')?.$p.showEffectsSection) }, icon('effects'), h('span', 'Effects')),
     sound()))
   const floor = h('div.stage', st.head, st.area, side())
@@ -169,11 +186,13 @@ export function simplePage() {
     spin.style.scale = s
   }
   let docked = null, flight = []
+  const landed = signal(false)
   function fly(down) {
     const now = centre(spin), a = { x: now.x, y: now.y, s: centre(disc).w / BASE }, b = place(down)
     for (const f of flight) f.cancel()
     rest(b)
-    if (still.peek()) return
+    landed(false)
+    if (still.peek()) return landed(down)
     const time = down ? 820 : 640, y = v => `translateY(${v}px)`, s = (x, y = x) => `${x} ${y}`
     orb.classList.add('flies')
     flight = down ? [
@@ -186,7 +205,8 @@ export function simplePage() {
       fall.animate([{ transform: y(a.y) }, { transform: y(b.y - 18), offset: .74, easing: 'ease-in-out' }, { transform: y(b.y) }], { duration: time, easing: 'cubic-bezier(.2,.7,.2,1)' }),
       spin.animate([{ scale: s(a.s) }, { scale: s(b.s * 1.05), offset: .74, easing: 'ease-in-out' }, { scale: s(b.s) }], { duration: time, easing: 'cubic-bezier(.3,.4,.2,1)' })
     ]
-    flight[2].finished.then(() => orb.classList.remove('flies'), () => {})
+    const mine = flight
+    flight[2].finished.then(() => { orb.classList.remove('flies'); landed(down) }, () => { if (mine === flight) landed(docked) })
   }
 
   let morphed = false
@@ -196,11 +216,11 @@ export function simplePage() {
     page.classList.toggle('up', is)
     floor.inert = dock.inert = !is
     start.inert = is
-    if (first) { rest(place(is)); if (!is) enter(); return }
+    if (first) { rest(place(is)); if (!is) enter(); landed(is); return }
     fly(is)
     if (is && !morphed) animate(floor, [{ opacity: 0, transform: 'translateY(56px) scale(.985)' }, { opacity: 1, transform: 'none' }], 620, { delay: 230, fill: 'backwards' })
     if (!is) enter(180)
-    ;[...dock.children].filter(x => x !== home).forEach((x, i) => animate(x, is ? [{ opacity: 0, transform: 'translateY(30px)' }, { opacity: 1, transform: 'none' }] : [{ opacity: 1 }, { opacity: 0 }], is ? 520 : motion.fast, is ? { delay: 380 + i * 70, fill: 'backwards' } : {}))
+    ;[...dock.children].filter(x => x !== home && x !== play.el).forEach((x, i) => animate(x, is ? [{ opacity: 0, transform: 'translateY(30px)' }, { opacity: 1, transform: 'none' }] : [{ opacity: 1 }, { opacity: 0 }], is ? 520 : motion.fast, is ? { delay: 380 + i * 70, fill: 'backwards' } : {}))
   }
   function enter(wait = 0) {
     ;[...say.querySelectorAll('.word')].forEach((w, i) => animate(w, [{ opacity: 0, transform: 'translateY(.5em)' }, { opacity: 1, transform: 'none' }], 640, { delay: wait + 40 + i * 60, fill: 'backwards' }))
@@ -211,6 +231,14 @@ export function simplePage() {
   watch.observe(page)
   onCleanup(() => watch.disconnect())
   document.fonts?.ready.then(() => { if (docked !== null && !orb.classList.contains('flies')) rest(place(docked)) })
+
+  // while recording there is only the one button, play comes out of it once there is something to play
+  let once = untracked(up)
+  effect(() => {
+    const on = landed() && !going() && !isRecording() && !loading() && inProject() && (api()?.totalTime ?? 0) > 0
+    play.show(on, once)
+    if (landed()) once = false
+  })
 
   // the ring around the button follows the voice
   let loud = 0, beat = 0

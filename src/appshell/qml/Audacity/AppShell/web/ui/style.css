@@ -481,8 +481,16 @@ input.typing::selection { background: transparent; color: transparent }
 .dock { position: absolute; left: 0; right: 0; bottom: 0; height: var(--dock); padding: 0 26px 0 30px; display: flex; align-items: center; justify-content: space-between }
 .simple:not(.up) .dock > * { opacity: 0 }
 .home-of-orb { position: absolute; left: calc(50% - 36px); top: calc(50% - 36px); width: 72px; height: 72px; pointer-events: none }
-.dock .play { position: absolute; left: calc(50% + 54px); top: calc(50% - 26px); width: 52px; height: 52px; margin: 0; background: var(--press); color: var(--ink) }
+/* a drop of the record button, as pink as it while they hold on to each other */
+.drip { position: absolute; left: 50%; top: 50%; width: 0; height: 0 }
+.drip > svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none }
+.drip > svg, .dock .play { --drop: color-mix(in srgb, var(--pastel) calc(var(--tint, 0) * 100%), color-mix(in srgb, var(--ink) 13%, var(--ground))) }
+.drip > svg { fill: var(--drop) }
+.drip .stub { fill: var(--pastel) }
+.bead { position: absolute; left: 0; top: 0; width: 0; height: 0 }
+.dock .play { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; margin: 0; background: var(--drop); color: var(--ink); transition: transform var(--slow) var(--ease), border-radius var(--slow) var(--ease) }
 .dock .play.going { border-radius: 18px }
+.dock .wet .play { border-radius: 50%; color: var(--on-pastel); transition-duration: 90ms }
 .time { display: flex; align-items: baseline; font: 300 clamp(40px, 4.6vw, 68px)/1 var(--display); letter-spacing: calc(-.05em * var(--snug)) }
 .time b { font-weight: 300; min-width: .56em; text-align: center }
 .time b, .digits b { position: relative }
