@@ -1,6 +1,7 @@
 import { h, effect, each, engine, signal, untracked, animate, motion } from './core.js'
 import { icon, button, toggle, engineMenu, also } from './kit.js'
 import { dispatch } from './actions.js'
+import { tune } from './tune.js'
 
 export const historyOpen = signal(false)
 also['toggle-history'] = () => historyOpen()
@@ -79,7 +80,7 @@ function kept() {
 export const effectItems = (notes = true) => untracked(() => {
   const enabled = !engine('playback')?.isRecording, on = kept()
   return [
-    ...EASY.map(([name, note, short]) => ({ title: short ?? name, note: notes ? note : undefined, enabled, to: known(name) })).filter(i => i.to).map(i => ({ ...i, run: () => dispatch(i.to) })), '-',
+    ...EASY.map(([name, note, short]) => ({ title: short ?? name, note: notes ? note : undefined, enabled, to: known(name) })).filter(i => i.to).map(i => ({ ...i, run: () => { if (tune.busy) return; tune.launch(i.to); dispatch(i.to) } })), '-',
     { title: 'All effects', enabled, subitems: [
       ...groups().filter(g => !g.subitems.every(i => /spectral/i.test(i?.id ?? 'spectral'))).map(g => ({ title: g.title, enabled: true, subitems: g.subitems.filter(i => i?.id).map(i => ({ title: i.title, enabled: true, run: () => dispatch(i.id) })) })), '-',
       { title: 'Manage plugins', enabled: true, run: () => dispatch('plugin-manager') }

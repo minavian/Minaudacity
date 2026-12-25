@@ -23,6 +23,8 @@ EffectStyledDialogView {
 
     alwaysAboveApp: true
 
+    onPulledOff: root.close()
+
     openPolicies: DialogView.OpenOnContentReady
     isContentReady: {
         if (viewerModel.viewerComponentType !== ViewerComponentType.Generated) {
@@ -34,7 +36,7 @@ EffectStyledDialogView {
 
     contentWidth: Math.max(viewerLoader.width + prv.viewMargins * 2, prv.minimumWidth)
     contentHeight: {
-        let height = 0
+        let height = root.barHeight
         height += prv.showTopPanel ? topPanel.height : prv.viewMargins
         height += viewerLoader.height
         height += prv.viewMargins

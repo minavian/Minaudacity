@@ -10,7 +10,9 @@ import Muse.UiComponents
 import Muse.Workspace
 
 import Audacity.AppShell
+import Audacity.BuiltinEffectsCollection
 import Audacity.Cloud
+import Audacity.Effects
 import Audacity.Export
 import Audacity.Playback
 import Audacity.Preferences
@@ -23,6 +25,7 @@ Item {
     id: root
 
     required property var bridge
+    required property var pageApi
 
     // page can't load, windows have to do
     property bool failed: false
@@ -60,6 +63,51 @@ Item {
             "muse://workspace/create": null
         })
 
+    // effects that have a control of their own at the bottom of the window, the others are windows
+    readonly property var tunes: [
+        {
+            "name": "_amplify_",
+            "kind": "amplify",
+            "models": AmplifyViewModelFactory
+        },
+        {
+            "name": "_graphic eq_",
+            "kind": "eq",
+            "models": GraphicEqViewModelFactory
+        },
+        {
+            "name": "_noise reduction_",
+            "kind": "noise",
+            "models": NoiseReductionViewModelFactory
+        },
+        {
+            "name": "_change pitch_",
+            "kind": "pitch",
+            "models": ChangePitchViewModelFactory
+        }
+    ]
+
+    function makeTune(instanceId) {
+        const id = root.pageApi.effectOf(instanceId).toLowerCase()
+        const one = root.tunes.find(t => id.startsWith("effect_audacity_") && id.includes(t.name))
+        if (!one) {
+            return null
+        }
+
+        const item = sheet.createObject(root, {
+            "uri": "tune",
+            "params": {
+                "kind": one.kind
+            }
+        })
+        item.model = tune.createObject(item, {
+            "sheet": item,
+            "models": one.models,
+            "instanceId": instanceId
+        })
+        return item
+    }
+
     // the same models w/o a dialog, for the panel behind the round button
     function makeExporter() {
         return exportAudio.createObject(root)
@@ -68,7 +116,13 @@ Item {
     function make(uri, params) {
         const key = uri.toString()
         // may come before the page has loaded, it shows as soon as it has
-        if (root.failed || !root.visible || !(key in root.kinds)) {
+        if (root.failed || !root.visible) {
+            return null
+        }
+        if (key === "audacity://effects/destructive_viewer") {
+            return root.makeTune(Number(params.instanceId))
+        }
+        if (!(key in root.kinds)) {
             return null
         }
 
@@ -140,6 +194,56 @@ Item {
                     "errcode": 3
                 }
                 hide()
+            }
+        }
+    }
+
+    Component {
+        id: tune
+
+        QtObject {
+            id: tuner
+
+            required property var sheet
+            required property var models
+            required property int instanceId
+
+            property QtObject fx: null
+            property DestructiveEffectViewerDialogModel start: DestructiveEffectViewerDialogModel {
+                instanceId: tuner.instanceId
+            }
+            property EffectPresetsBarModel presets: EffectPresetsBarModel {
+                instanceId: tuner.instanceId
+                persistLastUsedPreset: true
+            }
+
+            // a preview keeps the engine busy from inside, so the end waits its turn
+            function finish(good) {
+                fx.stopPreview()
+                Qt.callLater(() => {
+                    if (good) {
+                        presets.commitSelectedPreset()
+                    } else {
+                        start.rollbackSettings()
+                        presets.restoreInitialPresetState()
+                    }
+                    // the effect goes away w/ the sheet, nobody may ask it anything after that
+                    for (const one of [fx, presets, start]) {
+                        root.bridge.forget(one)
+                    }
+                    good ? sheet.accept() : sheet.reject()
+                })
+            }
+
+            Component.onCompleted: {
+                start.load()
+                fx = models.createModel(tuner, instanceId)
+                fx.init()
+                presets.load()
+                // as loud as it goes w/o distortion, unless there is a preset for it
+                if (sheet.params.kind === "amplify" && (presets.preset === "" || presets.preset === "default")) {
+                    fx.newPeakValue = 0
+                }
             }
         }
     }

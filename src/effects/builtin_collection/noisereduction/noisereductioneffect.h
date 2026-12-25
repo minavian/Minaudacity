@@ -14,6 +14,8 @@
 
 **********************************************************************/
 
+#include <optional>
+
 #include "au3-effects/StatefulEffect.h"
 #include "au3-components/SettingsVisitor.h"
 
@@ -155,9 +157,16 @@ public:
     // Effect implementation
 
     const EffectParameterMethods& Parameters() const override;
-    // In case the user intends to get a noise profile, selecting the whole project makes little sense.
-    bool applyEffectToAllAudio() const override { return false; }
     bool Process(::EffectInstance& instance, ::EffectSettings& settings) override;
+
+    //! NOTE where only the noise is heard, clear when the rest is a good deal louder than that
+    struct Quiet {
+        double from = 0.0;
+        double to = 0.0;
+        bool clear = false;
+    };
+    std::optional<Quiet> quietest() const;
+    std::optional<Quiet> quietest(double from, double to) const;
 
     static constexpr EffectParameter sensitivity {
         &NoiseReductionSettings::mNewSensitivity,

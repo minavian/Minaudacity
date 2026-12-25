@@ -9,6 +9,7 @@ import { side, historyOpen } from './side.js'
 import { home } from './home.js'
 import { simplePage, record, key } from './simple.js'
 import { knob } from './knob.js'
+import { tune, tuning } from './tune.js'
 import { smoothTyping } from './typing.js'
 
 const PROJECT = 'audacity://project'
@@ -42,6 +43,8 @@ function openMenu(i, focusFirst = false) {
 function pickMenu(x) {
   const id = x.$p.id
   if (id === 'toggle-effects') { const s = engine('effectsSection'); if (s) { historyOpen(false); return s.$put('showEffectsSection', !s.$p.showEffectsSection) } }
+  if (tune.busy) return
+  tune.launch(id)
   engine('menu').$do('handleMenuItem', id)
 }
 
@@ -129,12 +132,15 @@ movesWindow(bar)
 const page = h('div.page')
 const round = knob(pickMenu)
 document.getElementById('app').append(bar, page)
-document.getElementById('app').after(...sheets(busy => {
+const asked = signal(false)
+document.getElementById('app').after(tune.el, ...sheets(asked, round), round.el)
+effect(() => {
   // the round button stays usable, the rest waits
+  const busy = asked() || tuning()
   page.inert = busy
   for (const el of [...bar.firstChild.children, ...bar.lastChild.children]) el.inert = busy
   document.documentElement.classList.toggle('asked', busy)
-}, round), round.el)
+})
 
 let shown = null
 function show(name) {
@@ -214,6 +220,7 @@ addEventListener('keydown', e => {
   altAlone = false
   if (popupOpen()) return
   if (sheetOpen()) return sheetKey(e)
+  if (tuning()) return tune.key(e, e.target === reached)
   if (typing(e.target) && !(e.ctrlKey && e.key.toLowerCase() === 's')) return
   const list = api()?.$p.shortcuts ?? {}
   // no project yet, the record key makes one like the button does

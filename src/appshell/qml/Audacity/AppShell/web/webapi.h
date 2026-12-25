@@ -18,6 +18,7 @@
 
 #include "appshell/iapplicationactioncontroller.h"
 #include "context/iglobalcontext.h"
+#include "effects/effects_base/ieffectinstancesregister.h"
 #include "effects/effects_base/igainpreview.h"
 #include "project/ithumbnailcreator.h"
 #include "projectscene/iprojectsceneconfiguration.h"
@@ -61,6 +62,7 @@ class WebApi : public QObject, public muse::Contextable, public muse::async::Asy
     muse::GlobalInject<muse::ui::IUiConfiguration> uiConfiguration;
     muse::GlobalInject<projectscene::IProjectSceneConfiguration> projectSceneConfiguration;
     muse::GlobalInject<effects::IGainPreview> gainPreview;
+    muse::GlobalInject<effects::IEffectInstancesRegister> effectInstances;
     muse::GlobalInject<trackedit::ITrackeditConfiguration> trackeditConfiguration;
 
     muse::ContextInject<muse::actions::IActionsDispatcher> dispatcher { this };
@@ -120,6 +122,7 @@ public:
     Q_INVOKABLE bool actionEnabled(const QString& action) const;
     Q_INVOKABLE void setTempo(double tempo);
     Q_INVOKABLE void setTimeSignature(int upper, int lower);
+    Q_INVOKABLE QString effectOf(int instanceId) const;
     Q_INVOKABLE bool setRow(QObject* model, int row, const QString& role, const QVariant& value);
     Q_INVOKABLE void activateShortcut(const QString& sequence);
 

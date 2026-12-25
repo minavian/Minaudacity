@@ -99,9 +99,7 @@ const SHAPES = {
   play: ['M6.500 4.200 L11 7 L11 13 L6.500 15.800 Z', 'M11 7 L15.800 10 L15.800 10 L11 13 Z'],
   pause: ['M5.500 4.500 L8.500 4.500 L8.500 15.500 L5.500 15.500 Z', 'M11.500 4.500 L14.500 4.500 L14.500 15.500 L11.500 15.500 Z']
 }
-// alone it only plays, a recording has its own button
-export function playButton(extra = {}, alone = false) {
-  const goes = () => isPlaying() || !alone && isRecording() && !engine('api')?.recordingPaused
+export function playGlyph(goes) {
   const glyph = icon('dot', 26)
   glyph.innerHTML = '<path/><path/>'
   glyph.style.cssText = 'fill:currentColor;stroke-width:1.300'
@@ -109,11 +107,16 @@ export function playButton(extra = {}, alone = false) {
     const going = goes()
     SHAPES[going ? 'pause' : 'play'].forEach((d, i) => { glyph.children[i].style.d = `path("${d}")` })
   })
+  return glyph
+}
+// alone it only plays, a recording has its own button
+export function playButton(extra = {}, alone = false) {
+  const goes = () => isPlaying() || !alone && isRecording() && !engine('api')?.recordingPaused
   return h('button.play', {
     'data-tip': () => goes() ? 'Pause' : isRecording() ? 'Keep recording' : 'Play', 'data-keys': () => prettyKeys(item(PLAY)?.shortcuts) || 'Space', 'aria-label': 'Play or pause',
     class: () => goes() ? 'going' : '', disabled: () => item(PLAY)?.enabled === false,
     onclick: () => dispatch(isRecording() ? 'action://record/pause' : PLAY), ...extra
-  }, glyph)
+  }, playGlyph(goes))
 }
 
 // ---- snapping

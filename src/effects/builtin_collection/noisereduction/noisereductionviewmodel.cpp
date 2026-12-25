@@ -122,11 +122,43 @@ bool NoiseReductionViewModel::isApplyAllowed() const
     return fx.mStatistics != nullptr;
 }
 
+QVariantMap NoiseReductionViewModel::findNoise() const
+{
+    const auto quiet = effect<NoiseReductionEffect>().quietest();
+    if (!quiet) {
+        return {};
+    }
+    return { { "from", quiet->from }, { "to", quiet->to }, { "clear", quiet->clear } };
+}
+
+QString NoiseReductionViewModel::learnFrom(double from, double to)
+{
+    auto& fx = effect<NoiseReductionEffect>();
+    const double t0 = fx.mT0;
+    const double t1 = fx.mT1;
+    fx.mT0 = from;
+    fx.mT1 = to;
+    learn();
+    fx.mT0 = t0;
+    fx.mT1 = t1;
+    return QString::fromStdString(fx.GetLastError());
+}
+
 void NoiseReductionViewModel::getNoiseProfile()
+{
+    const bool success = learn();
+    const auto& fx = effect<NoiseReductionEffect>();
+    if (!fx.GetLastError().empty()) {
+        success ? interactive()->warningSync(muse::trc("effects/noisereduction", "Warning"), fx.GetLastError())
+        : interactive()->errorSync(muse::trc("effects/noisereduction", "Error"), fx.GetLastError());
+    }
+}
+
+bool NoiseReductionViewModel::learn()
 {
     const std::shared_ptr<EffectInstance> instance = instancesRegister()->instanceById(instanceId());
     IF_ASSERT_FAILED(instance) {
-        return;
+        return false;
     }
 
     const auto wasAllowed = isApplyAllowed();
@@ -142,12 +174,8 @@ void NoiseReductionViewModel::getNoiseProfile()
         success = fx.Process(*instance, settings);
     });
 
-    if (isApplyAllowed() && !wasAllowed) {
+    if (isApplyAllowed() != wasAllowed) {
         emit isApplyAllowedChanged();
     }
-
-    if (!fx.GetLastError().empty()) {
-        success ? interactive()->warningSync(muse::trc("effects/noisereduction", "Warning"), fx.GetLastError())
-        : interactive()->errorSync(muse::trc("effects/noisereduction", "Error"), fx.GetLastError());
-    }
+    return success;
 }

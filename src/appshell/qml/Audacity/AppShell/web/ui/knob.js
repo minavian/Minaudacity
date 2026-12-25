@@ -3,6 +3,7 @@ import { icon, button, menu, bloom, clamp, popupOpen, whole, FAINT } from './kit
 import { action, dispatch, does } from './actions.js'
 import { tints } from './form.js'
 import { quickExport, sheetOpen } from './sheets.js'
+import { tune, tuning } from './tune.js'
 
 // the one round button of the window, a tap opens everything, sliding it moves the window:
 // down puts it away, up against the top edge makes it big, a hard pull down tears it off and closes
@@ -26,7 +27,7 @@ const SIGNS = {
   done: [1.9, 'M5 10.6L8.3 13.9L8.31 13.9', '', 'M15.2 6.3L8.3 13.9L8.31 13.9']
 }
 const NS = 'http://www.w3.org/2000/svg'
-function face() {
+export function face() {
   const el = document.createElementNS(NS, 'svg')
   el.setAttribute('viewBox', '0 0 20 20')
   el.setAttribute('aria-hidden', 'true')
@@ -111,6 +112,8 @@ export function knob(pickMenu) {
   // something unsaved: it flies to the middle and the question grows out of it, else the page goes and the window w/ it
   let waiting = 0
   function shut() {
+    // the control at the bottom goes first, the window can't close as long as it is there
+    if (tuning.peek()) { tell('off'); tune.cancel().then(() => setTimeout(shut, 60)); return }
     const p = api()?.$p, ask = p?.needSave && p?.hasProject
     tell('off')
     clearTimeout(waiting)
@@ -187,7 +190,7 @@ export function knob(pickMenu) {
     ball.setPointerCapture(e.pointerId)
     grab = { x: e.clientX, y: e.clientY, last: e.clientY, at: e.timeStamp, speed: 0, moved: false }
     body.to({ size: 90 }, { k: 700, c: 30 })
-    if (untracked(audible) && !sheetOpen()) emitPage('export.prepare')
+    if (untracked(audible) && !sheetOpen() && !tuning.peek()) emitPage('export.prepare')
   })
   ball.addEventListener('pointermove', e => {
     if (!grab) return
@@ -231,7 +234,7 @@ export function knob(pickMenu) {
   async function toggle() {
     if (shown) return
     // a question comes first, this only shakes its head
-    if (sheetOpen()) { body.speed.x += 900; body.to({ x: 0 }); return }
+    if (sheetOpen() || tuning.peek()) { body.speed.x += 900; body.to({ x: 0 }); return }
     const has = untracked(audible)
     if (has) for (let i = 0; i < 40 && !untracked(() => engine('exporter')?.main); ++i) await new Promise(ok => setTimeout(ok, 10))
     if (shown || sheetOpen()) return

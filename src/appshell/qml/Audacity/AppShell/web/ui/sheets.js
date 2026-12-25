@@ -401,7 +401,7 @@ const settled = new Set()
 // a short wait needs no card, the page is moving already
 const patience = new Map(), waited = signal(0)
 function early(o) {
-  if (!untracked(() => engine('api')?.simple && o.uri === 'muse://interactive/progress')) return false
+  if (untracked(() => o.uri) !== 'muse://interactive/progress') return false
   const now = performance.now()
   if (!patience.has(o.$id)) { patience.set(o.$id, now); setTimeout(() => waited(waited.peek() + 1), 1500) }
   return now - patience.get(o.$id) < 1480
@@ -580,7 +580,8 @@ export function sheets(behind, knob) {
 
   effect(() => {
     waited()
-    const list = (engine('sheets')?.open ?? []).filter(Boolean).filter(o => {
+    // those w/ a control of their own are in tune.js
+    const list = (engine('sheets')?.open ?? []).filter(o => o && o.uri !== 'tune').filter(o => {
       if (early(o)) return false
       if (settled.has(o.$id)) return false
       const settle = untracked(() => engine('api')?.simple) && SETTLED[untracked(() => o.uri)]

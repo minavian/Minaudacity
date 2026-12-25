@@ -121,6 +121,7 @@ Item {
 
         anchors.fill: parent
         bridge: webBridge
+        pageApi: webApi
         failed: webView.error !== ""
     }
 

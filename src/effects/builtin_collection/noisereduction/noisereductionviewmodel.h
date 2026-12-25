@@ -60,6 +60,11 @@ public:
 
     Q_INVOKABLE void getNoiseProfile();
 
+    //! NOTE from, to and clear, empty when there is nothing to learn from
+    Q_INVOKABLE QVariantMap findNoise() const;
+    //! NOTE learns the noise from there and leaves what is picked alone, says what went wrong
+    Q_INVOKABLE QString learnFrom(double from, double to);
+
 signals:
     void isApplyAllowedChanged();
     void reductionChanged();
@@ -68,6 +73,7 @@ signals:
     void reductionModeChanged();
 
 private:
+    bool learn();
     void doReload() override;
     bool usesPresets() const override { return false; }
 };

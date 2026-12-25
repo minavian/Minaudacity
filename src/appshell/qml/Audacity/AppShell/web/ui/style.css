@@ -756,6 +756,79 @@ input.text::placeholder { color: var(--ink3) }
   .sheet .acts { padding-top: 8px }
 }
 
+/* ---- one line at the bottom for amplify, eq, noise reduction and pitch, see tune.js */
+:is(.dock, .deck) > *, .simple > .orb { transition: translate 420ms var(--ease) }
+.simple > .orb { transition: translate 420ms var(--ease), opacity var(--base) }
+:is(.dock, .deck) > :nth-child(2) { transition-delay: 20ms }
+:is(.dock, .deck) > :nth-child(n+3) { transition-delay: 40ms }
+.tuned :is(.dock, .deck) > *, .tuned .simple > .orb { translate: 0 150px; transition: translate 230ms cubic-bezier(.5, 0, .85, .4) }
+.tuned .simple > .orb { transition-delay: 15ms }
+:root.still :is(.dock, .deck) > *, :root.still .simple > .orb { transition: none }
+
+.tunes { position: fixed; inset: 0; z-index: 40; pointer-events: none; overflow: clip }
+/* over the menu it comes out of */
+.tunes:has(.flies) { z-index: 103 }
+.tune { position: absolute; inset: 0; --tall: 128px; --ball: color-mix(in srgb, var(--ink) 9%, var(--ground)); --ball-on: color-mix(in srgb, var(--ink) 15%, var(--ground)) }
+:root:not(:has(.simple)) .tune { --tall: 104px }
+.tune .pane { position: absolute; inset: 0 0 var(--tall); pointer-events: auto }
+.tune .strip {
+  position: absolute; left: 0; right: 0; bottom: 0; height: var(--tall); padding: 0 26px 0 30px; pointer-events: auto; touch-action: none;
+  display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 3.4fr) minmax(212px, 1fr); align-items: center; column-gap: clamp(20px, 3.4vw, 52px)
+}
+.tune:is(.waits, .leaves) :is(.pane, .strip) { pointer-events: none }
+.tune.waits .strip > :not(.wire), .tune.waits .wire > :not(.bob) { opacity: 0 }
+.tune .name { position: relative; white-space: nowrap }
+.tune h2 { font: 300 clamp(22px, 2.3vw, 32px)/1.15 var(--display); letter-spacing: calc(-.03em * var(--snug)) }
+.tune h2 span { display: inline-block; white-space: pre }
+.tune .name small { position: absolute; left: 1px; top: calc(100% + 3px); width: max-content; max-width: 200px; font-size: 12px; line-height: 1.35; color: var(--ink3); white-space: normal }
+.tune .wire { position: relative; align-self: stretch; touch-action: none; cursor: pointer }
+.tune .wire.held, .held .wire { cursor: grabbing }
+.tune canvas { position: absolute; left: -28px; top: 0; pointer-events: none }
+.tune .sides { position: absolute; left: 0; right: 0; bottom: 11px; display: flex; justify-content: space-between; font-size: 12px; color: var(--ink3); pointer-events: none }
+.bob { position: absolute; left: 0; top: 0; width: 0; height: 0; outline: none; will-change: transform }
+.bob i { position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border-radius: 15px; background: var(--pastel); cursor: grab; transition: scale var(--slow) var(--ease), box-shadow var(--fast), background 420ms }
+/* a shade deeper in the air, or it is gone in front of a picked clip */
+.flies .bob i { background: var(--deep); transition-duration: 380ms, 140ms, 90ms }
+.bob i:hover { scale: 1.12 }
+.held .bob i { scale: 1.2; cursor: grabbing }
+.bob:focus-visible i { box-shadow: 0 0 0 5px color-mix(in srgb, var(--pastel) 38%, transparent) }
+.tagged { position: absolute; left: 0; top: 0; width: 0; height: 0 }
+.tagged .tag, .tagged .edit { position: absolute; transform: translate(-50%, -50%) }
+.tagged .tag { padding: 4px 12px; border-radius: 13px; font: 400 15px/1.2 var(--display); white-space: pre; cursor: text; transition: background var(--fast) }
+.tagged .tag:hover { background: var(--hover) }
+.tagged .edit { width: 84px; text-align: center; border-radius: 14px; font-size: 15px }
+.tune .acts { display: flex; align-items: center; justify-content: flex-end; gap: 8px }
+.tune .acts .btn { height: 44px; font-size: 14px }
+.tune .acts .btn.solid { padding: 0 24px }
+.tune .acts .listen { width: 44px }
+.tune .acts .listen.going { background: var(--hover) }
+.tune .seat { position: relative; width: 44px; height: 44px; margin-left: 2px }
+.tune .ball { left: 4px; top: 4px }
+.tune .ball.off { background: var(--pastel); color: var(--on-pastel) }
+.tune .told { right: 4px; top: auto; bottom: calc(100% + 8px) }
+.drop { position: fixed; left: 0; top: 0; overflow: hidden; will-change: transform, clip-path }
+.drop span { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; white-space: nowrap; color: var(--ink) }
+.tune .window { position: fixed; overflow: hidden; pointer-events: none }
+.tune .pane.marks { cursor: text }
+.tune .mark { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 12px; background: color-mix(in srgb, var(--deep) 30%, transparent) }
+.tune .mark b { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); font: 400 12px/1 var(--text); white-space: nowrap; color: var(--ink) }
+.pop.finer { width: 372px; padding: 16px 20px 18px }
+.finer .entry { min-height: 46px; padding: 5px 0; gap: 16px }
+.finer .entry .label { flex: 1 1 auto }
+.finer .entry .control { max-width: none }
+.finer .both { display: flex; align-items: center; gap: 6px }
+.finer .pick { min-width: 96px; max-width: 170px }
+.finer .does { display: flex; gap: 8px; padding: 6px 0 8px }
+.finer .does .btn { flex: 1; height: 38px }
+.finer .off { width: 100%; height: 40px; margin-top: 8px }
+@media (max-width: 860px) {
+  .tune .strip { grid-template-columns: minmax(0, 1fr) auto; padding: 0 18px 0 34px }
+  .tune .strip > .name { position: absolute; left: 26px; bottom: 9px; z-index: 1; display: flex; align-items: baseline; gap: 10px; pointer-events: none }
+  .tune h2 { font-size: 15px; font-weight: 400; letter-spacing: 0 }
+  .tune .name small { position: static; max-width: none }
+  .tune .sides { display: none }
+}
+
 /* selection takes the place of the tempo, so nothing next to it moves */
 @media (max-width: 1500px) { .facts.picked .wide { display: none } }
 @media (max-width: 1240px) {

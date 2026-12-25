@@ -353,6 +353,11 @@ void WebApi::setTimeSignature(int upper, int lower)
     }
 }
 
+QString WebApi::effectOf(int instanceId) const
+{
+    return effectInstances()->effectIdByInstanceId(instanceId).toQString();
+}
+
 bool WebApi::setRow(QObject* model, int row, const QString& role, const QVariant& value)
 {
     const auto list = qobject_cast<QAbstractItemModel*>(model);

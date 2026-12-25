@@ -50,6 +50,8 @@ public:
 
     Q_INVOKABLE void publish(const QString& name, QObject* object);
     Q_INVOKABLE void unpublish(const QString& name);
+    //! NOTE before something it reads from goes away
+    Q_INVOKABLE void forget(QObject* object);
     Q_INVOKABLE void emitToPage(const QString& name, const QVariant& data = QVariant());
 
     void receive(const QString& json, const QStringList& filePaths = {});

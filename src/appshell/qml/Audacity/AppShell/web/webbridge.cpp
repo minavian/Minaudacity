@@ -104,6 +104,21 @@ void WebBridge::unpublish(const QString& name)
     }
 }
 
+void WebBridge::forget(QObject* object)
+{
+    if (!object) {
+        return;
+    }
+
+    for (QObject* child : object->findChildren<QObject*>(Qt::FindDirectChildrenOnly)) {
+        forget(child);
+    }
+
+    if (const int id = m_ids.take(object)) {
+        onDestroyed(id);
+    }
+}
+
 void WebBridge::emitToPage(const QString& name, const QVariant& data)
 {
     if (m_ready) {

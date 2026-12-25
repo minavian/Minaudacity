@@ -39,7 +39,7 @@ const mix = (a, b, t) => { const p = rgb(a), q = rgb(b); return `rgb(${p.map((v,
 const fade = (c, a) => { const [r, g, b] = rgb(c); return `rgba(${r | 0},${g | 0},${b | 0},${a})` }
 
 // the time on screen, moves on w/ every frame while the engine only tells it now and then
-export const live = { time: 0, runs: false, fns: new Set() }
+export const live = { time: 0, runs: false, fns: new Set(), spot: null }
 
 const TOP = 56          // as far down as the round button reaches
 export function stage({ simple = false, onmenu, opens } = {}) {
@@ -89,6 +89,11 @@ export function stage({ simple = false, onmenu, opens } = {}) {
   const request = () => { if (!frame) frame = requestAnimationFrame(paint) }
   const X = t => PAD + (t - view.start) * view.zoom
   const T = x => (x - PAD) / view.zoom + view.start
+  live.spot = {
+    X, T, area,
+    // how far down the middle of what is picked is
+    get y() { const all = scene.filter(l => l.selected), of = all.length ? all : scene; return of.length ? RULER - view.y + (of[0].y + of.at(-1).y + of.at(-1).h) / 2 : area.clientHeight / 2 }
+  }
   const recording = () => !!engine('playback')?.$p.isRecording
   const playing = () => { const p = engine('playback')?.$p; return !!p?.isPlaying && !p.isPaused }
   const endOf = c => c.tip ?? c.end

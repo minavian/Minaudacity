@@ -217,7 +217,7 @@ export function roll(get, order = () => 0) {
 
 // ---- the pull of a spring as a curve, so the browser can run it by itself at the full rate of the screen
 const TIME = 520
-const SPRING = (() => {
+export const SPRING = (() => {
   const a = 14.4, b = 9.4, at = t => 1 - Math.exp(-a * t) * (Math.cos(b * t) + a / b * Math.sin(b * t))
   return `linear(${Array.from({ length: 41 }, (_, i) => i === 40 ? 1 : +at(i / 40 * TIME / 1000).toFixed(4)).join(',')})`
 })()
@@ -846,6 +846,9 @@ export const also = {}
 // the engine says checked on some items that can't be, those get no mark
 const ticked = i => i?.checkable !== false && i?.checked
 
+// the row that was chosen last, what it opens can come out of it
+export const tapped = { time: -1e9 }
+
 // items: engine menu items, or plain { title, run, checked, enabled, subitems }, '-' is a line
 // asks: a question, tab goes through its answers too and one of them closes all there is
 export function menu(items, at, { side, pick, level = 0, base = level, onclose, focusFirst = false, arrows, cls = '', enter, leave, keep, asks = false } = {}) {
@@ -902,6 +905,7 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
         if (item.enabled === false) return
         if (untracked(parent)) return openChild(row, false)
         el.$chosen = row.el
+        Object.assign(tapped, { time: performance.now(), el: row.el, text: row.item.title, at: row.el.getBoundingClientRect(), word: row.el.children[1].getBoundingClientRect() })
         closePopups(asks ? 0 : base)
         item.run ? item.run() : pick?.(item)
       }

@@ -42,6 +42,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "framework/global/types/translatablestring.h"
 
@@ -358,6 +359,98 @@ bool NoiseReductionEffect::Process(EffectInstance&, EffectSettings& s)
     }
 
     return bGoodResult;
+}
+
+std::optional<NoiseReductionEffect::Quiet> NoiseReductionEffect::quietest() const
+{
+    // the picked part has the noise that has to go, the rest may be another recording
+    const auto here = quietest(mT0, mT1);
+    if (here && here->clear) {
+        return here;
+    }
+
+    double from = mT1;
+    double to = mT0;
+    for (const auto track : mTracks->Selected<const WaveTrack>()) {
+        from = std::min(from, track->GetStartTime());
+        to = std::max(to, track->GetEndTime());
+    }
+    const auto anywhere = quietest(from, to);
+    return anywhere && (anywhere->clear || !here) ? anywhere : here;
+}
+
+std::optional<NoiseReductionEffect::Quiet> NoiseReductionEffect::quietest(double from, double to) const
+{
+    constexpr double STEP = 0.1;
+    constexpr int STEPS = 5;            // half a second, shorter ones say too little about the noise
+    constexpr int MOST = 6000;          // ten minutes are read whole, longer ones here and there
+    constexpr float NOTHING = 1e-5f;    // cut out or never recorded, there is no noise in it either
+    constexpr float LOUDER = 4.f;
+
+    const int count = static_cast<int>((to - from) / STEP);
+    if (count < STEPS) {
+        return std::nullopt;
+    }
+
+    std::vector<float> buffer;
+    const auto level = [&](int step) {
+        float loudest = 0.f;
+        for (const auto track : mTracks->Selected<const WaveTrack>()) {
+            const auto start = track->TimeToLongSamples(from + step * STEP);
+            const size_t length = (track->TimeToLongSamples(from + (step + 1) * STEP) - start).as_size_t();
+            buffer.resize(length);
+            for (const auto channel : track->Channels()) {
+                sampleCount within = 0;
+                if (!channel->GetFloats(buffer.data(), start, length, FillFormat::fillZero, false, &within) || within == 0) {
+                    continue;
+                }
+                double sum = 0.0;
+                double squares = 0.0;
+                for (const float v : buffer) {
+                    sum += v;
+                    squares += static_cast<double>(v) * v;
+                }
+                const double mean = sum / length;
+                loudest = std::max(loudest, static_cast<float>(std::sqrt(std::max(0.0, squares / length - mean * mean))));
+            }
+        }
+        return loudest;
+    };
+
+    const int stride = count <= MOST ? 1 : count * STEPS / MOST;
+    std::vector<float> levels;
+    float least = std::numeric_limits<float>::max();
+    int best = -1;
+
+    if (stride == 1) {
+        levels.resize(count);
+        for (int i = 0; i < count; ++i) {
+            levels[i] = level(i);
+        }
+    }
+    for (int i = 0; i + STEPS <= count; i += stride) {
+        float most = 0.f;
+        bool empty = false;
+        for (int k = i; k < i + STEPS; ++k) {
+            const float one = stride == 1 ? levels[k] : level(k);
+            if (stride > 1) {
+                levels.push_back(one);
+            }
+            empty = empty || one < NOTHING;
+            most = std::max(most, one);
+        }
+        if (!empty && most < least) {
+            least = most;
+            best = i;
+        }
+    }
+    if (best < 0) {
+        return std::nullopt;
+    }
+
+    const auto loud = levels.begin() + levels.size() * 9 / 10;
+    std::nth_element(levels.begin(), loud, levels.end());
+    return Quiet { from + best * STEP, from + (best + STEPS) * STEP, *loud > least * LOUDER };
 }
 
 NoiseReductionEffect::Worker::~Worker()
