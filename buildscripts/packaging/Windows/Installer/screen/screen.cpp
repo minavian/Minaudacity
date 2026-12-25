@@ -386,7 +386,7 @@ struct Screen {
         legal.to = clock > 1.18f && !closing ? 1.f : 0; legal.k = closing ? 18.f : 8.f; moves |= legal.step(dt);
         shut.to = clock > 1.3f && !closing && (!run || stops()) ? 1.f : 0; moves |= shut.step(dt);
         // ---- the folder, as wide as its words
-        pill.to = 0; pill.k = pill.to > 0 ? 9.f : 18.f; moves |= pill.step(dt);
+        pill.to = !update && clock > 1.05f && (state == READY || state == FAILED) ? 1.f : 0; pill.k = pill.to > 0 ? 9.f : 18.f; moves |= pill.step(dt);
         path.to = where == whereTo ? 1.f : 0; moves |= path.step(dt);
         if (where != whereTo && path.x < .02f) { where = whereTo; const float w = width(text(where, 13, -.004f).Get()) + 50; if (long_.x <= 0) long_.jump(w); else long_.to = w; moves = true; }
         moves |= long_.step(dt);
@@ -578,7 +578,7 @@ struct Screen {
     // ---- the window
     bool onDisc(POINT p) const { const float x = (p.x - edge) / s - CX, y = (p.y - edge) / s - MID; return x * x + y * y < R * R; }
     bool onShut(POINT p) const { const float x = (p.x - edge) / s - W + 38, y = (p.y - edge) / s - 38; return x * x + y * y < 20 * 20; }
-    bool onFolder(POINT) const { return false; }
+    bool onFolder(POINT p) const { const float x = (p.x - edge) / s - X0 - 4, y = (p.y - edge) / s - PILL; return !update && (state == READY || state == FAILED) && x > 0 && x < long_.x && std::fabs(y) < 17; }
     LRESULT got(UINT m, WPARAM w, LPARAM l)
     {
         switch (m) {
@@ -652,7 +652,7 @@ struct Screen {
         if (!measure(scale)) return false;
         // real buttons nobody sees, for the keyboard and for whoever has the screen read to them
         key = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, int((EDGE + CX) * scale), int((EDGE + MID) * scale), 1, 1, hwnd, reinterpret_cast<HMENU>(IDOK), me, nullptr);
-        if (false) folder = CreateWindowExW(0, L"BUTTON", (L"Folder, " + app).c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP, int((EDGE + X0 + 20) * scale), int((EDGE + PILL) * scale), 1, 1, hwnd, reinterpret_cast<HMENU>(3), me, nullptr);
+        if (!update) folder = CreateWindowExW(0, L"BUTTON", (L"Folder, " + app).c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP, int((EDGE + X0 + 20) * scale), int((EDGE + PILL) * scale), 1, 1, hwnd, reinterpret_cast<HMENU>(3), me, nullptr);
         return true;
     }
     int loop()

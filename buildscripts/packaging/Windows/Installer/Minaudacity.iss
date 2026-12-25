@@ -23,7 +23,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ; windows 11
 MinVersion=10.0.22000
-DisableDirPage=yes
+; the window asks for the folder, only the plain wizard needs its page
+DisableDirPage=no
 DisableProgramGroupPage=yes
 WizardStyle=modern dynamic
 WizardImageFile=installer_side.png
