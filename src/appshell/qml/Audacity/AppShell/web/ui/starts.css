@@ -1,0 +1,80 @@
+/* ---- how the start turns into the tracks, one block for each, see starts.js. at rest all of them look the same */
+
+/* whole words make room for held files, letter by letter it's in the blocks below */
+:is(.by-hush, .by-aperture, .by-breath) .say .word { transition: transform 460ms cubic-bezier(.5, 0, .75, .2), opacity 340ms ease-in; transition-delay: calc(var(--i) * 28ms) }
+:is(.by-hush, .by-aperture, .by-breath) .say.go .word { transform: translateY(.7em); opacity: 0; transition: transform 420ms var(--ease), opacity 260ms }
+:is(.by-hush, .by-aperture, .by-breath):is(.held, .emptied) .say:not(.go) .word, :is(.by-hush, .by-aperture, .by-breath).taken .say .word { transform: translateY(-.7em); opacity: 0 }
+:is(.by-hush, .by-aperture, .by-breath).held .say.go .word { transform: none; opacity: 1 }
+
+/* ---- words become sound */
+.by-hush.hums > .stage { opacity: 1 }
+.by-hush.hums .head .flags { transition: none; opacity: var(--come); scale: calc(.5 + .5 * var(--come)); filter: blur(calc((1 - var(--come)) * 5px)) }
+.by-hush:not(.up) .head .flags { opacity: 0; transition: opacity var(--fast) }
+/* it grows out of the line of silence, the ball draws it up */
+.by-hush .playhead { background: none }
+.by-hush .playhead::after { content: ''; position: absolute; inset: 0; background: var(--signal); transform: scaleY(var(--grown, 1)); transform-origin: 50% var(--mid, 50%) }
+.by-hush .playhead::before { transform: translateY(calc((var(--mid, 0px) - 13.5px) * (1 - var(--grown, 1)))) scale(min(1, var(--grown, 1) * 6)) }
+.hush { position: absolute; left: 0; display: none; pointer-events: none; z-index: 4 }
+
+/* ---- one move, the tracks and the bar are one sheet that is drawn up over the sentence */
+.by-move > :is(.stage, .dock) { z-index: 2; will-change: transform }
+.by-move:not(.up) > .dock { opacity: 0 }
+.by-move:not(.up) .dock > * { opacity: 1 }
+.by-move > .start { z-index: 1 }
+.by-move .playhead { background: none }
+.by-move .playhead::before { transform: translateY(calc((1 - var(--open, 1)) * (var(--mid, 0px) - 13.5px))) scale(var(--point, 1)) }
+.by-move .playhead::after { content: ''; position: absolute; inset: 0; background: var(--signal); transform-origin: 0 var(--mid, 0px); transform: scaleY(var(--open, 1)) }
+/* the line a row goes behind, just above its letters, open to the other sides */
+.by-move .say .row { clip-path: inset(var(--over) -1em -1em); --over: .1em; --gone: -2em }
+.by-move .say .low { --over: .26em; --gone: -1.7em }
+.by-move .say .word { white-space: nowrap }
+.by-move .say .letter { display: inline-block; will-change: transform; transition: transform var(--long) var(--move) calc(var(--in) * var(--turn)) }
+.by-move:is(.up, .held) .say:not(.go) .letter, .by-move.taken .say .letter { transform: translateY(var(--gone)); transition-delay: calc(var(--out) * var(--turn)) }
+/* these come up from under their line */
+.by-move .say.go { visibility: hidden; transition: visibility 0s 600ms }
+.by-move:is(.held, .taken) .say.go { visibility: visible; transition: none }
+.by-move.up .say.go { transition: none }
+.by-move .say.go .row { clip-path: inset(var(--over) -1em -.05em) }
+.by-move .say.go .letter { transform: translateY(1.4em) }
+.by-move.held .say.go .letter { transform: none; transition-delay: calc(var(--in) * var(--turn)) }
+.by-move.taken .say.go .letter { transform: translateY(var(--gone)) }
+
+/* ---- ink */
+/* it draws the letters in, they come back the other way round */
+.by-ink .letter { display: inline-block; will-change: transform, opacity, filter; transition: transform 420ms var(--ease), opacity 320ms ease-out, filter 420ms ease-out; transition-delay: calc(260ms + (1 - var(--d, 0)) * 240ms) }
+.by-ink.up .letter { transition: transform 190ms cubic-bezier(.4, 0, .8, .6), opacity 170ms cubic-bezier(.3, 0, .8, .8), filter 170ms cubic-bezier(.3, 0, .8, .8); transition-delay: calc((var(--d, 0) - .2) * 230ms) }
+.by-ink.up .letter { transform: translate(calc(var(--x, 0) * .2em), calc(var(--y, 0) * .2em)); opacity: 0; filter: blur(12px) }
+.by-ink .say.go .letter { transform: translateY(.16em); opacity: 0; filter: blur(12px); transition-delay: 0ms }
+.by-ink.held .say:not(.go) .letter, .by-ink.taken .say .letter { transform: translateY(-.16em); opacity: 0; filter: blur(12px); transition-duration: 180ms, 140ms, 180ms; transition-delay: calc(var(--i) * 6ms) }
+.by-ink.held .say.go .letter { transform: none; opacity: 1; filter: none; transition-delay: calc(190ms + var(--i) * 24ms) }
+/* on its way it is drawn as ink, the button in it only takes the clicks */
+.by-ink .flies .disc.disc { background: none; transform: none; transition: none }
+.by-ink .flies .halo { visibility: hidden }
+.ink { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; z-index: 5; fill: var(--pastel) }
+.ink .bit { fill: color-mix(in srgb, var(--signal) var(--deep-in, 0%), var(--pastel)) }
+
+/* ---- aperture, aperture.js hides the area at the start */
+.by-aperture > .stage { opacity: 1 }
+/* what is left of the button's pink while it opens into the area */
+.wet-edge { position: absolute; left: 0; top: 0; width: 1px; height: 1px; z-index: 4; overflow: visible; pointer-events: none }
+.heat { position: absolute; inset: 0; z-index: 5; background: var(--pastel); opacity: 0; pointer-events: none }
+.by-aperture .head .flags { transition: opacity var(--base), filter var(--base) }
+/* comes once the edge is past it */
+.by-aperture:not(.lies) .head .flags { opacity: 0 !important; filter: blur(4px) }
+.by-aperture .playhead::before { transform: scale(var(--dot, 1)) }
+/* a layer each from the start, so nothing changes its smoothing when it moves */
+.by-aperture .say .letter { display: inline-block; will-change: transform, opacity, filter }
+
+/* ---- breath */
+.by-breath > .stage.shuts { opacity: 1 }
+/* it grows out of the line up and down, the dot goes along w/ its upper end, --o is how far */
+.playhead.rises { background: none; container-type: size }
+.playhead.rises::after { content: ''; position: absolute; inset: 0; background: var(--signal); transform: translateY(calc((var(--o) - 1) * 2px)) scaleY(var(--o)) }
+.playhead.rises::before { transition: none; transform: translateY(calc((1 - var(--o)) * (50cqh - 15.5px))) scale(min(1, var(--o) * 2)) }
+.thread, .air { position: absolute; pointer-events: none }
+/* whole pixels from row to row, breath.js draws the same letters in the same places */
+.by-breath .say .row { line-height: round(1.04em, 1px) }
+.foot { display: inline-block; width: 0; height: 0 }
+.by-breath.up .say { visibility: hidden }
+
+:root.still .say :is(.word, .letter):is(.word, .letter):is(.word, .letter) { transition: none }

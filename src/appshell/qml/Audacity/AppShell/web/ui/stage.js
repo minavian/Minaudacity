@@ -1,6 +1,8 @@
 import { h, effect, each, engine, onPage, onBatch, onCleanup, emitPage, signal, untracked, motion, still, animate } from './core.js'
 import { icon, button, slider, menu, engineMenu, textField, clamp, closePopups, popupOpen } from './kit.js'
 import { action, dispatch } from './actions.js'
+import { chain } from './aperture.js'
+import { curve as along, PACE } from './move.js'
 import { clipInfo, drawWave, drawSpectrogram, onTile, reach, outline, listen, heard, inherit, moves, outdated, FINE } from './waves.js'
 
 const PAD = 14        // time zero starts a little inside, so its edge can be grabbed
@@ -40,7 +42,7 @@ const fade = (c, a) => { const [r, g, b] = rgb(c); return `rgba(${r | 0},${g | 0
 export const live = { time: 0, runs: false, fns: new Set() }
 
 const TOP = 56          // as far down as the round button reaches
-export function stage({ simple = false, onmenu } = {}) {
+export function stage({ simple = false, onmenu, opens } = {}) {
   const RULER = simple ? 0 : 44, UNDER = simple ? 52 : RULER + 4   // the scrollbar starts below the round button
   const stripOf = height => !simple && height > 46 ? TITLE : 0
   const canvas = h('canvas', { tabindex: 0, role: 'application', 'aria-label': 'Tracks' })
@@ -90,6 +92,12 @@ export function stage({ simple = false, onmenu } = {}) {
   const recording = () => !!engine('playback')?.$p.isRecording
   const playing = () => { const p = engine('playback')?.$p; return !!p?.isPlaying && !p.isPaused }
   const endOf = c => c.tip ?? c.end
+  // how the very first track comes in, every start has its own part here and leaves it alone at rest, see starts.js
+  const rise = { open: 1, head: 1, wave: 1, reach: 0, tint: 1 }      // hush.js, out of the line of silence, 1 is the normal view
+  const bud = { on: false, from: 0, seen: 0, at: 0, point: 1, line: 1, lane: 1, run: 1 }   // move.js, a point, that draws the line, that draws the track
+  let wet = null                     // ink.js, the first line and the first sound are still ink
+  let iris = null, folds = null      // aperture.js, the pink inside of the button lies down as the track
+  let ajar = 1, frozen = false       // breath.js, the first lane opens from a line, going home the last picture stays
   const quiet = onTile(request)
   let tick = 16         // ms since the last frame
   let hand = null       // where the pointer was last
@@ -109,7 +117,7 @@ export function stage({ simple = false, onmenu } = {}) {
       if (now === undefined) {
         // next to others it opens up from nothing and is run in from the left, the way one leaves
         const joins = known && !still.peek() && old.some(l => !l.gone)
-        now = joins ? 0 : known ? goal * .6 : goal
+        now = joins ? 0 : known && !bud.on && ajar === 1 ? goal * .6 : goal
         if (joins) born.set(row.trackId, performance.now())
         if (known && old.length) shows = { id: row.trackId, until: performance.now() + 900 }
       }
@@ -145,8 +153,9 @@ export function stage({ simple = false, onmenu } = {}) {
     }
     compare(old, ends)
     if (simple) even()
+    if (iris) for (const l of scene) { l.goal = l.h = fair(scene.length); laneH.set(l.id, l.h) }
     total = scene.reduce((s, l) => s + l.goal, 0)
-    if (simple && total < H && !resizing) { const y = Math.round((total - H) / 2); if (want.y !== y) { if (!known || view.y > 0 || !view.y) view.y = y; want.y = y } }
+    if (simple && total && total < H && !resizing) { const y = Math.round((total - H) / 2); if (want.y !== y) { if (!known || view.y > 0 || !view.y) view.y = y; want.y = y } }
     // a new one further down is brought into view
     if (shows && performance.now() < shows.until && !drag) {
       const i = scene.findIndex(l => l.id === shows.id), low = scene.slice(0, i + 1).reduce((s, l) => s + l.goal, 0) - (H - RULER)
@@ -160,10 +169,11 @@ export function stage({ simple = false, onmenu } = {}) {
   }
 
   // tracks share the height among them, the project gets its own heights back later
+  const fair = (n, taken = 0) => Math.round(clamp((H - 44 - taken) / n, 104, 270))
   function even() {
     const waves = scene.filter(l => !l.labels && l.state)
     if (!waves.length || !H) return
-    const tall = Math.round(clamp((H - 44 - scene.reduce((s, l) => s + (l.labels ? l.goal : 0), 0)) / waves.length, 104, 270)), now = performance.now()
+    const tall = fair(waves.length, scene.reduce((s, l) => s + (l.labels ? l.goal : 0), 0)), now = performance.now()
     for (const l of waves) {
       if (l.goal === tall) continue
       if (!kept.has(l.id)) kept.set(l.id, l.goal)
@@ -324,7 +334,7 @@ export function stage({ simple = false, onmenu } = {}) {
     const end = Math.max(engine('api')?.$p.totalTime ?? 0, 30)
     want.zoom = clamp(want.zoom, Math.max(.001, (W - PAD) / Math.max(240, end * 2.5)), 6e6)
     want.start = clamp(want.start, 0, Math.max(0, end * 1.05 + 60, view.start))
-    want.y = simple && total < H ? Math.round((total - H) / 2) : clamp(want.y, 0, Math.max(0, total + (simple ? 0 : 90) - (H - RULER)))
+    want.y = simple && total < H ? total ? Math.round((total - H) / 2) : want.y : clamp(want.y, 0, Math.max(0, total + (simple ? 0 : 90) - (H - RULER)))
   }
 
   function scrollTo({ start = want.start, y = want.y }, follow = 55) {
@@ -385,7 +395,8 @@ export function stage({ simple = false, onmenu } = {}) {
 
   function paint(time) {
     frame = 0
-    if (!W || !H) return
+    if (!W || !H || frozen) return
+    ajar = opens?.(time) ?? 1
     const dt = clamp(time - (before || time - 16), 0, 50)
     before = time
     tick = dt
@@ -412,17 +423,19 @@ export function stage({ simple = false, onmenu } = {}) {
     }
     if (advance(time, dt)) moving = true
     chase(time, dt)
-    // a short project keeps to the middle while its tracks change their height, together w/ them
-    if (view.y !== want.y) { view.y += (want.y - view.y) * (simple && total < H && !still.peek() ? 1 - Math.exp(-dt / FALL) : k); if (Math.abs(view.y - want.y) < .2) view.y = want.y; moving = true }
+    // before the sound area shows everything is in its place at once, a short project keeps to the middle while its tracks change their height, together w/ them
+    if (view.y !== want.y) { view.y += (want.y - view.y) * (!rise.open ? 1 : simple && total < H && !still.peek() ? 1 - Math.exp(-dt / FALL) : k); if (Math.abs(view.y - want.y) < .2) view.y = want.y; moving = true }
 
+    if (buds(time)) moving = true
     if (louder(dt)) moving = true
     if (moves(time)) moving = true
 
     let y = 0
+    const alone = !scene.some(l => !l.gone)
     for (const l of scene) {
-      // swept away first, then the others move up
+      // swept away first, then the others move up, w/o others it only has to be gone
       if (l.gone) moving = true
-      const h = resizing === l.id ? l.goal : l.gone && time - l.since < CLOSE ? l.h : ease(l.h, l.goal, 1 - Math.exp(-dt / FALL))
+      const h = resizing === l.id || !rise.open ? l.goal : l.gone && alone ? time - l.since < SWEEP ? l.h : 0 : l.gone && time - l.since < CLOSE ? l.h : ease(l.h, l.goal, 1 - Math.exp(-dt / FALL))
       if (l.gone && l.h < 1.5) { gone.delete(l.id); stale = moving = true }
       if (h !== l.h) { l.h = Math.abs(h - l.goal) < .4 ? l.goal : h; laneH.set(l.id, l.h); moving = true }
       l.y = y
@@ -443,6 +456,7 @@ export function stage({ simple = false, onmenu } = {}) {
     g.save()
     g.beginPath(); g.rect(0, RULER, W, H - RULER); g.clip()
     const soften = 1 - Math.exp(-dt / 60)
+    if (iris) lay(dt)
     for (const l of scene) {
       const top = RULER + l.y - view.y
       if (top > H || top + l.h < RULER) continue
@@ -457,6 +471,7 @@ export function stage({ simple = false, onmenu } = {}) {
       }
       if (after(l, top, soften, time)) moving = true
     }
+    silence()
     if (selection()) moving = true
     leadIn()
     if (S) scales()
@@ -485,7 +500,7 @@ export function stage({ simple = false, onmenu } = {}) {
     head()
     bars()
     mark()
-    if (stale || moving || softMoving || playing() || recording()) request()
+    if (stale || moving || softMoving || ajar < 1 || playing() || recording()) request()
     softMoving = false
     if (editing) editing()
   }
@@ -493,7 +508,7 @@ export function stage({ simple = false, onmenu } = {}) {
   let softMoving = false
   function softly(id, name, to, k) {
     let s = soft.get(id)
-    if (!s) { soft.set(id, s = { sel: 0, hover: 0, rec: 0, ring: 0, in: still.peek() || !known ? 1 : 0 }); if (soft.size > 4000) soft.delete(soft.keys().next().value) }
+    if (!s) { const at = bud.on || ajar < 1; soft.set(id, s = { sel: 0, hover: 0, rec: +at, ring: 0, in: still.peek() || !known || at ? 1 : 0 }); if (soft.size > 4000) soft.delete(soft.keys().next().value) }
     const v = still.peek() ? to : ease(s[name], to, k)
     if (v !== s[name]) { s[name] = v; softMoving = true }
     return v
@@ -597,14 +612,139 @@ export function stage({ simple = false, onmenu } = {}) {
     return out
   }
 
+  // ---- how the first track comes in. hush: where silence is drawn, before there is a track where it will be
+  function middle() {
+    if (stale && W) build()
+    const l = scene.find(l => !l.labels && !l.gone), tall = H || parseFloat(getComputedStyle(area).height)
+    if (l) return l.y + l.h / 2 - view.y - 2
+    const goal = Math.round(clamp(tall - 44, 104, 270))
+    return goal / 2 - (goal < tall ? Math.round((goal - tall) / 2) : 0) - 2
+  }
+  function comes(next, drawn) {
+    Object.assign(rise, next, { drawn })
+    const st = playhead.style
+    if (rise.head === 1) for (const n of ['--grown', '--mid']) st.removeProperty(n)
+    else { st.setProperty('--grown', rise.head.toFixed(4)); if (rise.head) st.setProperty('--mid', middle().toFixed(2) + 'px') }
+    request()
+  }
+  // the part of the line nothing was recorded on yet, the playhead draws it in
+  function silence() {
+    if (!rise.reach) return
+    const x = Math.max(PAD, X(pos.shown)), y = middle(), wave = theme.dark ? mix(theme.signal, theme.ink, .22) : mix(theme.signal, theme.ink, .7)
+    g.fillStyle = mix(theme.ink, wave, rise.tint)
+    g.fillRect(x, y - .4, (W + 1 - x) * rise.reach, .8)
+    rise.drawn?.()
+    // the bit behind the playhead gets as much thinner as the wave itself comes up
+    if (rise.wave < 1) g.fillRect(PAD, y - .4 * (1 - rise.wave), x - PAD, .8 * (1 - rise.wave))
+  }
+
+  // move: a point draws the line, the line draws the track, all of it goes from 0 to 1. not before the given ms have passed, null leaves it at once
+  function sprout(wait) {
+    const on = wait !== null && !still.peek(), v = on ? 0 : 1
+    Object.assign(bud, { on, from: performance.now() + (wait ?? 0), seen: 0, point: v, line: v, lane: v, run: v })
+    request()
+  }
+  function buds(now) {
+    if (!bud.on) return false
+    if (!bud.seen) { if (!scene.some(l => !l.gone)) return false; bud.seen = now; bud.at = Math.max(now + 60, bud.from) }
+    const t = now - bud.at
+    bud.point = along(now - bud.seen, 26)
+    bud.line = along(t)
+    bud.lane = along(t - 50)
+    bud.run = along(t - 50, PACE * .8)
+    if (t > 1400) { bud.on = false; bud.point = bud.line = bud.lane = bud.run = 1 }
+    return true
+  }
+  // the point starts where the track will be and goes up to its place, the line follows it to both sides
+  let told = ''
+  function budHead() {
+    const l = scene.find(l => !l.gone), y = l ? RULER + l.y - view.y + l.h / 2 : H / 2, now = bud.on ? [bud.line.toFixed(4), bud.point.toFixed(3), y.toFixed(2) + 'px'] : []
+    if (now.join() === told) return
+    told = now.join()
+    for (const [i, n] of ['--open', '--point', '--mid'].entries()) now.length ? playhead.style.setProperty(n, now[i]) : playhead.style.removeProperty(n)
+  }
+
+  // ink: the first sound swells out of the line like a drop on a thread and takes the shape of a clip from there
+  function soaked(a, b, mid, half, r, { tall, least, wide, bend, square }) {
+    const h = half * tall, w = Math.min(b - a, least + (b - a - least) * wide), n = 40
+    if (h < .5 || b - a < 1) return
+    // how far its round ends reach in, and how hollow they are
+    const rx = w * (Math.min(r, w) / w) ** square, ry = h * (Math.min(r, h) / h) ** square
+    g.moveTo(b, mid - h)
+    for (let i = 0; i <= n; ++i) {
+      const y = h * Math.sin((i / n - .5) * Math.PI), u = Math.max(0, Math.abs(y) - h + ry) / ry
+      g.lineTo(b - w + rx * (1 - Math.max(0, 1 - u * u) ** bend), mid + y)
+    }
+    g.lineTo(b, mid + h)
+    g.closePath()
+  }
+
+  // aperture: the area opens out of the record button, the pink inside lies down as the track,
+  // and once something is recorded it gathers behind the line, until it is only as long as the recording
+  const GATHER = 13
+  const lerp = (a, b, v) => a + (b - a) * v, part = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v) }
+  const opening = {
+    // spot is the button it comes out of, null when there is nothing to record
+    begin(spot) { folds?.cancel(); lands(); iris = spot && !still.peek() ? { ...spot, p: 0, clip: null, pull: chain(GATHER), on: 1, leaves: false } : null; request() },
+    // how far the area is open by now
+    at(p) { if (iris) { iris.p = p; request() } },
+    // home again, the line folds up and what lies there is swept away
+    leave() {
+      // caught on its way it folds up where it is
+      const at = playhead.style, line = { opacity: at.opacity || 1, ...(iris ? { transform: at.transform } : {}) }, from = at.clipPath || 'inset(0px -12px)'
+      if (iris && scene.length) lands()
+      if (iris) iris.leaves = true
+      if (known && !still.peek()) folds = playhead.animate([{ ...line, clipPath: from }, { ...line, clipPath: 'inset(50% -12px)' }], { duration: 280, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' })
+    },
+    end() { folds?.cancel(); lands(); request() }
+  }
+  function lands() { iris = null; playhead.style.opacity = playhead.style.clipPath = ''; playhead.style.removeProperty('--dot') }
+  function lay(dt) {
+    const f = iris, lane = scene.find(l => !l.gone), c = lane?.clips.find(c => c.grows) ?? lane?.clips[0]
+    if (c && !f.clip) soft.set(lane.id + ':' + c.id, { sel: 0, hover: 0, rec: c.grows ? 1 : 0, ring: 0, in: 1 })
+    f.clip = c ?? null
+    if (f.leaves && (f.on *= Math.exp(-dt / 70)) < .01) return lands()
+    f.pull.step(c ? 1 : 0, dt / 1000)
+    const at = f.pull.now, tall = lane?.h ?? fair(1), y0 = (lane ? lane.y - view.y : Math.round((H - tall) / 2)) + 3
+    const x0 = (c ? X(c.start) : PAD) + .75, x1 = c ? Math.max(x0 + 1.5, X(endOf(c)) - .75) : x0, r = Math.min(18, (x1 - x0) / 2)
+    f.wide = lerp(f.x + f.r, W - 64, f.p)
+    const l = lerp(f.x - f.r, x0, f.p), right = lerp(f.wide, x1, at), t = lerp(f.y - f.r, y0, f.p), b = lerp(f.y + f.r, y0 + tall - 6, f.p)
+    const own = lerp(Math.min(right - l, b - t) / 2, 18, part(0, .9, f.p)), tip = lerp(own, r * .2, part(.1, .95, at)), left = lerp(own, r, part(.6, 1, at))
+    f.paper = [l, t, right - l, b - t, [left, tip, tip, left]]
+    // the less there is of it the denser it gets
+    f.tone = part(.05, .4, f.p) * lerp(.6, 1, part(.05, .9, at)) * f.on
+    // the end is where it would be anyway
+    if (c && f.p === 1 && at > .9996) lands()
+    else softMoving = true
+    if (c || !iris) return
+    g.globalAlpha = f.tone
+    g.fillStyle = mix(theme.stage, theme.signal, theme.plain ? .2 : theme.dark ? .17 : .52)
+    g.beginPath(); g.roundRect(...f.paper); g.fill()
+    g.globalAlpha = 1
+  }
+  function irisHead(x) {
+    const at = iris.pull.now, tall = part(.5, .97, at), [, top, , high] = iris.paper
+    playhead.style.opacity = part(.12, .8, at).toFixed(3)
+    playhead.style.clipPath = `inset(${lerp(top, 0, tall).toFixed(2)}px -12px ${lerp(H - top - high, 0, tall).toFixed(2)}px)`
+    playhead.style.setProperty('--dot', part(.94, .995, at).toFixed(3))
+    return lerp(iris.wide, x, at)
+  }
+
   function paintLane(l, top, k, now) {
-    const y0 = top + 3, h1 = l.h - 6, r = simple ? 18 : 12
+    const open = bud.on ? bud.lane : ajar, h1 = (l.h - 6) * open, y0 = top + 3 + (l.h - 6 - h1) / 2, r = open < 1 ? Math.min(simple ? 18 : 12, h1 / 2) : simple ? 18 : 12
     const p = born.has(l.id) ? clamp((now - born.get(l.id)) / COME, 0, 1) : 1, e = 1 - (1 - p) ** 4
     if (p < 1) softMoving = true
     else born.delete(l.id)
     const sel = softly('lane' + l.id, 'sel', l.selected || l.chosen ? 1 : 0, k)
     if (h1 < 1) return
+    // it opens as one piece w/ the sound so far, what is still to come runs out to the right and turns into the area again
+    if (bud.on) {
+      const x = X(pos.shown) - 4
+      g.fillStyle = mix(theme.stage, theme.signal, (theme.plain ? .2 : theme.dark ? .17 : .52) * (1 - bud.run) ** 1.3)
+      g.beginPath(); g.roundRect(x, y0, 4 + (W + 26 - x) * bud.run, h1, [0, r, r, 0]); g.fill()
+    }
     g.save()
+    if (rise.wave < 1) { const y = top + l.h / 2 - 2; g.translate(0, y); g.scale(1, Math.max(.0001, rise.wave)); g.translate(0, -y) }
     if (p < 1) { g.beginPath(); g.roundRect(PAD - 40, y0 - 2, 40 + (W - PAD + 30) * e, h1 + 4, r); g.clip() }
     // an empty lane is only a quiet track to put things on, a new one is brighter at first
     const tone = (l.clips.length ? 0 : .035) + sel * .03 + (1 - e) * .1
@@ -649,21 +789,28 @@ export function stage({ simple = false, onmenu } = {}) {
     const fresh = softly(key, 'rec', c.grows ? 1 : 0, k * .35)
     const tone = fresh ? mix(theme.plain ? theme.ink : c.color, theme.signal, fresh) : theme.plain ? theme.ink : c.color
     const over = lit(l, c, k)
-    const enter = softly(key, 'in', 1, k * .7)
+    const ink = wet?.soaks && (c.grows || wet.clip === key) ? wet : null, lies = iris?.clip === c ? iris : null
+    if (ink) ink.clip = key
+    const enter = ink ? 1 : softly(key, 'in', 1, k * .7)
+    if (ink && soft.get(key)) soft.get(key).in = 1
     const a = Math.max(x0 + .75, -30), b = Math.min(x1 - .75, W + 30)
     const w = Math.max(1.5, b - a)
     const grow = (1 - enter) * 8
     g.globalAlpha = enter * (c.dragged && !c.ghost ? .28 : 1) * (l.audible ? 1 : .45)
     const paper = mix(theme.stage, tone, theme.plain ? .1 + over * .05 + fresh * .1 : (theme.dark ? .17 : .52) + over * (theme.dark ? .07 : .12))
     const solid = theme.dark ? mix(tone, theme.ink, .3) : mix(tone, theme.ink, .86)
-    const back = mix(paper, solid, sel)
+    const back = mix(mix(paper, solid, sel), theme.signal, ink ? ink.tone : 0)
     const wave = mix(theme.dark ? mix(tone, theme.ink, .22) : mix(tone, theme.ink, .7), theme.stage, sel)
     g.save()
     g.beginPath()
     const r = Math.max(0, Math.min(simple ? 18 : 10, w / 2, h1 / 2)), tip = r * (1 - fresh * .8)
-    g.roundRect(a, y0 + grow / 2, w, h1 - grow, [r, tip, tip, r])
+    if (lies) g.roundRect(...lies.paper)
+    else if (ink && ink.square < 1) soaked(a, x1 + ink.lead, y0 + h1 / 2, h1 / 2, r, ink)
+    else g.roundRect(a, y0 + grow / 2, w, h1 - grow, [r, tip, tip, r])
     g.fillStyle = back
+    if (lies) g.globalAlpha *= lies.tone
     g.fill()
+    if (lies) g.globalAlpha = l.audible ? 1 : .45
     const ring = softly(key, 'ring', c.focused ? 1 : 0, k)
     if (ring) { g.strokeStyle = fade(theme.ink, ring); g.lineWidth = 2; g.stroke() }
     g.clip()
@@ -737,7 +884,8 @@ export function stage({ simple = false, onmenu } = {}) {
 
   let ended = false
   function compare(old, ends) {
-    const skip = ends || ended || drag || !known || !theme || still.peek() || !old.length
+    // back to the empty start the last one is swept away too, also when it was still being recorded
+    const skip = (ends || ended) && !(simple && !scene.length) || drag || !known || !theme || still.peek() || !old.length
     ended = ends
     for (const id of gone.keys()) if (scene.some(l => l.id === id)) gone.delete(id)
     for (const l of [...gone.values()].sort((a, b) => a.at - b.at)) scene.splice(Math.min(l.at, scene.length), 0, l)
@@ -1148,9 +1296,12 @@ export function stage({ simple = false, onmenu } = {}) {
       const left = 1 - clamp((before - pos.fly.at) / FLY, 0, 1)
       if (left || turns) { x = to + (pos.fly.x - to) * left ** 3; softMoving = true } else pos.fly = null
     }
+    if (iris?.paper) x = irisHead(x)
     playhead.style.transform = `translateX(${x}px)`
-    playhead.style.visibility = x < 4 || x > W ? 'hidden' : 'visible'
+    playhead.style.visibility = x < 4 || x > W || wet && !wet.line ? 'hidden' : 'visible'
+    if (simple) budHead()
     pos.x = x
+    wet?.moved()
   }
 
   function bars() {
@@ -1581,7 +1732,15 @@ export function stage({ simple = false, onmenu } = {}) {
   watch.observe(area)
   onCleanup(() => { watch.disconnect(); cancelAnimationFrame(frame); frame = -1; quiet(); live.runs = false; for (const [id, height] of kept) { const v = engine('track:' + id)?.view; v?.$do('changeTrackHeight', height - v.$p.trackHeight) } })
 
-  return { area, fit, shape, end: () => X(engine('api')?.$p.totalTime ?? 0) <= W + 1, head: headPanel({ simple, onmenu, heads, headList, tracks, resize: id => { resizing = id; request() }, request, sceneOf: () => scene, viewY: () => view.y }), rename, focus: () => canvas.focus({ preventScroll: true }) }
+  // what the starts may touch
+  const hooks = {
+    playhead, zero: PAD, at: () => X(pos.shown), needle: () => pos.x, middle, comes, sprout, opening,
+    wet(v) { wet = v && { ...wet, ...v }; head(); request() },
+    freeze(on) { frozen = on; if (!on) { stale = true; request() } },
+    squeeze(v) { canvas.style.transform = v < 1 ? `scaleY(${v.toFixed(4)})` : '' }
+  }
+
+  return { area, fit, shape, hooks, end: () => X(engine('api')?.$p.totalTime ?? 0) <= W + 1, head: headPanel({ simple, onmenu, heads, headList, tracks, resize: id => { resizing = id; request() }, request, sceneOf: () => scene, viewY: () => view.y }), rename, focus: () => canvas.focus({ preventScroll: true }) }
 }
 
 // ---- nothing recorded yet

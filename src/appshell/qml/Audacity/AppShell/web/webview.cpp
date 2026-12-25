@@ -475,7 +475,8 @@ QByteArray WebView::resource(const QUrl& url, QByteArray& contentType, int& stat
 
     static const QHash<QString, QByteArray> TYPES {
         { "html", "text/html; charset=utf-8" }, { "css", "text/css; charset=utf-8" }, { "js", "text/javascript; charset=utf-8" },
-        { "svg", "image/svg+xml" }, { "png", "image/png" }, { "ttf", "font/ttf" }, { "json", "application/json" }
+        { "svg", "image/svg+xml" }, { "png", "image/png" }, { "ttf", "font/ttf" }, { "json", "application/json" },
+        { "webm", "video/webm" }
     };
     contentType = TYPES.value(QFileInfo(path).suffix(), "application/octet-stream");
 

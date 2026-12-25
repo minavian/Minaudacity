@@ -53,6 +53,7 @@ class WebApi : public QObject, public muse::Contextable, public muse::async::Asy
     Q_PROPERTY(QVariantList signalColors READ signalColors CONSTANT)
 
     Q_PROPERTY(bool simple READ simple WRITE setSimple NOTIFY simpleChanged)
+    Q_PROPERTY(QString startAnimation READ startAnimation WRITE setStartAnimation NOTIFY startAnimationChanged)
     Q_PROPERTY(bool recordingPaused READ recordingPaused NOTIFY recordingChanged)
     Q_PROPERTY(QVariantMap gainPreview READ gainPreviewState NOTIFY gainPreviewChanged)
 
@@ -101,6 +102,11 @@ public:
     //! NOTE only a record button and the tracks, the rest is put away
     bool simple() const;
     void setSimple(bool simple);
+
+    //! NOTE how the sentence turns into the tracks in simple mode, the page knows the names, see starts.js
+    QString startAnimation() const;
+    void setStartAnimation(const QString& name);
+
     bool recordingPaused() const;
 
     //! NOTE what amplify would do to the sound while its window is open
@@ -135,6 +141,7 @@ signals:
     void themeChanged();
     void fontChanged();
     void simpleChanged();
+    void startAnimationChanged();
     void recordingChanged();
     void gainPreviewChanged();
 

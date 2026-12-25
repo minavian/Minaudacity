@@ -184,7 +184,7 @@ export function cards(label, options, get, set) {
       const n = (i + (e.key === 'ArrowRight' ? 1 : -1) + options.length) % options.length
       set(options[n].value); host.children[n].focus()
     }
-  }, picture(o.picture), h('span', o.title))))
+  }, o.draw ? o.draw() : picture(o.picture), h('span', o.title))))
   return host
 }
 

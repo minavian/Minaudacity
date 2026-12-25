@@ -7,6 +7,8 @@ import { item, isRecording, playButton, bar, PLAY } from './deck.js'
 import { pick } from './form.js'
 import { rain } from './drop.js'
 import { drip } from './drip.js'
+import { STARTS, startOf } from './starts.js'
+import { whole } from './letters.js'
 import { sheetOpen } from './sheets.js'
 
 // only a record button, then only the tracks, everything else waits behind the round button
@@ -136,13 +138,14 @@ function around(z, at, time, more) {
 const effectsOpen = on => { historyOpen(false); engine('effectsSection')?.$put('showEffectsSection', on) }
 
 export function simplePage() {
-  const st = stage({ simple: true, onmenu: around })
+  let style = null      // how the start turns into the tracks, see starts.js
+  const st = stage({ simple: true, onmenu: around, opens: time => style?.opens?.(time) ?? 1 })
   const bars = rain()
   const up = () => going() || isRecording() || !loading() && inProject() && tracks() > 0
 
   // ---- the sentence, the record button is its last word
   const slot = h('span.slot'), word = (w, i) => h('span.word', { style: { '--i': i } }, w)
-  const say = h('h1.say', { 'aria-label': 'Drop audio in, or press record' }, h('span.row', word('Drop', 0), ' ', word('audio', 1), ' ', word('in,', 2)), h('span.row', word('or', 3), ' ', word('press', 4), slot))
+  const say = h('h1.say', { 'aria-label': 'Drop audio in, or press record' }, h('span.row', word('Drop', 0), ' ', word('audio', 1), ' ', word('in,', 2)), h('span.row.low', word('or', 3), ' ', word('press', 4), slot))
   const let_ = h('h1.say.go', { 'aria-hidden': 'true' }, h('span.row', word('Let', 0), ' ', word('go.', 1)))
   const start = h('section.start', say, let_)
 
@@ -163,7 +166,7 @@ export function simplePage() {
     h('button.btn.quiet', { class: () => engine('effectsSection')?.showEffectsSection ? 'on' : '', 'aria-pressed': () => String(!!engine('effectsSection')?.showEffectsSection), onclick: () => effectsOpen(!engine('effectsSection')?.$p.showEffectsSection) }, icon('effects'), h('span', 'Effects')),
     sound()))
   const floor = h('div.stage', st.head, st.area, side())
-  const page = h('main.simple' + (untracked(up) ? '.up' : ''), floor, bars.canvas, start, dock, orb)
+  const page = h('main.simple' + (untracked(up) ? '.up.lies' : ''), floor, bars.canvas, start, dock, orb)
   // beside the tracks counts too
   floor.addEventListener('contextmenu', e => { if (docked && !e.defaultPrevented && !e.target.closest('.side')) { e.preventDefault(); around({}, { x: e.clientX, y: e.clientY }) } })
   // no bar here, every empty place around the tracks moves the window
@@ -185,52 +188,66 @@ export function simplePage() {
     fall.style.transform = `translateY(${y}px)`
     spin.style.scale = s
   }
-  let docked = null, flight = []
+  let docked = null, morphed = false, filed = false
   const landed = signal(false)
-  function fly(down) {
-    const now = centre(spin), a = { x: now.x, y: now.y, s: centre(disc).w / BASE }, b = place(down)
-    for (const f of flight) f.cancel()
-    rest(b)
-    landed(false)
-    if (still.peek()) return landed(down)
-    const time = down ? 820 : 640, y = v => `translateY(${v}px)`, s = (x, y = x) => `${x} ${y}`
-    orb.classList.add('flies')
-    flight = down ? [
-      orb.animate([{ transform: `translateX(${a.x}px)` }, { transform: `translateX(${b.x}px)`, offset: .66 }, { transform: `translateX(${b.x}px)` }], { duration: time, easing: 'cubic-bezier(.36,.02,.5,1)' }),
-      // a short breath in, a fall, one soft bounce
-      fall.animate([{ transform: y(a.y), easing: 'cubic-bezier(.3,.5,.6,1)' }, { transform: y(a.y - 34), offset: .16, easing: 'cubic-bezier(.55,0,.9,.55)' }, { transform: y(b.y), offset: .6, easing: 'cubic-bezier(.15,.6,.45,1)' }, { transform: y(b.y - 24), offset: .78, easing: 'cubic-bezier(.5,0,.8,.5)' }, { transform: y(b.y) }], { duration: time }),
-      spin.animate([{ scale: s(a.s) }, { scale: s(a.s * .97, a.s * 1.02), offset: .16 }, { scale: s(b.s * .94, b.s * 1.08), offset: .56 }, { scale: s(b.s * 1.2, b.s * .78), offset: .63 }, { scale: s(b.s * .97, b.s * 1.04), offset: .78 }, { scale: s(b.s * 1.05, b.s * .95), offset: .95 }, { scale: s(b.s) }], { duration: time + 60 })
-    ] : [
-      orb.animate([{ transform: `translateX(${a.x}px)` }, { transform: `translateX(${b.x}px)` }], { duration: time, easing: 'cubic-bezier(.4,0,.1,1)' }),
-      fall.animate([{ transform: y(a.y) }, { transform: y(b.y - 18), offset: .74, easing: 'ease-in-out' }, { transform: y(b.y) }], { duration: time, easing: 'cubic-bezier(.2,.7,.2,1)' }),
-      spin.animate([{ scale: s(a.s) }, { scale: s(b.s * 1.05), offset: .74, easing: 'ease-in-out' }, { scale: s(b.s) }], { duration: time, easing: 'cubic-bezier(.3,.4,.2,1)' })
-    ]
-    const mine = flight
-    flight[2].finished.then(() => { orb.classList.remove('flies'); landed(down) }, () => { if (mine === flight) landed(docked) })
+  const parts = {
+    page, floor, dock, orb, fall, spin, disc, say, slot, start, area: st.area, head: st.head, hooks: st.hooks, others: [...dock.children].filter(x => x !== home && x !== play.el), landed, place, centre, rest,
+    // the sound area is under the round button by now
+    lies: on => page.classList.toggle('lies', on)
   }
 
-  let morphed = false
+  let written = ''
+  const looks = () => { const c = getComputedStyle(say); return [c.fontFamily, c.fontSize, c.letterSpacing, say.offsetWidth].join() }
+  function write() { whole(start.querySelectorAll('.word')); style.write?.(); written = looks() }
+  function put() { style.set(docked); landed(docked) }
+  // another one was picked, both rest in the same place, so nobody sees it
+  function dress(next) {
+    style?.stop()
+    for (const { value } of STARTS) page.classList.toggle('by-' + value, value === next.value)
+    page.classList.remove('hums')
+    fall.classList.remove('flies')
+    for (const el of [floor, say, start]) for (const n of ['clipPath', 'opacity', 'visibility', 'willChange']) el.style[n] = ''
+    style = next.make(parts)
+    write()
+    if (docked !== null) put()
+  }
+
   function settle(is) {
-    const first = docked === null
+    const first = docked === null, calm = still.peek(), files = filed || loading.peek(), big = new DOMMatrixReadOnly(getComputedStyle(halo).transform).a
+    if (!first && !calm) style.before?.(is)
     docked = is
     page.classList.toggle('up', is)
     floor.inert = dock.inert = !is
     start.inert = is
-    if (first) { rest(place(is)); if (!is) enter(); landed(is); return }
-    fly(is)
-    if (is && !morphed) animate(floor, [{ opacity: 0, transform: 'translateY(56px) scale(.985)' }, { opacity: 1, transform: 'none' }], 620, { delay: 230, fill: 'backwards' })
-    if (!is) enter(180)
-    ;[...dock.children].filter(x => x !== home && x !== play.el).forEach((x, i) => animate(x, is ? [{ opacity: 0, transform: 'translateY(30px)' }, { opacity: 1, transform: 'none' }] : [{ opacity: 1 }, { opacity: 0 }], is ? 520 : motion.fast, is ? { delay: 380 + i * 70, fill: 'backwards' } : {}))
+    if (first || calm) { put(); if (!is && !calm) style.enter(); return }
+    // the ring breathes at rest, it calms down from where it is
+    if (is && big > 1) halo.animate([{ scale: big }, { scale: 1 }], { duration: 360, easing: motion.ease })
+    // the files took the words along, they stay away until nobody can see them
+    page.classList.toggle('emptied', is && files)
+    landed(false)
+    style.go(is, { morphed, files, pressed: going.peek() })
   }
-  function enter(wait = 0) {
-    ;[...say.querySelectorAll('.word')].forEach((w, i) => animate(w, [{ opacity: 0, transform: 'translateY(.5em)' }, { opacity: 1, transform: 'none' }], 640, { delay: wait + 40 + i * 60, fill: 'backwards' }))
-    if (!wait) animate(spin, [{ opacity: 0, transform: 'scale(.2)' }, { opacity: 1, transform: 'scale(1.12)', offset: .62 }, { opacity: 1, transform: 'none' }], 720, { delay: 330, fill: 'backwards' })
-  }
-  requestAnimationFrame(() => effect(() => { const is = up(); if (is !== docked) untracked(() => settle(is)) }))
-  const watch = new ResizeObserver(() => { if (docked !== null) { for (const f of flight) f.cancel(); orb.classList.remove('flies'); rest(place(docked)) } })
-  watch.observe(page)
-  onCleanup(() => watch.disconnect())
-  document.fonts?.ready.then(() => { if (docked !== null && !orb.classList.contains('flies')) rest(place(docked)) })
+  const ends = []
+  onCleanup(() => { for (const f of ends) f(); style?.stop() })
+  requestAnimationFrame(() => {
+    if (!page.isConnected) return
+    ends.push(
+      effect(() => { const next = startOf(api()?.startAnimation); untracked(() => dress(next)) }),
+      effect(() => { const is = up(); if (is !== docked) untracked(() => settle(is)) }),
+      effect(() => { if (landed()) page.classList.remove('emptied') }))
+    const box = () => page.offsetWidth + ' ' + page.offsetHeight
+    let size = box()
+    // the window or the font changed, everything is where it ends up at once
+    const watch = new ResizeObserver(() => {
+      const other = looks() !== written, now = box()
+      if (docked === null || !other && now === size) return
+      size = now
+      if (other) write()
+      put()
+    })
+    watch.observe(page); watch.observe(say)
+    ends.push(() => watch.disconnect())
+  })
 
   // while recording there is only the one button, play comes out of it once there is something to play
   let once = untracked(up)
@@ -246,7 +263,7 @@ export function simplePage() {
     if (!isRecording() || beat) return
     const step = () => {
       const on = untracked(isRecording), r = untracked(() => item('action://record/level'))
-      const to = on && !api().$p.recordingPaused ? clamp(((r?.$p.leftChannelPressure ?? -60) + 54) / 54, 0, 1) : 0
+      const to = on && landed.peek() && !api().$p.recordingPaused ? clamp(((r?.$p.leftChannelPressure ?? -60) + 54) / 54, 0, 1) : 0
       loud += (to - loud) * (to > loud ? .22 : .07)
       halo.style.transform = `scale(${(1 + loud * .62).toFixed(4)})`
       beat = on || loud > .004 ? requestAnimationFrame(step) : 0
@@ -259,7 +276,7 @@ export function simplePage() {
   let was = false, end = 0
   effect(() => {
     const on = isRecording(), now = api()?.totalTime ?? 0, n = tracks()
-    if (was && !on) setTimeout(() => st.fit(230), 260)
+    if (was && !on) setTimeout(() => until(() => landed() || !docked, 1500).then(() => docked && st.fit(230)), 260)
     else if (!on && n && now > end + .01 && !loading.peek()) requestAnimationFrame(() => st.end() || st.fit(200))
     was = on; end = now
   })
@@ -278,6 +295,7 @@ export function simplePage() {
     e.preventDefault()
     e.dataTransfer.dropEffect = 'copy'
     clearTimeout(calm)
+    if (!page.classList.contains('held')) style?.held?.()
     page.classList.add('held')
     bars.over(...spot(e))
   })
@@ -289,6 +307,7 @@ export function simplePage() {
     e.preventDefault()
     clearTimeout(calm)
     loading(true)
+    filed = true
     page.classList.replace('held', 'taken')
     bars.drop(...spot(e))
     emitPage(untracked(() => api()?.hasProject) ? 'files.drop' : 'files.open', { trackId: -1, time: 0 }, [...e.dataTransfer.files])
@@ -319,7 +338,7 @@ export function simplePage() {
     page.classList.remove('taken')
     if (morphed) animate(floor, [{ opacity: 0 }, { opacity: 1 }], 420)
     bars.out()
-    setTimeout(() => { morphed = false }, 0)
+    setTimeout(() => { morphed = filed = false }, 0)
   }
 
   return page

@@ -213,7 +213,7 @@ input.typing::selection { background: transparent; color: transparent }
 :root { --ball: color-mix(in srgb, var(--ink) 10%, var(--ground)); --ball-on: color-mix(in srgb, var(--ink) 15%, var(--ground)) }
 /* only a breath darker than what it lies on */
 :root.light { --ball: color-mix(in srgb, var(--ink) 6%, var(--ground)); --ball-on: color-mix(in srgb, var(--ink) 11%, var(--ground)) }
-:root.light:has(.bar.plain):has(.simple.up:not([inert]), .sheet) { --ball: color-mix(in srgb, var(--ink) 6%, var(--stage)); --ball-on: color-mix(in srgb, var(--ink) 11%, var(--stage)) }
+:root.light:has(.bar.plain):has(.simple.lies:not([inert]), .sheet) { --ball: color-mix(in srgb, var(--ink) 6%, var(--stage)); --ball-on: color-mix(in srgb, var(--ink) 11%, var(--stage)) }
 .round { position: fixed; right: 26px; top: 23px; width: 0; height: 0; z-index: 101 }
 .ball { position: absolute; left: -18px; top: -18px; width: 36px; height: 36px; border-radius: 18px; background: var(--ball); color: var(--ink); display: grid; place-items: center; touch-action: none; transition: background var(--fast), color var(--fast) }
 .ball:hover { background: var(--ball-on) }
@@ -420,7 +420,7 @@ input.typing::selection { background: transparent; color: transparent }
 /* there is no bar, the page takes its place */
 .page > .simple { inset: -46px 0 0 }
 .simple { overflow: hidden; --dock: 128px }
-.simple > .stage { position: absolute; inset: 10px 10px var(--dock); opacity: 0; transition: opacity var(--base) }
+.simple > .stage { position: absolute; inset: 10px 10px var(--dock); opacity: 0 }
 .simple.up > .stage { opacity: 1 }
 .simple .heads { width: 74px }
 .simple .heads .list { top: 0 }
@@ -454,28 +454,28 @@ input.typing::selection { background: transparent; color: transparent }
 .start { position: absolute; inset: 0; z-index: 2; pointer-events: none }
 .say { position: absolute; left: clamp(28px, 6.4vw, 170px); top: 47%; translate: 0 -50%; font: 300 clamp(58px, 11.6vw, 290px)/1.04 var(--display); letter-spacing: calc(-.055em * var(--snug)); white-space: nowrap; margin-left: -.06em }
 .say .row { display: block }
-.say .word { display: inline-block; transition: transform 460ms cubic-bezier(.5, 0, .75, .2), opacity 340ms ease-in; transition-delay: calc(var(--i) * 28ms) }
+.say .word { display: inline-block }
 .say .slot { display: inline-block; width: .7em; height: .7em; margin-left: .2em; vertical-align: -.09em }
-.simple.up .say .word, .simple.held .say:not(.go) .word, .simple.taken .say .word { transform: translateY(-.7em); opacity: 0 }
 .say.go { top: 25% }
-.say.go .word { transform: translateY(.7em); opacity: 0; transition: transform 420ms var(--ease), opacity 260ms }
-.simple.held .say.go .word { transform: none; opacity: 1 }
-.simple.taken .say.go .word { transform: translateY(-.7em) }
 
 .orb, .fall, .spin { position: absolute; left: 0; top: 0; width: 0; height: 0 }
 .orb { z-index: 5; transition: opacity var(--base) }
 .simple.held .orb, .simple.taken:not(.up) .orb { opacity: 0; pointer-events: none }
 .disc { position: absolute; left: -100px; top: -100px; width: 200px; height: 200px; border-radius: 100px; background: var(--pastel); display: grid; place-items: center; transition: transform 420ms var(--ease) }
 .disc:hover { transform: scale(1.07) }
-.disc:active { transform: scale(.92); transition-duration: 120ms }
+.flies .disc:hover { transform: none }
+.disc:active, .flies .disc:active { transform: scale(.92); transition-duration: 120ms }
 .disc:focus-visible { outline-width: 6px; outline-offset: 10px }
 .up .disc:focus-visible { outline-width: 5px; outline-offset: 9px }
 .core { width: 62px; height: 62px; border-radius: 31px; background: var(--on-pastel); transform: scale(0); transition: transform 420ms var(--ease), border-radius 420ms var(--ease) }
+/* a breath of room around both, w/o it their round sides are cut flat while they change size */
+.disc::before, .core::before { content: ''; position: absolute; inset: -10px; border-radius: inherit; background: rgb(128 128 128 / .002); pointer-events: none }
+.core { position: relative }
 .up .core { transform: none }
 .live .core { border-radius: 14px; transform: scale(1.04) }
 .halo { position: absolute; left: -100px; top: -100px; width: 200px; height: 200px; border-radius: 100px; background: var(--pastel); opacity: .34 }
 .simple:not(.up) .halo { animation: breathe 2.6s ease-in-out infinite }
-.simple:not(.up) .orb.flies .halo { animation: none }
+.simple:not(.up) .flies .halo { animation: none }
 @keyframes breathe { 50% { transform: scale(1.13) } }
 
 .dock { position: absolute; left: 0; right: 0; bottom: 0; height: var(--dock); padding: 0 26px 0 30px; display: flex; align-items: center; justify-content: space-between }
@@ -699,6 +699,12 @@ input.text::placeholder { color: var(--ink3) }
 .card:is(:hover, [aria-checked=true]) .close i.cut { opacity: 0 }
 .picture.colorful i { background: var(--tint, var(--ink3)) }
 :root.still .picture i { transition: none }
+.picture.film { height: auto; aspect-ratio: 16 / 9; background: var(--ground) }
+.film > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none }
+.film canvas { transition: opacity var(--base) }
+.film.plays canvas { opacity: 0 }
+.film::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow var(--base) }
+.card[aria-checked=true] .film::after { box-shadow: inset 0 0 0 2px var(--ink) }
 .mini { height: 118px; background: var(--g) !important; transition: transform var(--slow) var(--ease), box-shadow var(--base) }
 .mini.light { --g: #eeece7; --s: #fcfbf9; --i: #161615 }
 .mini.dark { --g: #121211; --s: #272724; --i: #f4f3f0; box-shadow: inset 0 0 0 1px var(--line) }

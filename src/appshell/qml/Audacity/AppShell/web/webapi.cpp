@@ -18,6 +18,7 @@
 using namespace au::appshell;
 
 static const muse::Settings::Key SIMPLE_KEY("appshell", "application/simpleMode");
+static const muse::Settings::Key START_KEY("appshell", "application/startAnimation");
 
 WebApi::WebApi(QObject* parent)
     : QObject(parent), muse::Contextable(muse::iocCtxForQmlObject(this))
@@ -46,6 +47,8 @@ void WebApi::init()
     muse::settings()->valueChanged(muse::ui::SIGNAL_COLOR_KEY).onReceive(this, [this](const muse::Val&) { emit themeChanged(); });
     muse::settings()->setDefaultValue(SIMPLE_KEY, muse::Val(true));
     muse::settings()->valueChanged(SIMPLE_KEY).onReceive(this, [this](const muse::Val&) { emit simpleChanged(); });
+    muse::settings()->setDefaultValue(START_KEY, muse::Val(std::string("hush")));
+    muse::settings()->valueChanged(START_KEY).onReceive(this, [this](const muse::Val&) { emit startAnimationChanged(); });
     recordController()->isRecordingChanged().onNotify(this, [this]() { emit recordingChanged(); });
     gainPreview()->changed().onNotify(this, [this]() { emit gainPreviewChanged(); });
 
@@ -57,6 +60,7 @@ void WebApi::init()
     emit themeChanged();
     emit fontChanged();
     emit simpleChanged();
+    emit startAnimationChanged();
 }
 
 void WebApi::onProjectChanged()
@@ -215,6 +219,16 @@ bool WebApi::simple() const
 void WebApi::setSimple(bool simple)
 {
     muse::settings()->setSharedValue(SIMPLE_KEY, muse::Val(simple));
+}
+
+QString WebApi::startAnimation() const
+{
+    return muse::settings()->value(START_KEY).toQString();
+}
+
+void WebApi::setStartAnimation(const QString& name)
+{
+    muse::settings()->setSharedValue(START_KEY, muse::Val(name.toStdString()));
 }
 
 QVariantMap WebApi::gainPreviewState() const
