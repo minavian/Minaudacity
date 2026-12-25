@@ -10,7 +10,7 @@ Minaudacity is a modified version of [Audacity](https://github.com/audacity/auda
 
 Minaudacity as a whole is under the GNU General Public License version 3, the same as Audacity. The full text is in [LICENSE.txt](LICENSE.txt).
 
-Single files keep the license and copyright lines they came with. Many are GPL version 2 or later. The libraries in `au3/lib-src` and `muse/framework` keep their own licenses, found next to them. The documentation is CC BY 3.0.
+Single files keep the license and copyright lines they came with. Many are GPL version 2 or later. The libraries in `muse/framework` and `src/au3wrap/thirdparty` keep their own licenses, found next to them. The documentation is CC BY 3.0.
 
 There is no warranty, to the extent the law allows.
 
@@ -29,6 +29,7 @@ Audacity is a registered trademark of its owner. The name is used here only to s
 | Dependency recipes, in `muse_deps/` | https://github.com/musescore/muse_deps | commit `bf433c8f4f6f9d9897aa78d9fddcb2bbd02e42dc`, unmodified |
 | Microsoft WebView2 SDK, used by the Windows build | https://www.nuget.org/packages/Microsoft.Web.WebView2 | 1.0.4370.26, unmodified |
 | Microsoft WebView2 Runtime, not included, the installer gets it from Microsoft on a PC that has none | https://go.microsoft.com/fwlink/?linkid=2124701 | a separate program under Microsoft's own terms |
+| Inter, a few letters of it in the installer's window | https://github.com/rsms/inter | 4.1, under the SIL Open Font License in `buildscripts/packaging/Windows/Installer/licenses/inter` |
 
 The Muse framework was a git submodule. It is now a normal folder here, since some of its files are changed.
 
@@ -44,11 +45,36 @@ Changed on 2026-12-23:
 Changed on 2026-12-24:
 
 - The interface on Windows is redesigned and rebuilt as a web page shown with Microsoft Edge WebView2. The page is part of the app and nothing in it is loaded from the internet. The audio engine underneath is still Audacity's.
-- Effect windows, the plugin manager, the label editor and a few other windows still use Qt, with a new look.
+- The plugin manager, the label editor and a few other windows still use Qt, with a new look.
 - New tracks start in a neutral color, and spectrograms start in gray. Both can be changed in the app.
 - On Windows the "Restore the default layout" menu item is gone, since there are no movable panels.
 
+Changed on 2026-12-25 and 2026-12-26:
+
+- Amplify, equalizer, noise reduction and pitch are part of the page now, without a window of their own.
+- There is no setup at the first start. Advanced mode asks its three questions the first time it opens.
+- An installer for Windows with its own window.
+
 The git history lists every changed file.
+
+## Libraries in the installed app
+
+The app is built with these. Their license texts are in the `licenses` folder of the installed app, or in [LICENSE.txt](LICENSE.txt) where they are used under the GPL.
+
+| Part | Source | License |
+| --- | --- | --- |
+| Qt 6.10.1, unmodified | https://download.qt.io/official_releases/qt/6.10/6.10.1/ | used here under the GNU GPL version 3. What Qt itself is made of is listed at https://doc.qt.io/qt-6/licenses-used-in-qt.html |
+| KDDockWidgets, in `muse/framework/dockwindow/thirdparty` | https://github.com/KDAB/KDDockWidgets | GNU GPL version 3 |
+| tft and loop-tempo-estimator | see `muse_deps/recipes` | GNU GPL version 3 |
+| Steinberg VST 3 SDK and ASIO SDK | see `muse_deps/recipes` | used here under the GNU GPL version 3, parts of the VST 3 SDK under a BSD license |
+| Nyquist, pffft, picojson | see `muse_deps/recipes` | BSD style licenses |
+| pugixml, RapidJSON, PortMixer, the kors libraries | see `muse_deps/recipes`, `src/au3wrap/thirdparty` and `muse/framework/global/thirdparty` | MIT style licenses |
+| SQLite | https://sqlite.org | public domain |
+| Microsoft Visual C++ runtime and `d3dcompiler_47.dll` | Microsoft | Microsoft's own terms |
+
+All other libraries, such as wxWidgets, FLAC, LAME, mpg123, libsndfile, Opus and Vorbis, are in the `licenses` folder too. The recipe of each one in `muse_deps/recipes` says which version it is and where its source code is.
+
+VST is a trademark of Steinberg Media Technologies GmbH. ASIO is a trademark and software of Steinberg Media Technologies GmbH.
 
 ## WebView2 SDK license
 

@@ -45,7 +45,10 @@ OutputBaseFilename=Minaudacity-Setup
 [Files]
 ; first, so it's there right away
 Source: "{#Root}\build\installer\screen.dll"; Flags: dontcopy
-Source: "{#Files}\*"; DestDir: "{app}"; Excludes: "*-open.exe,*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
+; icuuc is windows' own, opengl32sw is a slow stand-in nobody needs next to direct3d
+Source: "{#Files}\*"; DestDir: "{app}"; Excludes: "*-open.exe,*.pdb,icuuc.dll,opengl32sw.dll"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
+; what the build doesn't put there by itself
+Source: "licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs
 
 [InstallDelete]
 ; what an older version had and this one doesn't
