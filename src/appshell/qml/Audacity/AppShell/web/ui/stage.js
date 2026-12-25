@@ -68,6 +68,7 @@ export function stage({ simple = false, onmenu } = {}) {
   let resizing = null
   let hover = { zone: 'none' }
   let drag = null
+  let asking = null     // what the open menu is about
   let editing = null
   let changes = new WeakMap()
   let into = null       // track that files are held over
@@ -466,6 +467,18 @@ export function stage({ simple = false, onmenu } = {}) {
     return v
   }
 
+  // a clip that is pointed at stays lit while it is pressed or its menu is open, and a moment longer, it blinked on every click before
+  const touched = l => (drag ? drag.clip ? drag : drag.from : asking ?? hover.on ?? hover)?.lane?.id === l.id
+  const clipOf = () => (drag ? drag.clip ? drag : drag.from : asking ?? hover.on ?? hover)?.clip
+  function lit(l, c, k) {
+    const key = l.id + ':' + c.id, s = soft.get(key), on = clipOf()?.id === c.id && (touched(l) || drag?.from && c.ghost)
+    if (on && s) s.seen = before
+    const stays = !on && s?.seen > before - 150
+    if (stays) softMoving = true
+    return softly(key, 'hover', on || stays ? 1 : 0, k)
+  }
+  const about = z => { asking = z; request(); return { onclose() { if (asking === z) { asking = null; request() } } } }
+
   const STEPS = [.0001, .0002, .0005, .001, .002, .005, .01, .02, .05, .1, .2, .5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 43200, 86400]
   function ticks() {
     const beats = (engine('timelineMenu')?.items ?? []).some(i => i?.$p.id === 'beats-measures-ruler' && i.$p.checked)
@@ -593,7 +606,7 @@ export function stage({ simple = false, onmenu } = {}) {
     const key = l.id + ':' + c.id
     const fresh = softly(key, 'rec', c.grows ? 1 : 0, k * .35)
     const tone = fresh ? mix(theme.plain ? theme.ink : c.color, theme.signal, fresh) : theme.plain ? theme.ink : c.color
-    const over = softly(key, 'hover', hover.clip?.id === c.id && hover.lane?.id === l.id && !drag ? 1 : 0, k)
+    const over = lit(l, c, k)
     const enter = softly(key, 'in', 1, k * .7)
     const a = Math.max(x0 + .75, -30), b = Math.min(x1 - .75, W + 30)
     const w = Math.max(1.5, b - a)
@@ -649,7 +662,7 @@ export function stage({ simple = false, onmenu } = {}) {
       }
     }
     // here it can be picked up
-    if (simple && over && w > 70) { g.fillStyle = fade(wave, .4 * over); g.beginPath(); g.roundRect((Math.max(a, 0) + Math.min(b, W)) / 2 - 18, y0 + 9, 36, 4, 2); g.fill() }
+    if (simple && over && w > 70) { const wide = 22 + 14 * over; g.fillStyle = fade(wave, .4 * over); g.beginPath(); g.roundRect((Math.max(a, 0) + Math.min(b, W) - wide) / 2, y0 + 9, wide, 4, 2); g.fill() }
     // the edge that would be grabbed
     if (hover.clip?.id === c.id && hover.edge || drag?.edge && drag.clip.id === c.id) {
       const left = (drag?.edge ?? hover.edge) === 'left'
@@ -991,7 +1004,7 @@ export function stage({ simple = false, onmenu } = {}) {
       const box = labelBox(l, c, top)
       if (box.x0 > W || box.x0 + box.w < 0) continue
       const key = l.id + ':' + c.id
-      const sel = softly(key, 'sel', c.selected || c.ghost ? 1 : 0, k), over = softly(key, 'hover', hover.clip?.id === c.id ? 1 : 0, k), enter = softly(key, 'in', 1, k * .7)
+      const sel = softly(key, 'sel', c.selected || c.ghost ? 1 : 0, k), over = lit(l, c, k), enter = softly(key, 'in', 1, k * .7)
       g.globalAlpha = enter * (c.dragged && !c.ghost ? .3 : 1)
       const back = mix(mix(theme.stage, c.color, (theme.dark ? .3 : .75) + over * .12), theme.ink, sel)
       const text = mix(theme.ink, theme.stage, sel)
@@ -1117,7 +1130,10 @@ export function stage({ simple = false, onmenu } = {}) {
   // ---- what is under the pointer
   function hit(x, y) {
     const t = tl()?.$p ?? {}
-    if (simple && y < 24 && Math.abs(x - pos.x) < 9) return { zone: 'playhead', x, y }
+    if (simple && y < 24 && Math.abs(x - pos.x) < 9) {
+      const lane = scene.find(l => !l.gone && y + view.y >= l.y && y + view.y < l.y + l.h), t = T(x)
+      return { zone: 'playhead', on: { lane, clip: lane?.clips.find(c => !c.ghost && t >= c.start && t <= endOf(c)) }, x, y }
+    }
     if (y < RULER) {
       if (Math.abs(x - pos.x) < 9 && y > 21) return { zone: 'playhead', x, y }
       return { zone: y < 21 ? 'loop' : 'ruler', x, y }
@@ -1205,7 +1221,7 @@ export function stage({ simple = false, onmenu } = {}) {
 
     if (z.zone === 'loop') { drag = { zone: 'loop' }; engine('playRegionController').$do('startInteraction', gx(x), e.ctrlKey) }
     else if (z.zone === 'ruler') { drag = { zone: 'ruler', x }; G.$do('rulerSeek', gx(x)) }
-    else if (z.zone === 'playhead') { drag = { zone: 'playhead', x }; playhead.classList.add('held') }
+    else if (z.zone === 'playhead') { drag = { zone: 'playhead', x, from: z.on }; playhead.classList.add('held') }
     // simple mode has no bar, the empty top moves the window and still takes a click
     else if (simple && !z.lane && e.clientY < TOP) drag = { zone: 'window', from: [e.clientX, e.clientY], add: e.ctrlKey || e.shiftKey }
     else if (z.zone === 'resize') { drag = { zone: 'resize', lane: z.lane, last: e.clientY }; resizing = z.lane.id }
@@ -1215,7 +1231,7 @@ export function stage({ simple = false, onmenu } = {}) {
     else if (z.zone === 'channels') drag = { zone: 'channels', from: z }
     else if (z.zone === 'gain') {
       const m = engine('gain'), box = gainBox(z.lane)
-      drag = { zone: 'gain', index: z.gain.index, box, moved: false }
+      drag = { zone: 'gain', index: z.gain.index, box, from: z, moved: false }
       if (z.gain.index >= 0 && e.altKey) { m.$do('removePoint', z.gain.index, true); drag = { zone: 'none' } }
       else if (z.gain.index < 0) {
         const d = drag, at = T(x)
@@ -1264,7 +1280,7 @@ export function stage({ simple = false, onmenu } = {}) {
       if (d) { drag.last += d; drag.lane.host.view.$do('changeTrackHeight', d) }
       return
     }
-    if (drag.zone === 'playhead' || drag.zone === 'ruler') { drag.zone = 'playhead'; playhead.classList.add('held'); drag.x = Math.max(PAD - view.start * view.zoom, x); request() }
+    if (drag.zone === 'playhead' || drag.zone === 'ruler') { drag.zone = 'playhead'; drag.from = null; playhead.classList.add('held'); drag.x = Math.max(PAD - view.start * view.zoom, x); request() }
     if (drag.zone === 'edge') { drag.moved = true; drag.stretch = e.altKey }
     const d = drag
     eachFrame(() => {
@@ -1317,6 +1333,8 @@ export function stage({ simple = false, onmenu } = {}) {
   }
   canvas.addEventListener('pointerup', e => finish(e, false))
   canvas.addEventListener('pointercancel', e => finish(e, true))
+  // a menu over it went away
+  canvas.addEventListener('pointerenter', e => { if (!drag) { hover = hit(...at(e)); request() } })
   canvas.addEventListener('pointerleave', () => { if (!drag) { hand = null; hover = { zone: 'none' }; guide = null; request() } })
   onPage('escape', () => { if (drag) { engine('gestures')?.$do(drag.zone === 'edge' ? 'edgeCancel' : 'cancel', ...(drag.zone === 'edge' ? [drag.clip.key] : [])); drag = null; request() } })
 
@@ -1336,25 +1354,25 @@ export function stage({ simple = false, onmenu } = {}) {
     const z = hit(x, y)
     const p = { x: e.clientX, y: e.clientY }
     if (y < RULER) return engineMenu('timelineMenu', p)
-    if (onmenu && !z.lane?.labels) return onmenu(z, p, Math.max(0, T(x)))
+    if (onmenu && !z.lane?.labels) return onmenu(z, p, Math.max(0, T(x)), about(z.on ?? z))
     const t = tl().$p
     const inside = z.lane?.selected && t.selectionEndTime > t.selectionStartTime && T(x) >= t.selectionStartTime && T(x) <= t.selectionEndTime
     if (z.zone === 'scale') return scaleMenu(z.lane, p)
     if (z.zone === 'gain' && z.gain.index >= 0) return menu([{ title: 'Remove point', enabled: true, run: () => engine('gain').$do('removePoint', z.gain.index, true) }], p)
-    if (inside && z.lane.spectral && z.lane.freq?.endFrequency > z.lane.freq?.startFrequency) return engineMenu('spectralMenu', p, m => { m.$put('trackId', z.lane.id); m.$put('trackTitle', z.lane.row.trackTitle) })
-    if (inside && !z.title) return engineMenu('selectionMenu', p)
+    if (inside && z.lane.spectral && z.lane.freq?.endFrequency > z.lane.freq?.startFrequency) return engineMenu('spectralMenu', p, m => { m.$put('trackId', z.lane.id); m.$put('trackTitle', z.lane.row.trackTitle) }, about(z))
+    if (inside && !z.title) return engineMenu('selectionMenu', p, null, about(z))
     if (z.clip) return clipMenu(z, p)
     engineMenu('canvasMenu', p)
   })
 
   function clipMenu(z, e) {
     const p = e.clientX === undefined ? e : { x: e.clientX, y: e.clientY }
-    if (z.lane.labels) return engineMenu('labelMenu', p, m => { z.lane.host.items.$do('selectLabel', z.clip.key); m.$put('labelKey', z.clip.key) })
+    if (z.lane.labels) return engineMenu('labelMenu', p, m => { z.lane.host.items.$do('selectLabel', z.clip.key); m.$put('labelKey', z.clip.key) }, about(z))
     const many = z.clip.selected && scene.reduce((n, l) => n + l.clips.filter(c => c.selected).length, 0) > 1
-    if (onmenu) return onmenu({ lane: z.lane, clip: z.clip, title: true }, p, z.clip.start)
-    if (many) return engineMenu('multiClipMenu', p)
+    if (onmenu) return onmenu({ lane: z.lane, clip: z.clip, title: true }, p, z.clip.start, about(z))
+    if (many) return engineMenu('multiClipMenu', p, null, about(z))
     if (!z.clip.selected) z.lane.host.items.$do('selectClip', z.clip.key)
-    engineMenu('clipMenu', p, m => m.$put('clipKey', z.clip.key))
+    engineMenu('clipMenu', p, m => m.$put('clipKey', z.clip.key), about(z))
   }
 
   function rename(lane, clip) {

@@ -104,14 +104,14 @@ function sound() {
   return b
 }
 
-function around(z, at, time) {
+function around(z, at, time, more) {
   if (z.track) return menu([does('Effects', '', { enabled: true, run: () => effectsOpen(true) }), does('Duplicate', 'track-duplicate'), does('Delete track', 'track-delete')], at)
   if (z.clip && !z.clip.selected && !z.lane.selected) z.lane.host.items.$do('selectClip', z.clip.key)
   menu([
     does('Cut', 'action://cut'), does('Copy', 'action://copy'), does('Paste', 'action://paste'), does('Delete', 'action://delete'), '-',
     { title: 'Split here', enabled: !!z.clip, run: () => { untracked(() => item('playback-time'))?.$put('currentValue', time); dispatch('split') } }, '-',
     does('Undo', 'action://undo')
-  ], at)
+  ], at, more)
 }
 
 const effectsOpen = on => { historyOpen(false); engine('effectsSection')?.$put('showEffectsSection', on) }
