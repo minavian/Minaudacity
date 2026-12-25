@@ -33,7 +33,8 @@ export function mina() {
     onpointerdown: () => performance.now() - since > 120 && show()
   }
   const inside = [h('b', 'Mina Vian'), spot]
-  const el = globalThis.chrome?.webview
+  // the website pretends to be the app for the parts it borrows, only the address tells
+  const el = location.hostname.startsWith('ui.')
     ? h('button.mina', { 'aria-label': 'Mina Vian, opens the portfolio', onclick: () => emitPage('url.open', PORTFOLIO), ...on }, inside)
     : h('a.mina', { href: PORTFOLIO, target: '_blank', rel: 'noopener', ...on }, inside)
   return el
