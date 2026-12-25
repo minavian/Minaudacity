@@ -621,8 +621,28 @@ void TrackeditActionsController::doGlobalCutAllTracksRipple()
     }
 }
 
+//! NOTE hold it while deleting, nothing left means nothing to stay at, so the cursor goes back to the start
+muse::Defer TrackeditActionsController::rewindOnceAllIsDeleted()
+{
+    const ITrackeditProjectPtr project = globalContext()->currentTrackeditProject();
+    const bool hadAudio = project && project->totalTime() > 0.0;
+
+    return muse::Defer([this, project, hadAudio]() {
+        if (!hadAudio || project->totalTime() > 0.0 || !configuration()->rewindAfterDeletingAll()) {
+            return;
+        }
+
+        muse::actions::ActionQuery q(PLAYBACK_SEEK_QUERY);
+        q.addParam("seekTime", muse::Val(0.0));
+        q.addParam("triggerPlay", muse::Val(false));
+        dispatcher()->dispatch(q);
+    });
+}
+
 void TrackeditActionsController::doGlobalDelete()
 {
+    const muse::Defer rewind = rewindOnceAllIsDeleted();
+
     const bool isTrackSelected = selectionController()->timeSelectionIsEmpty() && !selectionController()->selectedTracks().empty()
                                  && !selectionController()->hasSelectedClips() && !selectionController()->hasSelectedLabels();
 
@@ -808,6 +828,8 @@ TrackId TrackeditActionsController::currentFocusedOrSelectedTrack() const
 
 void TrackeditActionsController::doGlobalDeleteLeaveGap()
 {
+    const muse::Defer rewind = rewindOnceAllIsDeleted();
+
     if (!selectionController()->timeSelectionIsEmpty()) {
         auto selectedTracks = selectionController()->selectedTracks();
         secs_t selectedStartTime = selectionController()->dataSelectedStartTime();
@@ -836,6 +858,8 @@ void TrackeditActionsController::doGlobalDeleteLeaveGap()
 
 void TrackeditActionsController::doGlobalDeletePerClipRipple()
 {
+    const muse::Defer rewind = rewindOnceAllIsDeleted();
+
     auto moveClips = ActionData::make_arg1(false);
 
     if (!selectionController()->timeSelectionIsEmpty()) {
@@ -859,6 +883,8 @@ void TrackeditActionsController::doGlobalDeletePerClipRipple()
 
 void TrackeditActionsController::doGlobalDeletePerTrackRipple()
 {
+    const muse::Defer rewind = rewindOnceAllIsDeleted();
+
     auto moveClips = ActionData::make_arg1(true);
 
     if (!selectionController()->timeSelectionIsEmpty()) {
@@ -882,6 +908,8 @@ void TrackeditActionsController::doGlobalDeletePerTrackRipple()
 
 void TrackeditActionsController::doGlobalDeleteAllTracksRipple()
 {
+    const muse::Defer rewind = rewindOnceAllIsDeleted();
+
     auto moveClips = ActionData::make_arg1(true);
 
     project::IAudacityProjectPtr project = globalContext()->currentProject();
@@ -1610,6 +1638,8 @@ void TrackeditActionsController::newLabelTrack()
 
 void TrackeditActionsController::deleteTracks(const muse::actions::ActionData&)
 {
+    const muse::Defer rewind = rewindOnceAllIsDeleted();
+
     TrackIdList trackIds = selectionController()->selectedTracks();
 
     if (trackIds.empty()) {

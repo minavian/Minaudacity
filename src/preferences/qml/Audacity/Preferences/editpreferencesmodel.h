@@ -30,6 +30,7 @@ class EditPreferencesModel : public QObject, public muse::async::Asyncable, publ
     Q_PROPERTY(
         projectscene::StereoHeightsPref::AsymmetricStereoHeights stereoHeightsPref READ stereoHeightsPref NOTIFY stereoHeightsPrefChanged)
     Q_PROPERTY(int deleteBehavior READ deleteBehavior NOTIFY deleteBehaviorPrefChanged)
+    Q_PROPERTY(bool rewindAfterDeletingAll READ rewindAfterDeletingAll NOTIFY rewindAfterDeletingAllChanged)
     Q_PROPERTY(int closeGapBehavior READ closeGapBehavior NOTIFY closeGapBehaviorChanged)
     Q_PROPERTY(int pasteBehavior READ pasteBehavior NOTIFY pasteBehaviorPrefChanged)
     Q_PROPERTY(int pasteInsertBehavior READ pasteInsertBehavior NOTIFY pasteInsertBehaviorPrefChanged)
@@ -54,6 +55,9 @@ public:
 
     int deleteBehavior() const;
     Q_INVOKABLE void setDeleteBehavior(int);
+
+    bool rewindAfterDeletingAll() const;
+    Q_INVOKABLE void setRewindAfterDeletingAll(bool value);
 
     int closeGapBehavior() const;
     Q_INVOKABLE void setCloseGapBehavior(int);
@@ -86,6 +90,7 @@ signals:
     void applyEffectToAllAudioChanged();
     void stereoHeightsPrefChanged();
     void deleteBehaviorPrefChanged();
+    void rewindAfterDeletingAllChanged();
     void closeGapBehaviorChanged();
     void pasteBehaviorPrefChanged();
     void pasteInsertBehaviorPrefChanged();

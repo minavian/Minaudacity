@@ -25,6 +25,10 @@ public:
     void setDeleteBehavior(DeleteBehavior value) override;
     muse::async::Notification deleteBehaviorChanged() const override;
 
+    bool rewindAfterDeletingAll() const override;
+    void setRewindAfterDeletingAll(bool value) override;
+    muse::async::Notification rewindAfterDeletingAllChanged() const override;
+
     CloseGapBehavior closeGapBehavior() const override;
     void setCloseGapBehavior(CloseGapBehavior value) override;
     muse::async::Notification closeGapBehaviorChanged() const override;
@@ -41,6 +45,7 @@ private:
     muse::async::Notification m_pasteAsNewClipChanged;
     muse::async::Notification m_askBeforeConvertingToMonoOrStereoChanged;
     muse::async::Notification m_deleteBehaviorChanged;
+    muse::async::Notification m_rewindAfterDeletingAllChanged;
     muse::async::Notification m_pasteBehaviorChanged;
     muse::async::Notification m_pasteInsertBehaviorChanged;
     muse::async::Notification m_closeGapBehaviorChanged;

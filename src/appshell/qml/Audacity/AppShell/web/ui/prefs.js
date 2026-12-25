@@ -138,6 +138,7 @@ function editing(model) {
   return [
     part('Deleting part of a clip', cards('Delete', DELETE, () => e()?.deleteBehavior, v => e().$do('setDeleteBehavior', v)),
       h('div.reveal', { class: () => e()?.deleteBehavior === 0 ? 'open' : '' }, h('div', choices('Closing the gap', CLOSE_GAP, () => e()?.closeGapBehavior, v => e().$do('setCloseGapBehavior', v))))),
+    part('Deleting everything', switchRow('Go back to the start', () => e()?.rewindAfterDeletingAll, v => e().$do('setRewindAfterDeletingAll', v), { note: 'The cursor returns to 0 once nothing is left' })),
     part('Pasting audio', cards('Paste', PASTE, () => e()?.pasteBehavior, v => e().$do('setPasteBehavior', v)),
       h('div.reveal', { class: () => e()?.pasteBehavior === 1 ? 'open' : '' }, h('div', choices('Making room', PUSH, () => e()?.pasteInsertBehavior, v => e().$do('setPasteInsertBehavior', v)))),
       switchRow('Always paste audio as a new clip', () => e()?.pasteAsNewClip, v => e().$do('setPasteAsNewClip', v))),

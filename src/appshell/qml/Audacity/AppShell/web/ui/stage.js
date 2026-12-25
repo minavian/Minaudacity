@@ -191,8 +191,8 @@ export function stage({ simple = false, onmenu } = {}) {
 
   // ---- recording, the engine hands over a bite every fifth of a second, here it's one long line
   const grown = new Map(), lengths = new Map()
-  const HOP = 170       // the line glides to a new place this long
-  const pos = { at: 0, base: null, shown: 0, x: 0, rec: false, held: false, lag: 0, waits: [], began: 0, glide: 0, last: 0, hop: 0, hopAt: 0 }
+  const HOP = 170, FLY = 320   // the line glides to a new place this long, w/ the view turning too
+  const pos = { at: 0, base: null, shown: 0, x: 0, rec: false, held: false, lag: 0, waits: [], began: 0, glide: 0, last: 0, hop: 0, hopAt: 0, fly: null }
 
   function advance(now, dt) {
     const api = engine('api')?.$p, play = engine('playback')?.$p
@@ -247,9 +247,10 @@ export function stage({ simple = false, onmenu } = {}) {
       const d = ahead - pos.shown, jump = ahead - pos.last - (runs ? dt / 1000 : 0)
       pos.last = ahead
       if (now >= pos.glide && !still.peek() && (Math.abs(jump) > .06 || !runs && Math.abs(jump) * view.zoom > 3)) { pos.hop = pos.shown - ahead; pos.hopAt = now }
+      const edge = pos.hop > 0 && !runs ? wiped(now, ahead, ahead + pos.hop) : null
       const left = 1 - (now - pos.hopAt) / HOP
-      if (left <= 0) pos.hop = 0
-      pos.shown = pos.hop ? ahead + pos.hop * left ** 3 : now < pos.glide ? pos.shown + d * near(80) : Math.abs(d) < .06 && Math.abs(d) * view.zoom > .05 ? pos.shown + d * (runs ? .5 : .35) : ahead
+      if (left <= 0 && edge === null) pos.hop = 0
+      pos.shown = edge !== null ? edge : pos.hop ? ahead + pos.hop * left ** 3 : now < pos.glide ? pos.shown + d * near(80) : Math.abs(d) < .06 && Math.abs(d) * view.zoom > .05 ? pos.shown + d * (runs ? .5 : .35) : ahead
     }
     for (const l of scene) for (const c of l.clips) {
       const e = grown.get(l.id + ':' + c.id)
@@ -263,6 +264,17 @@ export function stage({ simple = false, onmenu } = {}) {
     live.runs = rec || runs || pos.shown !== ahead
     for (const fn of live.fns) fn()
     return runs || pos.shown !== ahead || grown.size > 0
+  }
+
+  // the edge that wipes out the sound takes the line along on its way back
+  function wiped(now, to, from) {
+    let at = null
+    for (const c of cuts.values()) {
+      if (!c.out || c.a > to + .01) continue
+      const a = Math.max(c.a, T(0), to), b = Math.max(Math.min(c.b, T(W)), from)
+      at = Math.max(at ?? to, a + (b - a) * (1 - (c.born ? inOut((now - c.born) / SWEEP) : 0)))
+    }
+    return at === null ? null : Math.min(from, at)
   }
 
   // the page keeps up w/ a recording by itself, the engine would turn it over page by page
@@ -1127,7 +1139,15 @@ export function stage({ simple = false, onmenu } = {}) {
   }
 
   function head() {
-    const x = drag?.zone === 'playhead' ? drag.x : X(pos.shown)
+    let x = drag?.zone === 'playhead' ? drag.x : X(pos.shown)
+    // a jump while the view turns too goes straight to where it ends up on screen, it flew off to the side and back
+    const turns = view.start !== want.start || view.zoom !== want.zoom, to = PAD + (pos.at - want.start) * want.zoom
+    if (drag || playing() || recording() || still.peek() || to < 0 || to > W) pos.fly = null
+    else if (pos.hop && turns) pos.fly ??= { x: clamp(pos.x, -20, W + 20), at: before }
+    if (pos.fly) {
+      const left = 1 - clamp((before - pos.fly.at) / FLY, 0, 1)
+      if (left || turns) { x = to + (pos.fly.x - to) * left ** 3; softMoving = true } else pos.fly = null
+    }
     playhead.style.transform = `translateX(${x}px)`
     playhead.style.visibility = x < 4 || x > W ? 'hidden' : 'visible'
     pos.x = x

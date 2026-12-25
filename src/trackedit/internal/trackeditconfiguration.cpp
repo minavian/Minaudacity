@@ -11,6 +11,7 @@ static const std::string moduleName("trackedit");
 static const muse::Settings::Key ASK_BEFORE_CONVERTING_TO_MONO_OR_STEREO(moduleName, "trackedit/askBeforeConvertingToMonoOrStereo");
 static const muse::Settings::Key PASTE_AS_NEW_CLIP(moduleName, "trackedit/pasteAsNewClip");
 static const muse::Settings::Key DELETE_BEHAVIOR(moduleName, "trackedit/deleteBehavior");
+static const muse::Settings::Key REWIND_AFTER_DELETING_ALL(moduleName, "trackedit/rewindAfterDeletingAll");
 static const muse::Settings::Key CLOSE_GAP_BEHAVIOR(moduleName, "trackedit/closeGapBehavior");
 static const muse::Settings::Key PASTE_BEHAVIOR(moduleName, "trackedit/pasteBehavior");
 static const muse::Settings::Key PASTE_INSERT_BEHAVIOR(moduleName, "trackedit/pasteInsertBehavior");
@@ -30,6 +31,11 @@ void TrackeditConfiguration::init()
     muse::settings()->setDefaultValue(DELETE_BEHAVIOR, muse::Val(DeleteBehavior::NotSet));
     muse::settings()->valueChanged(DELETE_BEHAVIOR).onReceive(nullptr, [this](const muse::Val&) {
         m_deleteBehaviorChanged.notify();
+    });
+
+    muse::settings()->setDefaultValue(REWIND_AFTER_DELETING_ALL, muse::Val(true));
+    muse::settings()->valueChanged(REWIND_AFTER_DELETING_ALL).onReceive(nullptr, [this](const muse::Val&) {
+        m_rewindAfterDeletingAllChanged.notify();
     });
 
     muse::settings()->setDefaultValue(CLOSE_GAP_BEHAVIOR, muse::Val(CloseGapBehavior::ClipRipple));
@@ -83,6 +89,24 @@ void TrackeditConfiguration::setDeleteBehavior(DeleteBehavior value)
 muse::async::Notification TrackeditConfiguration::deleteBehaviorChanged() const
 {
     return m_deleteBehaviorChanged;
+}
+
+bool TrackeditConfiguration::rewindAfterDeletingAll() const
+{
+    return muse::settings()->value(REWIND_AFTER_DELETING_ALL).toBool();
+}
+
+void TrackeditConfiguration::setRewindAfterDeletingAll(bool value)
+{
+    if (rewindAfterDeletingAll() == value) {
+        return;
+    }
+    muse::settings()->setSharedValue(REWIND_AFTER_DELETING_ALL, muse::Val(value));
+}
+
+muse::async::Notification TrackeditConfiguration::rewindAfterDeletingAllChanged() const
+{
+    return m_rewindAfterDeletingAllChanged;
 }
 
 CloseGapBehavior TrackeditConfiguration::closeGapBehavior() const

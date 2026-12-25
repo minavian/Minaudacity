@@ -6,9 +6,14 @@
 #include "trackedit/internal/trackeditactionscontroller.h"
 #include "trackedit/internal/tracksviewrequestsservice.h"
 
+#include "actions/tests/mocks/actionsdispatchermock.h"
+#include "context/tests/mocks/globalcontextmock.h"
+
 #include "mocks/selectioncontrollermock.h"
 #include "mocks/tracknavigationcontrollermock.h"
+#include "mocks/trackeditconfigurationmock.h"
 #include "mocks/trackeditinteractionmock.h"
+#include "mocks/trackeditprojectmock.h"
 #include "mocks/projecthistorymock.h"
 
 using ::testing::NiceMock;
@@ -63,6 +68,36 @@ public:
         m_controller->doGlobalCancel();
     }
 
+    //! NOTE deletes the picked tracks, the project is as long as before and after say, -> where the cursor was sent to
+    std::vector<double> deleteTracks(secs_t before, secs_t after, bool rewinds)
+    {
+        const auto project = std::make_shared<NiceMock<TrackeditProjectMock> >();
+        const auto context = std::make_shared<NiceMock<context::GlobalContextMock> >();
+        const auto configuration = std::make_shared<NiceMock<TrackeditConfigurationMock> >();
+        const auto dispatcher = std::make_shared<NiceMock<muse::actions::ActionsDispatcherMock> >();
+        m_controller->globalContext.set(context);
+        m_controller->configuration.set(configuration);
+        m_controller->dispatcher.set(dispatcher);
+
+        secs_t total = before;
+        std::vector<double> seeks;
+        ON_CALL(*context, currentTrackeditProject()).WillByDefault(Return(project));
+        ON_CALL(*project, totalTime()).WillByDefault([&total] { return total; });
+        ON_CALL(*configuration, rewindAfterDeletingAll()).WillByDefault(Return(rewinds));
+        ON_CALL(*m_selectionController, selectedTracks()).WillByDefault(Return(TrackIdList { 1 }));
+        ON_CALL(*m_trackeditInteraction, deleteTracks(::testing::_)).WillByDefault([&total, after](const TrackIdList&) {
+            total = after;
+            return true;
+        });
+        ON_CALL(*dispatcher, dispatch(::testing::Matcher<const muse::actions::ActionQuery&>(::testing::_)))
+        .WillByDefault([&seeks](const muse::actions::ActionQuery& query) {
+            seeks.push_back(query.param("seekTime").toDouble());
+        });
+
+        m_controller->deleteTracks({});
+        return seeks;
+    }
+
     void moveItem(secs_t timeOffset, int trackOffset)
     {
         m_controller->moveFocusedItem(timeOffset, trackOffset);
@@ -91,6 +126,26 @@ TEST_F(TrackeditActionsControllerTests, KeyboardMoveRequestsPreviewInsteadOfEdit
     moveItem(0.0, 1);
     const std::vector<std::pair<secs_t, int> > expected { { 0.5, 0 }, { 0.0, 1 } };
     EXPECT_EQ(steps, expected);
+}
+
+TEST_F(TrackeditActionsControllerTests, DeletingEverythingSendsTheCursorToTheStart)
+{
+    EXPECT_EQ(deleteTracks(8.0, 0.0, true), std::vector<double> { 0.0 });
+}
+
+TEST_F(TrackeditActionsControllerTests, CursorStaysWhileSomethingIsLeft)
+{
+    EXPECT_TRUE(deleteTracks(8.0, 3.0, true).empty());
+}
+
+TEST_F(TrackeditActionsControllerTests, CursorStaysInAProjectThatWasEmpty)
+{
+    EXPECT_TRUE(deleteTracks(0.0, 0.0, true).empty());
+}
+
+TEST_F(TrackeditActionsControllerTests, CursorStaysWhenRewindingIsTurnedOff)
+{
+    EXPECT_TRUE(deleteTracks(8.0, 0.0, false).empty());
 }
 
 /**

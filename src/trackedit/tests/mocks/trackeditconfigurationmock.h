@@ -23,6 +23,10 @@ public:
     MOCK_METHOD(void, setDeleteBehavior, (DeleteBehavior), (override));
     MOCK_METHOD(muse::async::Notification, deleteBehaviorChanged, (), (const, override));
 
+    MOCK_METHOD(bool, rewindAfterDeletingAll, (), (const, override));
+    MOCK_METHOD(void, setRewindAfterDeletingAll, (bool), (override));
+    MOCK_METHOD(muse::async::Notification, rewindAfterDeletingAllChanged, (), (const, override));
+
     MOCK_METHOD(CloseGapBehavior, closeGapBehavior, (), (const, override));
     MOCK_METHOD(void, setCloseGapBehavior, (CloseGapBehavior), (override));
     MOCK_METHOD(muse::async::Notification, closeGapBehaviorChanged, (), (const, override));

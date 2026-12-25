@@ -7,6 +7,7 @@
 #include <optional>
 
 #include "framework/global/async/asyncable.h"
+#include "framework/global/defer.h"
 #include "framework/actions/actionable.h"
 
 #include "framework/global/modularity/ioc.h"
@@ -111,6 +112,8 @@ private:
     void pasteOverlap();
     void pasteInsert();
     void pasteInsertRipple();
+
+    muse::Defer rewindOnceAllIsDeleted();
 
     void doGlobalDeleteLeaveGap();
     void doGlobalDeletePerClipRipple();

@@ -28,6 +28,11 @@ public:
     virtual void setDeleteBehavior(DeleteBehavior value) = 0;
     virtual muse::async::Notification deleteBehaviorChanged() const = 0;
 
+    //! NOTE the cursor goes back to 0 once everything is deleted
+    virtual bool rewindAfterDeletingAll() const = 0;
+    virtual void setRewindAfterDeletingAll(bool value) = 0;
+    virtual muse::async::Notification rewindAfterDeletingAllChanged() const = 0;
+
     virtual CloseGapBehavior closeGapBehavior() const = 0;
     virtual void setCloseGapBehavior(CloseGapBehavior value) = 0;
     virtual muse::async::Notification closeGapBehaviorChanged() const = 0;

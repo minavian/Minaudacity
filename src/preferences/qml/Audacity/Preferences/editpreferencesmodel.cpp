@@ -26,6 +26,10 @@ void EditPreferencesModel::init()
         emit deleteBehaviorPrefChanged();
     });
 
+    trackeditConfiguration()->rewindAfterDeletingAllChanged().onNotify(this, [this] {
+        emit rewindAfterDeletingAllChanged();
+    });
+
     trackeditConfiguration()->closeGapBehaviorChanged().onNotify(this, [this] {
         emit closeGapBehaviorChanged();
     });
@@ -127,6 +131,16 @@ void EditPreferencesModel::setDeleteBehavior(int pref)
         return;
     }
     trackeditConfiguration()->setDeleteBehavior(static_cast<au::trackedit::DeleteBehavior>(pref));
+}
+
+bool EditPreferencesModel::rewindAfterDeletingAll() const
+{
+    return trackeditConfiguration()->rewindAfterDeletingAll();
+}
+
+void EditPreferencesModel::setRewindAfterDeletingAll(bool value)
+{
+    trackeditConfiguration()->setRewindAfterDeletingAll(value);
 }
 
 int EditPreferencesModel::closeGapBehavior() const
