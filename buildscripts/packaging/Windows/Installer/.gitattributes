@@ -1,0 +1,2 @@
+# fonts, git would change bytes in them
+*.ttf -text
