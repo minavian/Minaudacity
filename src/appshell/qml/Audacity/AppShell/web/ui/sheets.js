@@ -1,7 +1,7 @@
 import { h, effect, scope, engine, signal, untracked, animate, motion, emitPage, onCleanup } from './core.js'
 import { icon, button, slider, timeText, readTime, menu, levelOf, closePopups, clamp, roll, bloom, fold, movesWindow, stir, goes, whole, FAINT, snug } from './kit.js'
 import { row, switchRow, number, text, choices, cards, pick, part, path, segments, leaving } from './form.js'
-import { preferences, themes, CLIPS } from './prefs.js'
+import { preferences, themes, CLIPS, FFMPEG, site } from './prefs.js'
 
 // short questions take the place of the deck, long forms come in as a page
 
@@ -310,16 +310,42 @@ async function exportTo(main, from, e, before) {
   return true
 }
 
+// m4a and a few others are written by ffmpeg, not everybody has it. the button says so and brings you to it.
+// at the end of its row it grows to the left, the letters stay where they are
+function exportAct({ model, m }, go, end = false) {
+  const lacks = () => /ffmpeg/i.test(m()?.currentFormat ?? '') && !model.ffmpeg?.ffmpegLibraryPath, says = () => lacks() ? 'Needs FFmpeg' : 'Export'
+  const run = e => untracked(lacks) ? site(FFMPEG) : go(e)
+  let el, from = 0
+  effect(() => { says(); from = el?.offsetWidth ?? 0 })
+  const word = roll(says, () => +lacks())
+  el = act(word, run, { main: true })
+  el.classList.add('says')
+  el.classList.toggle('end', end)
+  effect(() => {
+    el.setAttribute('aria-label', says())
+    const to = el.offsetWidth
+    if (!from || from === to) return
+    word.querySelectorAll('[data-gone]').forEach((b, i) => {
+      if (end) b.style.left = parseFloat(b.style.left) + to - from + 'px'
+      // a whole word has to be gone before the next one is there
+      for (const a of b.getAnimations()) a.effect.updateTiming({ delay: i * 5, duration: 90 })
+    })
+    animate(el, [{ width: from + 'px' }, { width: to + 'px' }], 420)
+  })
+  return { el, run }
+}
+
 function exporting({ model, reject }) {
   const all = exportParts(model), { m, split, sound, edges } = all
   let el, busy = false
   const go = async e => { if (busy) return; busy = true; await exportTo(m(), el.querySelector('[data-main]'), e); busy = false }
   const stop = () => { m().$do('cancel'); m().$do('setExportSampleRate', ''); reject() }
   if (untracked(() => engine('api')?.simple)) return el = brief(all, go, stop)
+  const out = exportAct(all, go)
   el = page({
     title: 'Export', cls: '.export',
     side: h('div.summary', h('strong', () => split() ? m()?.fileNamePreview : m()?.filename), h('span', () => m()?.currentFormat ?? '')),
-    actions: [act('Export', go, { main: true }), act('Cancel', stop), act('Edit metadata', () => m().$do('openMetadataDialog'), { enabled: () => m()?.hasMetadata })],
+    actions: [out.el, act('Cancel', stop), act('Edit metadata', () => m().$do('openMetadataDialog'), { enabled: () => m()?.hasMetadata })],
     body: [
       part('What', row('Export', pick('What to export', () => m()?.processList, () => m()?.currentProcess, v => m().$do('setCurrentProcess', v)))),
       part('File',
@@ -338,7 +364,8 @@ function exporting({ model, reject }) {
 
 // a name, a format and a folder, the rest slides up from behind Advanced
 const SHORT = [['WAV', /^wav\b(?!pack)/i], ['MP3', /mp3/i], ['FLAC', /flac/i], ['OGG', /ogg/i], ['M4A', /m4a|aac/i]]
-function briefParts({ model, m, split, sound, edges }, go) {
+function briefParts(all_, go) {
+  const { model, m, split, sound, edges } = all_, out = exportAct(all_, go, true)
   const all = untracked(() => m()?.formatsList) ?? []
   const formats = SHORT.map(([title, is]) => ({ title, value: all.find(f => is.test(f)) })).filter(f => f.value)
   const now = () => formats.find(f => f.value === m()?.currentFormat)
@@ -346,7 +373,7 @@ function briefParts({ model, m, split, sound, edges }, go) {
   const folder = () => { const p = (m()?.directoryPath ?? '').split(/[\\/]/).filter(Boolean); return p.at(-1) ?? 'Choose a folder' }
   const busy = { with: null }
   const choose = async () => { busy.with = model.files.$call('selectAny'); const f = await busy.with; if (f) m().$do('setFileDialogPath', f); busy.with = null }
-  const name = text('Name', () => split() ? m()?.fileNamePrefix : m()?.filename, v => split() ? m().$put('fileNamePrefix', v) : m().$do('setFilename', v), { hint: 'Name', live: true, onenter: go })
+  const name = text('Name', () => split() ? m()?.fileNamePrefix : m()?.filename, v => split() ? m().$put('fileNamePrefix', v) : m().$do('setFilename', v), { hint: 'Name', live: true, onenter: out.run })
   const deep = h('div.reveal.folds', { inert: () => !more() }, h('div', h('div.deep',
       part('What', row('Export', pick('What to export', () => m()?.processList, () => m()?.currentProcess, v => m().$do('setCurrentProcess', v))),
         switchRow('Number the files', () => m()?.includeNumbers, v => m().$put('includeNumbers', v), { when: split }),
@@ -359,7 +386,7 @@ function briefParts({ model, m, split, sound, edges }, go) {
     name: h('div.name', { onpointerdown(e) { if (e.target === name || e.button) return; e.preventDefault(); name.focus(); name.setSelectionRange(name.value.length, name.value.length) } }, name, roll(() => now() ? '.' + now().title.toLowerCase() : '', () => formats.indexOf(now()))),
     pickers: h('div.pickers', segments('Format', formats, () => m()?.currentFormat, v => m().$do('setCurrentFormat', v)),
       h('button.btn.line.folder', { 'data-tip': () => m()?.directoryPath, 'aria-label': () => 'Folder: ' + (m()?.directoryPath ?? ''), onclick: choose }, icon('folder', 18), h('span', folder))),
-    acts: h('div.acts', h('button.btn.quiet.more', { 'aria-expanded': () => String(more()), onclick: () => more(!more.peek()) }, h('span', 'All settings'), icon('down', 16)), act('Export', go, { main: true })) }
+    acts: h('div.acts', h('button.btn.quiet.more', { 'aria-expanded': () => String(more()), onclick: () => more(!more.peek()) }, h('span', 'All settings'), icon('down', 16)), out.el) }
 }
 
 function brief(all, go, stop) {

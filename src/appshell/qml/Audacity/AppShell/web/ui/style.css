@@ -263,6 +263,10 @@ input.typing::selection { background: transparent; color: transparent }
 .quick .acts { display: flex; align-items: center; justify-content: space-between; margin-left: -10px }
 .quick .acts .btn { height: 42px; padding: 0 22px; font-size: 14px }
 .quick .acts .more { padding: 0 10px 0 12px }
+/* the word on it changes, its edge follows */
+.btn.says { overflow: clip; justify-content: flex-start }
+.btn.says.end { justify-content: flex-end }
+.btn.says .roll { position: relative; white-space: pre; font: inherit; letter-spacing: inherit; color: inherit }
 .quick .more .icon { transition: transform var(--slow) var(--ease) }
 .quick .more[aria-expanded=true] .icon { transform: rotate(180deg) }
 .quick .reveal { margin-top: -16px }

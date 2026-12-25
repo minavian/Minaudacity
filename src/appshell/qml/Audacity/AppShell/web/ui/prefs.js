@@ -10,7 +10,7 @@ const PUSH = [{ title: 'Only clips on the same track move', value: 0 }, { title:
 const WHEN = [{ title: 'Always', value: 0 }, { title: 'In some workspaces', value: 1 }, { title: 'Never', value: 2 }]
 const QUALITY = ['Low', 'Medium', 'High', 'Best'].map((title, value) => ({ title, value }))
 const DITHER = ['None', 'Rectangle', 'Triangle', 'Shaped'].map((title, value) => ({ title, value }))
-const FFMPEG = 'https://support.audacityteam.org/basics/installing-ffmpeg'
+export const FFMPEG = 'https://support.audacityteam.org/basics/installing-ffmpeg'
 
 // numbered so it reads like a table of contents
 const PAGES = [
@@ -57,7 +57,7 @@ export function preferences({ params, model, reject, close }) {
   return el
 }
 
-const site = u => emitPage('url.open', u)
+export const site = u => emitPage('url.open', u)
 const folder = model => () => model.files.$call('selectDirectory')
 
 function general(model) {
