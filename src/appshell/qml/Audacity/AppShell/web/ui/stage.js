@@ -12,6 +12,13 @@ const FALL = 70       // the lanes close in on their new height by e in this tim
 const shut = { time: FALL * 6, as: { delay: CLOSE, fill: 'backwards', easing: `linear(${Array.from({ length: 25 }, (_, i) => i < 24 ? (1 - Math.exp(-i / 4)).toFixed(4) : 1)})` } }
 const SCALE = 46      // vertical ruler, when it is on
 export const TYPE = { mono: 1, stereo: 2, label: 3 }
+// one more like the ones that are there
+export function addTrack() {
+  const rows = untracked(() => engine('tracks')?.$rows) ?? [], model = engine('trackHeaders')
+  // the clip that was picked is let go, else delete would still mean that one
+  if (rows.length) model?.$do('selectRow', rows.length - 1, true)
+  model?.$do('addTrack', rows.findLast(r => r.trackType !== TYPE.label)?.trackType ?? TYPE.mono)
+}
 
 // ---- colour math for the canvas
 const parsed = new Map()
@@ -64,7 +71,8 @@ export function stage({ simple = false, onmenu } = {}) {
   let fitted = false
   const sent = []
   const soft = new Map() // per clip: hover, selection and entrance, eased
-  const laneH = new Map()
+  const laneH = new Map(), born = new Map()
+  let shows = null      // the newest track, until it's in view
   let resizing = null
   let hover = { zone: 'none' }
   let drag = null
@@ -98,12 +106,18 @@ export function stage({ simple = false, onmenu } = {}) {
       const state = host?.view
       const goal = state?.trackHeight || 144
       let now = laneH.get(row.trackId)
-      if (now === undefined) now = known ? goal * .6 : goal
+      if (now === undefined) {
+        // next to others it opens up from nothing and is run in from the left, the way one leaves
+        const joins = known && !still.peek() && old.some(l => !l.gone)
+        now = joins ? 0 : known ? goal * .6 : goal
+        if (joins) born.set(row.trackId, performance.now())
+        if (known && old.length) shows = { id: row.trackId, until: performance.now() + 900 }
+      }
       const lane = {
         id: row.trackId, type: row.trackType, host, state, y, goal, h: now, row,
         labels: row.trackType === TYPE.label, stereo: row.isStereo ?? row.trackType === TYPE.stereo,
         automation: !!row.isAutomationEnabled, waves: row.isWaveformViewVisible !== false, spectral: !!row.isSpectrogramViewVisible, freq: row.frequencySelection, db: row.dbRange || -60,
-        linear: state?.isLinear !== false, selected: !!row.isDataSelected, audible: row.isTrackAudible !== false, ratio: state?.channelHeightRatio > .02 && state.channelHeightRatio < .98 ? state.channelHeightRatio : .5, clips: []
+        linear: state?.isLinear !== false, selected: !!row.isDataSelected, chosen: simple && tracks().$rows.length > 1 && !!engine('trackHeaders')?.$rows[scene.length]?.itemData?.isSelected, audible: row.isTrackAudible !== false, ratio: state?.channelHeightRatio > .02 && state.channelHeightRatio < .98 ? state.channelHeightRatio : .5, clips: []
       }
       laneH.set(row.trackId, now)
       for (const r of host?.items?.$rows ?? []) {
@@ -133,6 +147,11 @@ export function stage({ simple = false, onmenu } = {}) {
     if (simple) even()
     total = scene.reduce((s, l) => s + l.goal, 0)
     if (simple && total < H && !resizing) { const y = Math.round((total - H) / 2); if (want.y !== y) { if (!known || view.y > 0 || !view.y) view.y = y; want.y = y } }
+    // a new one further down is brought into view
+    if (shows && performance.now() < shows.until && !drag) {
+      const i = scene.findIndex(l => l.id === shows.id), low = scene.slice(0, i + 1).reduce((s, l) => s + l.goal, 0) - (H - RULER)
+      if (i >= 0 && low > Math.max(0, want.y)) { want.y = low; quick = 90; tellY() }
+    }
     for (const id of laneH.keys()) if (!scene.some(l => l.id === id)) laneH.delete(id)
     if (timeline && !known && W) adopt(true)
     const wide = !simple && tracks()?.$p.isVerticalRulersVisible ? SCALE : 0
@@ -355,7 +374,7 @@ export function stage({ simple = false, onmenu } = {}) {
   function paint(time) {
     frame = 0
     if (!W || !H) return
-    const dt = Math.min(50, time - (before || time - 16))
+    const dt = clamp(time - (before || time - 16), 0, 50)
     before = time
     tick = dt
     if (!theme || time < themeUntil) {
@@ -381,7 +400,8 @@ export function stage({ simple = false, onmenu } = {}) {
     }
     if (advance(time, dt)) moving = true
     chase(time, dt)
-    if (view.y !== want.y) { view.y += (want.y - view.y) * k; if (Math.abs(view.y - want.y) < .2) view.y = want.y; moving = true }
+    // a short project keeps to the middle while its tracks change their height, together w/ them
+    if (view.y !== want.y) { view.y += (want.y - view.y) * (simple && total < H && !still.peek() ? 1 - Math.exp(-dt / FALL) : k); if (Math.abs(view.y - want.y) < .2) view.y = want.y; moving = true }
 
     if (louder(dt)) moving = true
     if (moves(time)) moving = true
@@ -566,11 +586,20 @@ export function stage({ simple = false, onmenu } = {}) {
   }
 
   function paintLane(l, top, k, now) {
-    const y0 = top + 3, h1 = l.h - 6
-    // an empty lane is only a quiet track to put things on
-    if (l.selected || !l.clips.length) {
-      g.fillStyle = fade(theme.ink, l.clips.length ? .025 : .035)
-      g.beginPath(); g.roundRect(PAD, y0, W - PAD + 30, h1, 12); g.fill()
+    const y0 = top + 3, h1 = l.h - 6, r = simple ? 18 : 12
+    const p = born.has(l.id) ? clamp((now - born.get(l.id)) / COME, 0, 1) : 1, e = 1 - (1 - p) ** 4
+    if (p < 1) softMoving = true
+    else born.delete(l.id)
+    const sel = softly('lane' + l.id, 'sel', l.selected || l.chosen ? 1 : 0, k)
+    if (h1 < 1) return
+    g.save()
+    if (p < 1) { g.beginPath(); g.roundRect(PAD - 40, y0 - 2, 40 + (W - PAD + 30) * e, h1 + 4, r); g.clip() }
+    // an empty lane is only a quiet track to put things on, a new one is brighter at first
+    const tone = (l.clips.length ? 0 : .035) + sel * .03 + (1 - e) * .1
+    if (tone > .001) {
+      g.fillStyle = fade(theme.ink, tone)
+      const x = Math.max(-30, X(0))
+      g.beginPath(); g.roundRect(x, y0, W - x + 30, h1, r); g.fill()
     }
     for (const pass of [0, 1]) for (const c of l.clips) {
       if ((c.ghost || c.selected ? 1 : 0) !== pass) continue
@@ -583,6 +612,7 @@ export function stage({ simple = false, onmenu } = {}) {
     // the track that would take the held files
     const drop = softly('drop' + l.id, 'hover', into === l.id ? 1 : 0, k)
     if (drop) { g.fillStyle = fade(theme.signal, .26 * drop); g.beginPath(); g.roundRect(PAD - 6 * drop, y0 - 3 * drop, W - PAD + 30, h1 + 6 * drop, simple ? 21 : 15); g.fill() }
+    g.restore()
   }
 
   // picked, the ink runs over the clip from where the pointer is, and back when it is let go
@@ -677,7 +707,7 @@ export function stage({ simple = false, onmenu } = {}) {
   // ---- what was cut out closes up or falls into its line, the rest slides to its new place
   let unread = false    // something on screen still waits for its new peaks
   const cuts = new Map(), slides = new Map(), gone = new Map()
-  const CUT = 280, SLIDE = 260, SWEEP = 430
+  const CUT = 280, SLIDE = 260, SWEEP = 430, COME = 620
   const span = (l, a = -Infinity, b = Infinity) => l.clips.reduce((s, c) => s + Math.max(0, Math.min(b, c.end) - Math.max(a, c.start)), 0)
   let picked = null     // the marked time as it was on the last frame
   const mark = () => { const t = tl()?.$p; picked = t?.selectionEndTime > t?.selectionStartTime ? [t.selectionStartTime, t.selectionEndTime] : null }

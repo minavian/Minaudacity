@@ -428,6 +428,10 @@ input.typing::selection { background: transparent; color: transparent }
 .simple .head::after, .simple .grip { display: none }
 .simple .head .flags { position: static; flex-direction: column; gap: 6px }
 .simple .head .flags .btn { width: 40px; height: 40px }
+/* w/ more than one, the bright one is where a recording goes */
+.simple .head .flags { transition: opacity var(--base) }
+.simple .head:not(.chosen):not(:only-child) .flags { opacity: .45 }
+.simple .head:not(.chosen):not(:only-child):is(:hover, :focus-within) .flags { opacity: 1 }
 .simple .playhead { width: 2px; margin-left: -1px }
 .simple .playhead::before { top: 8px }
 .simple .side > div { border: 0; padding: 0 16px 16px 24px }

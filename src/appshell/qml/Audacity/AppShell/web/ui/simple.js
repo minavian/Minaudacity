@@ -1,7 +1,7 @@
 import { h, effect, engine, signal, untracked, animate, motion, still, onCleanup, emitPage, scope } from './core.js'
 import { icon, button, slider, menu, popup, clamp, prettyKeys, popupOpen, turn, movesWindow } from './kit.js'
 import { dispatch, does } from './actions.js'
-import { stage, live } from './stage.js'
+import { stage, live, addTrack } from './stage.js'
 import { side, historyOpen } from './side.js'
 import { item, isRecording, playButton, bar } from './deck.js'
 import { pick } from './form.js'
@@ -105,11 +105,16 @@ function sound() {
 }
 
 function around(z, at, time, more) {
-  if (z.track) return menu([does('Effects', '', { enabled: true, run: () => effectsOpen(true) }), does('Duplicate', 'track-duplicate'), does('Delete track', 'track-delete')], at)
+  const add = { title: 'Add track', enabled: !untracked(isRecording), run: addTrack }
+  // the first track is number 0
+  if (z.track !== undefined) return menu([does('Effects', '', { enabled: true, run: () => effectsOpen(true) }), '-', add, does('Duplicate', 'track-duplicate'), does('Delete track', 'track-delete')], at)
   if (z.clip && !z.clip.selected && !z.lane.selected) z.lane.host.items.$do('selectClip', z.clip.key)
+  // nothing under the pointer, nothing to cut
+  const t = engine('timeline')?.$p, on = z.clip || z.lane?.selected && t?.selectionEndTime > t?.selectionStartTime
+  if (!on) return menu([add, does('Paste', 'action://paste'), '-', does('Undo', 'action://undo')], at, more)
   menu([
     does('Cut', 'action://cut'), does('Copy', 'action://copy'), does('Paste', 'action://paste'), does('Delete', 'action://delete'), '-',
-    { title: 'Split here', enabled: !!z.clip, run: () => { untracked(() => item('playback-time'))?.$put('currentValue', time); dispatch('split') } }, '-',
+    { title: 'Split here', enabled: !!z.clip, run: () => { untracked(() => item('playback-time'))?.$put('currentValue', time); dispatch('split') } }, add, '-',
     does('Undo', 'action://undo')
   ], at, more)
 }
@@ -142,6 +147,8 @@ export function simplePage() {
     sound()))
   const floor = h('div.stage', st.head, st.area, side())
   const page = h('main.simple' + (untracked(up) ? '.up' : ''), floor, bars.canvas, start, dock, orb)
+  // beside the tracks counts too
+  floor.addEventListener('contextmenu', e => { if (docked && !e.defaultPrevented && !e.target.closest('.side')) { e.preventDefault(); around({}, { x: e.clientX, y: e.clientY }) } })
   // no bar here, every empty place around the tracks moves the window
   const top = e => e.clientY < 56 && !st.area.contains(e.target)
   movesWindow(page, e => top(e) || !floor.contains(e.target), top)
