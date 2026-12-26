@@ -24,11 +24,13 @@
 
 #include <QColorDialog>
 #include <QDialog>
+#include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QMetaProperty>
 #include <QMetaType>
+#include <QStandardPaths>
 #include <QUrl>
 #include <QWidget>
 #include <QWindow>
@@ -400,8 +402,15 @@ static QStringList askForFiles(QWindow* mainWindow, const std::string& title, co
     dlg.setFileMode(mode);
 
     const QString path = start.toQString();
-    if (!path.isEmpty()) {
-        const QFileInfo info(path);
+    const QFileInfo info(path);
+    const bool known = !path.isEmpty() && info.isAbsolute() && (info.isDir() || info.absoluteDir().exists());
+    if (!known) {
+        // nothing picked yet, or it's gone
+        dlg.setDirectory(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+        if (accept == QFileDialog::AcceptSave && mode == QFileDialog::AnyFile) {
+            dlg.selectFile(info.fileName());
+        }
+    } else {
         if (info.isDir()) {
             dlg.setDirectory(path);
         } else {

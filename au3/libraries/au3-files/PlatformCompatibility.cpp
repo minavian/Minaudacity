@@ -64,6 +64,11 @@ std::string PlatformCompatibility::GetPluginsDir()
 #endif
 }
 
+std::string PlatformCompatibility::GetDownloadsDir()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::DownloadLocation).toStdString();
+}
+
 std::string PlatformCompatibility::GetDocumentsDir()
 {
     return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation).toStdString();

@@ -509,29 +509,11 @@ wxFileNameWrapper FileNames::DefaultToDocumentsFolder(const wxString& preference
     wxFileNameWrapper result;
 
 #ifdef _WIN32
-    wxFileName defaultPath(PlatformCompatibility::GetDocumentsDir(), "");
-
-    defaultPath.AppendDir(AppName);
-    result.SetPath(gPrefs->Read(preference, defaultPath.GetPath(wxPATH_GET_VOLUME)));
-
-    // MJB: Bug 1899 & Bug 2007.  Only create directory if the result is the default path
-    bool bIsDefaultPath = result == defaultPath;
-    if (!bIsDefaultPath) {
-        // IF the prefs directory doesn't exist - (Deleted by our user perhaps?)
-        //    or exists as a file
-        // THEN fallback to using the default directory.
-        bIsDefaultPath = !IsPathAvailable(result.GetPath(wxPATH_GET_VOLUME | wxPATH_GET_SEPARATOR));
-        if (bIsDefaultPath) {
-            result.SetPath(defaultPath.GetPath(wxPATH_GET_VOLUME));
-            // Don't write to gPrefs.
-            // We typically do it later, (if directory actually gets used)
-        }
-    }
-    if (bIsDefaultPath) {
-        // The default path might not exist since it is a sub-directory of 'Documents'
-        // There is no error if the path could not be created.  That's OK.
-        // The dialog that Audacity offers will allow the user to select a valid directory.
-        result.Mkdir(0755, wxPATH_MKDIR_FULL);
+    // only where a file window starts, never makes a folder. documents is blocked on many computers
+    const wxString downloads = wxString::FromUTF8(PlatformCompatibility::GetDownloadsDir());
+    result.SetPath(gPrefs->Read(preference, downloads));
+    if (!IsPathAvailable(result.GetPath(wxPATH_GET_VOLUME | wxPATH_GET_SEPARATOR))) {
+        result.SetPath(downloads);
     }
 #else
     result.AssignHomeDir();

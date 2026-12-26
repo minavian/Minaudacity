@@ -175,10 +175,6 @@ void CustomFFmpegPreferencesModel::locateFFmpegLibrary()
         initialPath = libraryPath;
     }
 
-    if (initialPath.empty()) {
-        initialPath = globalConfiguration()->userDataPath();
-    }
-
     const std::string libFileName = avformatString().toStdString();
     std::string filter = libFileName;
     filter.insert(filter.find_last_of('.'), "*");

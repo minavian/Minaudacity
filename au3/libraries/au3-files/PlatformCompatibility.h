@@ -38,6 +38,7 @@ std::string FILES_API GetResourcesDir();
 std::string FILES_API GetDataDir();
 std::string FILES_API GetPluginsDir();
 std::string FILES_API GetDocumentsDir();
+std::string FILES_API GetDownloadsDir();
 std::string FILES_API GetExecutablePath();
 std::string FILES_API GetExecutableDir();
 std::string FILES_API GetTempDir();

@@ -15,7 +15,8 @@ static const muse::Settings::Key LABELS_DIRECTORY_PATH(module_name, "importexpor
 
 void LabelsConfiguration::init()
 {
-    muse::settings()->setDefaultValue(LABELS_DIRECTORY_PATH, muse::Val(globalConfiguration()->userDataPath()));
+    // empty till somebody picks one
+    muse::settings()->setDefaultValue(LABELS_DIRECTORY_PATH, muse::Val(muse::io::path_t()));
 }
 
 std::vector<FileFilter> LabelsConfiguration::fileFilter() const

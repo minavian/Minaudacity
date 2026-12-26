@@ -78,7 +78,8 @@ void ExportConfiguration::init()
         m_askExportLocationTypeChanged.notify();
     });
 
-    muse::settings()->setDefaultValue(EXPORT_DIRECTORY_PATH, muse::Val(globalConfiguration()->userDataPath()));
+    // empty till somebody picks one
+    muse::settings()->setDefaultValue(EXPORT_DIRECTORY_PATH, muse::Val(muse::io::path_t()));
     muse::settings()->valueChanged(EXPORT_DIRECTORY_PATH).onReceive(nullptr, [this] (const muse::Val&) {
         m_directoryPathChanged.notify();
     });

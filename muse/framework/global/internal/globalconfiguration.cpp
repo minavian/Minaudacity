@@ -160,8 +160,8 @@ io::path_t GlobalConfiguration::userBackupPath() const
 
 io::path_t GlobalConfiguration::userDataPath() const
 {
-    static io::path_t p = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/" + QCoreApplication::applicationName();
-    return p;
+    // was in documents, nobody asked for a folder there and windows blocks it w/ a message at every start
+    return userAppDataPath();
 }
 
 io::path_t GlobalConfiguration::homePath() const

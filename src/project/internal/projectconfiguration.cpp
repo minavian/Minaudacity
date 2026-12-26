@@ -24,7 +24,8 @@ static const std::string DEFAULT_FILE_SUFFIX(".aup4");
 
 void ProjectConfiguration::init()
 {
-    muse::settings()->setDefaultValue(USER_PROJECTS_PATH, muse::Val(globalConfiguration()->userDataPath() + "/Projects"));
+    // empty till somebody picks one
+    muse::settings()->setDefaultValue(USER_PROJECTS_PATH, muse::Val(muse::io::path_t()));
     muse::settings()->setDefaultValue(HOME_PROJECTS_PAGE_VIEW_TYPE, muse::Val(HomeProjectsPageViewType::Grid));
     muse::settings()->setDefaultValue(AUTOSAVE_ENABLED_KEY, muse::Val(true));
     muse::settings()->valueChanged(AUTOSAVE_ENABLED_KEY).onReceive(nullptr, [this](const muse::Val& val) {
@@ -33,7 +34,7 @@ void ProjectConfiguration::init()
 
     muse::settings()->setDefaultValue(SHOULD_ASK_SAVE_LOCATION_TYPE, muse::Val(true));
     muse::settings()->setDefaultValue(LAST_USED_SAVE_LOCATION_TYPE, muse::Val(SaveLocationType::Undefined));
-    muse::settings()->setDefaultValue(LAST_SAVED_PROJECTS_PATH, muse::Val(globalConfiguration()->userDataPath() + "/Projects"));
+    muse::settings()->setDefaultValue(LAST_SAVED_PROJECTS_PATH, muse::Val(muse::io::path_t()));
 
     muse::settings()->setDefaultValue(AUTOSAVE_INTERVAL_KEY, muse::Val(5));
     muse::settings()->valueChanged(AUTOSAVE_INTERVAL_KEY).onReceive(nullptr, [this](const muse::Val& val) {
@@ -41,9 +42,6 @@ void ProjectConfiguration::init()
     });
 
     initTempDir();
-    if (!userProjectsPath().empty()) {
-        fileSystem()->makePath(userProjectsPath());
-    }
     if (!cloudProjectsPath().empty()) {
         fileSystem()->makePath(cloudProjectsPath());
     }
@@ -151,7 +149,7 @@ muse::io::path_t ProjectConfiguration::defaultSavingFilePath(IAudacityProjectPtr
     }
 
     if (folderPath.empty()) {
-        folderPath = defaultUserProjectsPath();
+        folderPath = globalConfiguration()->downloadsPath();
     }
 
     if (filename.empty()) {

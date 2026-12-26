@@ -277,7 +277,17 @@ function exportParts(model) {
   const edges = () => part('Edges',
     switchRow('Trim blank space before the first clip', () => m()?.trimBlankSpace, v => m().$put('trimBlankSpace', v), { when: () => m()?.trimBlankSpaceEnabled }),
     switchRow('Include audio before the first label', () => m()?.includeAudioBeforeFirstLabel, v => m().$put('includeAudioBeforeFirstLabel', v), { when: () => m()?.separateFilesByLabels }))
-  return { model, m, split, sound, edges }
+  // no folder till somebody picks one, the app never picks it by itself
+  const busy = { with: null }
+  const choose = async () => {
+    busy.with = model.files.$call('selectAny')
+    const f = await busy.with
+    if (f) m().$do('setFileDialogPath', f)
+    busy.with = null
+    return !!f
+  }
+  const placed = async () => !!untracked(() => m()?.directoryPath) || choose()
+  return { model, m, split, sound, edges, busy, choose, placed }
 }
 
 // there is a file w/ that name already, the question comes out of the button that was pressed, the name can still be changed
@@ -344,7 +354,7 @@ function exportAct({ model, m }, go, end = false) {
 function exporting({ model, reject }) {
   const all = exportParts(model), { m, split, sound, edges } = all
   let el, busy = false
-  const go = async e => { if (busy) return; busy = true; await exportTo(m(), el.querySelector('[data-main]'), e); busy = false }
+  const go = async e => { if (busy) return; busy = true; if (await all.placed()) await exportTo(m(), el.querySelector('[data-main]'), e); busy = false }
   const stop = () => { m().$do('cancel'); m().$do('setExportSampleRate', ''); reject() }
   if (untracked(() => engine('api')?.simple)) return el = brief(all, go, stop)
   const out = exportAct(all, go)
@@ -359,7 +369,7 @@ function exporting({ model, reject }) {
         row('Name', text('File name', () => m()?.filename, v => m().$do('setFilename', v), { live: true }), { when: () => !split() }),
         row('Start of the name', text('File name prefix', () => m()?.fileNamePrefix, v => m().$put('fileNamePrefix', v), { live: true }), { when: split }),
         switchRow('Number the files', () => m()?.includeNumbers, v => m().$put('includeNumbers', v), { when: split }),
-        row('Folder', path('Folder', () => m()?.directoryPath, v => m().$do('setFilePickerPath', v), async () => { const f = await model.files.$call('selectAny'); if (f) m().$do('setFileDialogPath', f) })),
+        row('Folder', path('Folder', () => m()?.directoryPath, v => m().$do('setFilePickerPath', v), all.choose)),
         row('Format', pick('Format', () => m()?.formatsList, () => m()?.currentFormat, v => m().$do('setCurrentFormat', v)))),
       sound(), edges()
     ]
@@ -377,8 +387,7 @@ function briefParts(all_, go) {
   const now = () => formats.find(f => f.value === m()?.currentFormat)
   const more = signal(false)
   const folder = () => { const p = (m()?.directoryPath ?? '').split(/[\\/]/).filter(Boolean); return p.at(-1) ?? 'Choose a folder' }
-  const busy = { with: null }
-  const choose = async () => { busy.with = model.files.$call('selectAny'); const f = await busy.with; if (f) m().$do('setFileDialogPath', f); busy.with = null }
+  const { choose, busy } = all_
   const name = text('Name', () => split() ? m()?.fileNamePrefix : m()?.filename, v => split() ? m().$put('fileNamePrefix', v) : m().$do('setFilename', v), { hint: 'Name', live: true, onenter: out.run })
   const deep = h('div.reveal.folds', { inert: () => !more() }, h('div', h('div.deep',
       part('What', row('Export', pick('What to export', () => m()?.processList, () => m()?.currentProcess, v => m().$do('setCurrentProcess', v))),
@@ -410,6 +419,7 @@ export function quickExport(model, { begin, back, end }) {
   const go = async e => {
     if (sent) return
     sent = true
+    if (!await all.placed()) { sent = false; return }
     begin()
     const main = m()
     let good = false
