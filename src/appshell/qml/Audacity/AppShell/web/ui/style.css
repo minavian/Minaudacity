@@ -216,7 +216,7 @@ input.typing::selection { background: transparent; color: transparent }
 .bar .menus u { text-decoration: none }
 .bar .menus.keys u { text-decoration: underline; text-underline-offset: 3px }
 .bar .right { display: flex; justify-content: flex-end; align-items: center; gap: 2px }
-.bar .seat { width: 44px; height: 1px }
+.bar .seat { width: 54px; height: 1px }
 .switcher { position: relative; display: flex; flex: none; padding: 3px; border-radius: var(--pill); background: var(--hover) }
 .switcher button { position: relative; height: 26px; padding: 0 14px; border-radius: var(--pill); color: var(--ink2); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color var(--base) }
 .switcher button.here { color: var(--stage) }
@@ -248,7 +248,7 @@ input.typing::selection { background: transparent; color: transparent }
 :root.still .ball path { transition: none }
 
 /* what it opens, the ball stays in its corner */
-.menu.hub { right: round(8px, var(--dp)); top: round(5px, var(--dp)); width: round(min(384px, 100vw - 16px), var(--dp)); max-width: none; max-height: calc(100vh - 13px); padding: round(18px, var(--dp)) round(12px, var(--dp)) round(12px, var(--dp)); --row: round(36px, var(--dp)) }
+.menu.hub { right: round(10px, var(--dp)); top: round(10px, var(--dp)); width: round(min(384px, 100vw - 20px), var(--dp)); max-width: none; max-height: calc(100vh - 20px); padding: round(18px, var(--dp)) round(12px, var(--dp)) round(12px, var(--dp)); --row: round(36px, var(--dp)) }
 .hub .item { padding: 0 round(12px, var(--dp)); border-radius: 12px; font-size: 14px }
 .hub .glide { border-radius: 12px }
 .hub hr { margin: round(10px, var(--dp)) 12px }

@@ -12,7 +12,8 @@ import { tune, tuning } from './tune.js'
 const PROJECT = 'audacity://project'
 const R = 18                                  // size of the ball
 const AWAY = 44, OFF = 190, FAST = 1.7, TOP = 3   // TOP is how close to the edge counts as touching it
-const BAR = { x: 26, y: 23 }, STAGE = { x: 38, y: 38 }   // its middle from the top right corner, in the bar or in the corner of the tracks
+const MID = 36                                // middle of the window's round corner, its panel and the tracks are round around the same point
+const BAR = { x: MID, y: 23 }, STAGE = { x: MID, y: MID }   // its middle from the top right corner, in the bar or in the corner of the tracks
 
 const api = () => engine('api')
 const audible = () => !!api()?.hasProject && engine('shell')?.page === PROJECT && (engine('tracks')?.$rows.length ?? 0) > 0
@@ -230,7 +231,7 @@ export function knob(pickMenu) {
     ball.classList.add('open')
     ball.setAttribute('aria-expanded', 'true')
     // makes itself at home in the corner of the panel
-    body.to({ x: SPACE.x - 34, y: 31 - SPACE.y, size: 100, tie: 0 }, { k: { all: 300, tie: 900 }, c: { all: 19, tie: 60 } })
+    body.to({ x: SPACE.x - MID, y: MID - SPACE.y, size: 100, tie: 0 }, { k: { all: 300, tie: 900 }, c: { all: 19, tie: 60 } })
     menu([
       ...(out ? [{ node: out }, '-'] : []),
       // nothing there yet, nothing to save or take back
