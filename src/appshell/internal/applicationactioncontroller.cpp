@@ -176,8 +176,10 @@ void ApplicationActionController::onDropEvent(QDropEvent* event)
     QList<QUrl> projectUrls;
     QStringList mediaFiles;
 
+    std::vector<muse::io::path_t> unknown;
     for (const QUrl& url : urls) {
         if (!projectFilesController()->isUrlSupported(url)) {
+            unknown.push_back(muse::io::path_t(url));
             continue;
         }
 
@@ -185,6 +187,15 @@ void ApplicationActionController::onDropEvent(QDropEvent* event)
             projectUrls << url;
         } else {
             mediaFiles << url.toLocalFile();
+        }
+    }
+
+    // nothing else came along, or the import says it for all of them
+    if (mediaFiles.isEmpty()) {
+        importer()->sayUnopened(unknown);
+    } else {
+        for (const muse::io::path_t& path : unknown) {
+            mediaFiles << path.toQString();
         }
     }
 

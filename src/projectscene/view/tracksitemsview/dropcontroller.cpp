@@ -1,5 +1,8 @@
 #include "dropcontroller.h"
 
+#include <algorithm>
+#include <iterator>
+
 using namespace au::projectscene;
 
 namespace {
@@ -16,6 +19,7 @@ void DropController::probeAudioFiles(const QStringList& fileUrls)
 {
     m_lastDraggedUrls.clear();
     m_lastDraggedFilesInfo.clear();
+    m_unopened.clear();
 
     std::vector<muse::io::path_t> localPaths;
     localPaths.reserve(fileUrls.size());
@@ -28,6 +32,8 @@ void DropController::probeAudioFiles(const QStringList& fileUrls)
         if (muse::contains(exts, muse::io::suffix(path))) {
             localPaths.push_back(path);
             m_lastDraggedUrls.push_back(fileUrl);
+        } else {
+            m_unopened.push_back(path);
         }
     }
 
@@ -38,6 +44,7 @@ void DropController::probeAudioFiles(const QStringList& fileUrls)
     for (const auto& path : localPaths) {
         au::importexport::FileInfo fileInfo = importer()->fileInfo(path);
         if (fileInfo.isEmpty()) {
+            m_unopened.push_back(path);
             continue;
         }
         m_lastDraggedFilesInfo.push_back(std::move(fileInfo));
@@ -307,6 +314,9 @@ void DropController::removeDragAddedTracks(int currentTrackId, int draggedFilesC
 
 void DropController::handleDroppedFiles(const std::vector<trackedit::TrackId>& trackIds, double startTime)
 {
+    importer()->sayUnopened(m_unopened);
+    m_unopened.clear();
+
     std::vector<muse::io::path_t> localPaths;
 
     // NOTE: importer only needs the first trackId (out of many) for multichannel files
@@ -314,10 +324,18 @@ void DropController::handleDroppedFiles(const std::vector<trackedit::TrackId>& t
     std::vector<trackedit::TrackId> adjustedDstTrackIds;
     auto dstTrackIter = trackIds.begin();
     for (const auto& info : m_lastDraggedFilesInfo) {
+        // more channels than tracks were made for
+        if (dstTrackIter == trackIds.end()) {
+            break;
+        }
         localPaths.push_back(info.path);
 
         adjustedDstTrackIds.push_back(*dstTrackIter);
-        std::advance(dstTrackIter, info.trackCount);
+        std::advance(dstTrackIter, std::min<std::ptrdiff_t>(info.trackCount, std::distance(dstTrackIter, trackIds.end())));
+    }
+
+    if (localPaths.empty()) {
+        return;
     }
 
     project::IAudacityProjectPtr prj = globalContext()->currentProject();

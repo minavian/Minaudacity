@@ -545,7 +545,20 @@ muse::Ret ProjectActionsController::processMediaFiles(const muse::io::paths_t& p
         return ret;
     }
 
-    return project->import(actualPaths);
+    ret = project->import(actualPaths);
+    if (!ret) {
+        const auto tracks = project->trackeditProject();
+        if (tracks && !tracks->trackList().empty()) {
+            // the others did open
+            return make_ret(Ret::Code::Ok);
+        }
+
+        // nothing came in, back to the start instead of an empty project nobody made
+        project->close();
+        globalContext()->setCurrentProject(nullptr);
+    }
+
+    return ret;
 }
 
 bool ProjectActionsController::isUrlSupported(const QUrl& url) const

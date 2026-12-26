@@ -250,6 +250,13 @@ set(MODULE_SRC ${MODULE_SRC}
 # ==================================
 # AU3_LIBRARIES_LIST is now set by au3/libraries/CMakeLists.txt
 # ==================================
+if (OS_IS_WIN)
+    list(APPEND MODULE_SRC
+        ${IMPORT_EXPORT_MODULE}/mod-windows/ImportWindows.cpp
+        ${IMPORT_EXPORT_MODULE}/mod-windows/ImportWindows.h
+    )
+endif()
+
 set(MODULE_INCLUDE ${AU3_INCLUDE})
 set(MODULE_DEF ${AU3_DEF})
 set(MODULE_SRC ${MODULE_SRC})

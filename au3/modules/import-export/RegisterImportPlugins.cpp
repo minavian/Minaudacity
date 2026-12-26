@@ -12,6 +12,9 @@
 #include "mod-flac/ImportFLAC.h"
 #include "mod-opus/ImportOpus.h"
 #include "mod-ffmpeg/ImportFFmpeg.h"
+#ifdef _WIN32
+#include "mod-windows/ImportWindows.h"
+#endif
 
 void RegisterImportPlugins()
 {
@@ -21,5 +24,8 @@ void RegisterImportPlugins()
     Importer::RegisteredImportPlugin("OGG", std::make_unique<OggImportPlugin>());
     Importer::RegisteredImportPlugin("FLAC", std::make_unique<FLACImportPlugin>());
     Importer::RegisteredImportPlugin("Opus", std::make_unique<OpusImportPlugin>());
+#ifdef _WIN32
+    Importer::RegisteredImportPlugin("Windows", std::make_unique<WindowsImportPlugin>());
+#endif
     Importer::RegisteredImportPlugin("FFmpeg", std::make_unique<FFmpegImportPlugin>());
 }

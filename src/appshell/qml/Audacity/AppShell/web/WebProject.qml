@@ -26,8 +26,10 @@ Item {
     function dropFiles(data) {
         dropController.startImportSession()
         dropController.probeAudioFiles(data.paths)
-        dropController.prepareConditionalTracks(data.trackId, data.paths.length)
-        const trackIds = dropController.draggedTracksIds(data.trackId, data.paths.length)
+        // a file that doesn't open needs none, one w/ more than two channels needs a few
+        const count = dropController.requiredTracksCount()
+        dropController.prepareConditionalTracks(data.trackId, count)
+        const trackIds = dropController.draggedTracksIds(data.trackId, count)
         dropController.handleDroppedFiles(trackIds, data.time)
         dropController.endImportSession()
     }

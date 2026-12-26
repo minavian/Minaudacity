@@ -3,6 +3,8 @@
 */
 #pragma once
 
+#include "async/asyncable.h"
+#include "interactive/iinteractive.h"
 #include "modularity/ioc.h"
 #include "context/iglobalcontext.h"
 #include "trackedit/itracksinteraction.h"
@@ -18,12 +20,13 @@
 namespace au::importexport {
 class TempoDetection;
 
-class Au3Importer : public IImporter, public muse::Contextable
+class Au3Importer : public IImporter, public muse::Contextable, public muse::async::Asyncable
 {
     muse::ContextInject<au::context::IGlobalContext> globalContext{ this };
     muse::ContextInject<trackedit::ITracksInteraction> tracksInteraction{ this };
     muse::ContextInject<trackedit::ISelectionController> selectionController{ this };
     muse::ContextInject<ILabelsImporter> labelsImporter{ this };
+    muse::ContextInject<muse::IInteractive> interactive{ this };
 
 public:
     Au3Importer(const muse::modularity::ContextPtr& ctx);
@@ -35,6 +38,7 @@ public:
     bool importIntoTrack(const muse::io::path_t& filePath, trackedit::TrackId dstTrackId, muse::secs_t startTime) override;
     bool importFromSystemClipboard(const std::vector<muse::io::path_t>& filePaths, muse::secs_t startTime) override;
     std::vector<std::string> supportedExtensions() const override;
+    void sayUnopened(const std::vector<muse::io::path_t>& filePaths) override;
 
 private:
     bool isProjectEmpty() const;
@@ -45,5 +49,6 @@ private:
     void addImportedTracks(const muse::io::path_t& fileName, TrackHolders&& newTracks, std::vector<WaveTrack*>* outWaveTracks = nullptr);
 
     const std::unique_ptr<TempoDetection> m_tempoDetection;
+    std::vector<muse::io::path_t> m_unopened;
 };
 }

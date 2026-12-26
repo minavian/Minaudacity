@@ -360,7 +360,9 @@ export function simplePage() {
   async function arrive() {
     const began = performance.now()
     let quiet = began
-    const here = await until(() => { if (sheetOpen() || popupOpen()) quiet = performance.now(); return inProject() && tracks() > 0 || performance.now() - quiet > 6000 }, 600000) && untracked(() => inProject() && tracks() > 0)
+    // after a box said it doesn't open there's not much to wait for
+    let patience = 6000
+    const here = await until(() => { if (sheetOpen() || popupOpen()) { quiet = performance.now(); patience = 900 } return inProject() && tracks() > 0 || performance.now() - quiet > patience }, 600000) && untracked(() => inProject() && tracks() > 0)
     if (here) {
       const { pitch, n, left } = bars.grid()
       st.fit(0)

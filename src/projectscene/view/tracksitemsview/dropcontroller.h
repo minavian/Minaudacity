@@ -34,6 +34,7 @@ public:
 
 private:
     std::vector<au::importexport::FileInfo> m_lastDraggedFilesInfo;
+    std::vector<muse::io::path_t> m_unopened;
     QStringList m_lastDraggedUrls;
     int m_trackCountBeforeImport = -1;
 };

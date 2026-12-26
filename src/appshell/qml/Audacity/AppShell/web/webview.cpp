@@ -605,7 +605,8 @@ void WebView::createWhenReady()
                         if (SUCCEEDED(objects->GetValueAtIndex(i, &object)) && object && SUCCEEDED(object.As(&file))) {
                             LPWSTR path = nullptr;
                             file->get_Path(&path);
-                            paths << takeString(path);
+                            // the engine cuts names off at a /
+                            paths << QDir::fromNativeSeparators(takeString(path));
                         }
                     }
                 }

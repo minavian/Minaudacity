@@ -40,6 +40,7 @@
 #include "iappshellconfiguration.h"
 #include "iapplication.h"
 #include "startupscenario.h"
+#include "importexport/import/iimporter.h"
 #include "project/iprojectfilescontroller.h"
 #include "record/irecordcontroller.h"
 #include "context/iuicontextresolver.h"
@@ -75,6 +76,7 @@ class ApplicationActionController : public QObject, public IApplicationActionCon
     muse::ContextInject<context::IUiContextResolver> uiContextResolver { this };
     muse::ContextInject<context::IGlobalContext> globalContext { this };
     muse::ContextInject<muse::extensions::IExtensionInstaller> extensionInstaller { this };
+    muse::ContextInject<importexport::IImporter> importer { this };
 
 public:
 

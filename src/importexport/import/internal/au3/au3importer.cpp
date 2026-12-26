@@ -1,5 +1,6 @@
 #include "au3importer.h"
 
+#include "framework/global/async/async.h"
 #include "framework/global/io/path.h"
 #include "global/log.h"
 #include "global/types/string.h"
@@ -134,12 +135,20 @@ bool au::importexport::Au3Importer::import(const muse::io::path_t& filePath)
     const std::string ext = suffix(filePath);
     for (const std::string& labelExt : labelsImporter()->supportedExtensions()) {
         if (labelExt == ext) {
-            return labelsImporter()->importData(filePath).success();
+            const bool ok = labelsImporter()->importData(filePath).success();
+            if (!ok) {
+                sayUnopened({ filePath });
+            }
+            return ok;
         }
     }
 
     if (LegacyAupImporter::isLegacyAupFile(filePath)) {
-        return importLegacyAup(filePath);
+        const bool ok = importLegacyAup(filePath);
+        if (!ok) {
+            sayUnopened({ filePath });
+        }
+        return ok;
     }
 
     const bool projectWasEmpty = isProjectEmpty();
@@ -166,6 +175,10 @@ bool au::importexport::Au3Importer::import(const muse::io::path_t& filePath)
             newTracks, newTags.get(), acidTags, errorMessage);
 
         if (!success) {
+            // empty when it was cancelled
+            if (!errorMessage.empty()) {
+                sayUnopened({ filePath });
+            }
             return false;
         }
     } // ImportProgress (and its dialog) destroyed here, before tempo detection
@@ -294,6 +307,9 @@ bool au::importexport::Au3Importer::importIntoTrackInternal(const muse::io::path
             );
 
         if (!ok || tmpTracks.empty()) {
+            if (!errorMessage.empty()) {
+                sayUnopened({ filePath });
+            }
             return false;
         }
     } // ImportProgress (and its dialog) destroyed here, before tempo detection
@@ -409,6 +425,36 @@ std::vector<std::string> au::importexport::Au3Importer::supportedExtensions() co
     const std::vector<std::string> labelExtensions = labelsImporter()->supportedExtensions();
     out.insert(out.end(), labelExtensions.cbegin(), labelExtensions.cend());
     return out;
+}
+
+void au::importexport::Au3Importer::sayUnopened(const std::vector<muse::io::path_t>& filePaths)
+{
+    if (filePaths.empty()) {
+        return;
+    }
+
+    const bool said = !m_unopened.empty();
+    m_unopened.insert(m_unopened.end(), filePaths.begin(), filePaths.end());
+    if (said) {
+        return;
+    }
+
+    // after the rest of the files, one box for all of them
+    muse::async::Async::call(this, [this] {
+        const std::vector<muse::io::path_t> files = std::move(m_unopened);
+        m_unopened.clear();
+
+        if (files.size() == 1) {
+            const muse::String name = muse::io::filename(files.front()).toString();
+            interactive()->error(muse::mtrc("import-export", "Can’t open “%1”").arg(name).toStdString(),
+                                 muse::trc("import-export", "Either it’s damaged or there is no sound in it that Minaudacity knows. "
+                                                            "MP3, M4A and WAV always work."));
+        } else {
+            interactive()->error(muse::mtrc("import-export", "Can’t open %1 of the files").arg(files.size()).toStdString(),
+                                 muse::trc("import-export", "Either they’re damaged or there is no sound in them that Minaudacity knows. "
+                                                            "MP3, M4A and WAV always work."));
+        }
+    });
 }
 
 void au::importexport::Au3Importer::applyImportedProjectTitleIfNeeded(const muse::io::path_t& filePath)
