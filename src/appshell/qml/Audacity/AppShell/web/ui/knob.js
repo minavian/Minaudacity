@@ -19,8 +19,6 @@ const BAR = { get x() { return whole(10) + R }, get y() { return whole(10) + R }
 const api = () => engine('api')
 const audible = () => !!api()?.hasProject && engine('shell')?.page === PROJECT && (engine('tracks')?.$rows.length ?? 0) > 0
 
-const NS = 'http://www.w3.org/2000/svg'
-
 // what hangs between two drops that still hold on to each other
 function between(ax, ay, ra, bx, by, rb) {
   const d = Math.hypot(bx - ax, by - ay)
@@ -42,8 +40,10 @@ export function knob(pickMenu) {
   let SPACE = untracked(() => api()?.simple) ? STAGE : BAR
   const sign = face()
   const ball = h('button.ball', { 'aria-label': 'Options and window', 'aria-haspopup': 'menu', 'aria-keyshortcuts': 'ArrowDown ArrowUp', 'aria-description': 'Arrow down minimises, arrow up maximises' }, sign.el)
-  const goo = document.createElementNS(NS, 'svg'), neck = goo.appendChild(document.createElementNS(NS, 'path')), root = goo.appendChild(document.createElementNS(NS, 'circle'))
-  goo.classList.add('goo')
+  // painted new as a whole every time, so nothing can stay behind where it was
+  const goo = document.createElement('canvas'), pen = goo.getContext('2d')
+  goo.className = 'goo'
+  goo.style.display = 'none'
   goo.setAttribute('aria-hidden', 'true')
   const words = h('div.told', { 'aria-hidden': 'true' })
   const hint = h('div.hint', { 'aria-hidden': 'true' })
@@ -58,12 +58,17 @@ export function knob(pickMenu) {
     // up it is only a short way, it goes in one piece, two drops this close look lumpy
     const far = Math.hypot(s.x, s.y), tie = clamp(s.tie / 100, 0, 1) * clamp(1 + s.y / 6, 0, 1)
     if (far < 1.5 || tie < .02) { goo.style.display = 'none'; return }
-    goo.style.display = ''
     // what is left at its place gets thinner the further it is pulled, torn off it follows the ball
     const ax = s.x * (1 - tie), ay = s.y * (1 - tie), r0 = R * tie * (1 - .74 * Math.min(1, far / 165)), r1 = R * s.size / 100 * .97
-    root.setAttribute('cx', ax); root.setAttribute('cy', ay); root.setAttribute('r', r0)
-    neck.setAttribute('d', between(ax, ay, r0, s.x, s.y, r1))
+    const dpr = devicePixelRatio, x = innerWidth - SPACE.x, y = SPACE.y
+    goo.width = Math.round(innerWidth * dpr); goo.height = Math.round(innerHeight * dpr)
+    goo.style.cssText = `left:${-x}px;top:${-y}px;width:${goo.width / dpr}px;height:${goo.height / dpr}px`
+    pen.setTransform(dpr, 0, 0, dpr, x * dpr, y * dpr)
+    pen.fillStyle = getComputedStyle(ball).backgroundColor
+    pen.beginPath(); pen.arc(ax, ay, r0, 0, 2 * Math.PI); pen.fill()
+    pen.fill(new Path2D(between(ax, ay, r0, s.x, s.y, r1)))
   }
+  ball.addEventListener('transitionend', () => draw(body.now, body.speed)) // it has its new colour now, the neck too
   const home = (more = {}) => { tell(null); body.to({ x: 0, y: 0, size: 100, tie: 100 }, { k: 420, c: 21, ...more }) }
 
   // ---- what letting go would do

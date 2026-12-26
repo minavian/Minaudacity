@@ -244,9 +244,11 @@ input.typing::selection { background: transparent; color: transparent }
 .ball svg { width: 20px; height: 20px; overflow: visible; transition: transform var(--slow) var(--ease) }
 .ball path { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; transition: d 260ms cubic-bezier(.3, 1.5, .5, 1), stroke-width 200ms, opacity 140ms }
 .ball.open svg { transform: rotate(90deg) }
-.goo { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; fill: var(--ball); transition: fill var(--fast) }
-.round:has(.ball:hover) :is(.goo, .hint) { fill: var(--ball-on); background: var(--ball-on) }
-.round.off .ball, .round.off .goo { background: var(--pastel); color: var(--on-pastel); fill: var(--pastel) }
+/* layers of their own, so what moves is never painted into the page */
+.round :is(.ball, .hint, .told) { will-change: transform }
+.goo { position: absolute; pointer-events: none }
+.round:has(.ball:hover) .hint { background: var(--ball-on) }
+.round.off .ball { background: var(--pastel); color: var(--on-pastel) }
 .hint { position: absolute; right: -18px; top: -18px; width: 260px; height: 36px; background: var(--ball); color: var(--ink); pointer-events: none; transition: background var(--fast) }
 .hint span { position: absolute; right: 36px; top: 0; height: 36px; padding: 0 4px 0 18px; display: flex; align-items: center; white-space: nowrap }
 .told { position: absolute; right: 30px; top: -15px; height: 30px; pointer-events: none }
