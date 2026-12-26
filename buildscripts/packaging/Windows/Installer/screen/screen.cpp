@@ -2,6 +2,7 @@
 // name. pressed, the name is sound again, and the button records it back letter by letter, that's how far the install is.
 // a windows w/o webview2 gets it downloaded, the button is a glass then and the sound rains into it until it's full.
 // the setup itself is still inno setup, started a second time w/o a window, see Minaudacity.iss
+// started by the app itself (/now) nobody has to press anything, it updates, opens the app again and is gone
 // Owner: Mina Vian. GPL-3.0, like the rest
 
 #define WIN32_LEAN_AND_MEAN
@@ -121,7 +122,7 @@ enum State { READY, RUNNING, DONE, FAILED, CLOSING };
 
 struct Screen {
     std::wstring setup, app;
-    bool update = false, dark = true, still = false, film = false, shown = false, over = false, overShut = false, overPill = false, down = false, downShut = false, downPill = false, drag = false, quit = false;
+    bool update = false, now = false, waits = false, dark = true, still = false, film = false, shown = false, over = false, overShut = false, overPill = false, down = false, downShut = false, downPill = false, drag = false, quit = false;
     HWND hwnd = nullptr, key = nullptr, folder = nullptr;
     HANDLE process = nullptr;
     State state = READY;
@@ -318,7 +319,14 @@ struct Screen {
             return go(CLOSING);
         }
         if ((state != READY && state != FAILED) || clock < .5f) return;
-        if (!film && busy()) return tell(L"Minaudacity is open. Close it first, then press " + button() + L".");
+        // goes on by itself once it's closed, see WM_TIMER
+        waits = !film && busy();
+        if (waits) {
+            SetTimer(hwnd, 1, 250, nullptr);
+            // it's on its way out, no need to tell
+            if (!now || clock > 6) tell(L"Minaudacity is open. Close it and this goes on.");
+            return;
+        }
         told = came = 0; phase = FILES; far_.jump(0); ended_ = glass = false;
         if (!film) {
             std::wstring line = L"\"" + setup + L"\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=\"" + app + L"\" /screen=" + std::to_wstring(reinterpret_cast<UINT_PTR>(hwnd));
@@ -352,7 +360,9 @@ struct Screen {
         const bool closing = state == CLOSING, run = state == RUNNING;
         // ---- how far, always a bit on the move so nobody thinks it stopped
         if (run) {
-            const float seen = ended_ || phase >= LOADING ? 1 : .02f + told * .95f;
+            // the first file is the biggest and for its first seconds nothing is told, it goes on slowly by itself then
+            const float alone = .3f * (1 - std::exp(-std::max(0.f, t - .85f) / 5));
+            const float seen = ended_ || phase >= LOADING ? 1 : std::max(alone, .02f + told * .95f);
             far_.to = std::max(far_.to, seen);
             // the whole way takes at least this long, or nobody sees it happen
             far_.to = std::min(far_.to, hold((t - .85f) / 2.4f));
@@ -372,7 +382,11 @@ struct Screen {
         rain.to = pours && in_ > .7f ? 1.f : 0; rain.k = rain.to > 0 ? 5.f : 10.f; moves |= rain.step(dt);
         number.to = pours && in_ > 1.1f ? 1.f : 0; moves |= number.step(dt);
         inner.to = glass && run && !pours && level.x > 1 && number.x < .04f ? 1.f : 0; moves |= inner.step(dt);
-        if (there && ended_ && (!glass || (level.x > 1.08f && in_ > 1.4f))) { go(DONE); tell(L"It’s in. You’ll find it in the Start menu too."); }
+        if (there && ended_ && (!glass || (level.x > 1.08f && in_ > 1.4f))) { go(DONE); tell(now ? L"All new. Here it comes." : L"It’s in. You’ll find it in the Start menu too."); }
+        // nobody has to press it
+        if (now && state == READY && !waits && clock > 1.6f) press();
+        if (now && state == DONE && t > 1.1f) press();
+        moves |= now && (state == READY || state == DONE);
 
         disc.to = closing && opened() <= 0 ? 0 : run && !glass ? SMALL : R;
         disc.k = run ? (glass ? 9.f : 7.5f) : closing ? 18.f : state == DONE ? 9.f : 14.f;
@@ -613,6 +627,7 @@ struct Screen {
         case WM_CLOSE: if (stops()) go(CLOSING); return 0;
         case WM_QUERYENDSESSION: return state != RUNNING;
         case WM_DPICHANGED: { const RECT* r = reinterpret_cast<RECT*>(l); SetWindowPos(hwnd, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE); measure(LOWORD(w) / 96.f); return 0; }
+        case WM_TIMER: if (!waits || !busy()) { KillTimer(hwnd, 1); if (waits) { waits = false; press(); } } else if (now && clock > 6) press(); return 0;
         case WM_ERASEBKGND: return 1;
         case WM_PAINT: ValidateRect(hwnd, nullptr); return 0;
         case TOLD:
@@ -689,7 +704,7 @@ DWORD WINAPI run(void* p)
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     {
         auto it = std::make_unique<Screen>();
-        it->setup = ask.setup; it->app = ask.app; it->update = ask.update != 0;
+        it->setup = ask.setup; it->app = ask.app; it->update = ask.update != 0; it->now = ask.update == 2;
         BOOL anim = TRUE; SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &anim, 0); it->still = !anim;
         it->colors();
         ask.out = it->open() && it->show() ? 0 : 1;

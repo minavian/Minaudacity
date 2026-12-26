@@ -9,7 +9,7 @@
 #define Exe "Minaudacity4.exe"
 ; microsoft's own link for the whole one, x64
 #define WebView "https://go.microsoft.com/fwlink/?linkid=2124701"
-; same as in sheets.js
+; same as in update.js
 #define Version "1.0.8"
 
 [Setup]
@@ -139,6 +139,7 @@ end;
 function InitializeSetup: Boolean;
 var
   App: String;
+  Update: Integer;
 begin
   Result := True;
   Lacking := Lacks;
@@ -148,8 +149,11 @@ begin
   if not RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7B0C6B1E-5B0E-4C55-9B1F-3D6A4E0C9A21}_is1', 'InstallLocation', App)
     or not FileExists(AddBackslash(App) + 'bin\{#Exe}') then App := ExpandConstant('{localappdata}\Programs\Minaudacity');
   App := RemoveBackslashUnlessRoot(App);
+  Update := Ord(FileExists(App + '\bin\{#Exe}'));
+  { the app started it, see appupdate.cpp, nothing left to press }
+  if (Update = 1) and (Pos('/now', Lowercase(GetCmdTail)) > 0) then Update := 2;
   try
-    Result := ShowScreen(ExpandConstant('{srcexe}'), App, Ord(FileExists(App + '\bin\{#Exe}'))) <> 0;
+    Result := ShowScreen(ExpandConstant('{srcexe}'), App, Update) <> 0;
   except
     Log(GetExceptionMessage);
   end;
