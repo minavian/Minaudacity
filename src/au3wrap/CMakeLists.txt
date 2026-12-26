@@ -252,6 +252,8 @@ set(MODULE_SRC ${MODULE_SRC}
 # ==================================
 if (OS_IS_WIN)
     list(APPEND MODULE_SRC
+        ${IMPORT_EXPORT_MODULE}/mod-windows/ExportWindows.cpp
+        ${IMPORT_EXPORT_MODULE}/mod-windows/ExportWindows.h
         ${IMPORT_EXPORT_MODULE}/mod-windows/ImportWindows.cpp
         ${IMPORT_EXPORT_MODULE}/mod-windows/ImportWindows.h
     )

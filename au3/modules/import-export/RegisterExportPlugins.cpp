@@ -11,6 +11,9 @@
 #include "mod-flac/ExportFLAC.h"
 #include "mod-opus/ExportOpus.h"
 #include "mod-mp2/ExportMP2.h"
+#ifdef _WIN32
+#include "mod-windows/ExportWindows.h"
+#endif
 
 #include "RegisterExportPlugins.h"
 
@@ -55,4 +58,14 @@ void RegisterExportPlugins()
         "MP2",
         []{ return std::make_unique< ExportMP2 >(); }
     };
+
+#ifdef _WIN32
+    if (ExportWindows::Available()) {
+        static ExportPluginRegistry::RegisteredPlugin sWindowsPlugin{
+            "Windows",
+            []{ return std::make_unique< ExportWindows >(); },
+            { wxT(""), { Registry::OrderingHint::After, wxT("FLAC") } }
+        };
+    }
+#endif
 }

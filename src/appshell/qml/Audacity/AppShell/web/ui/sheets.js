@@ -322,7 +322,7 @@ async function exportTo(main, from, e, before) {
   return true
 }
 
-// m4a and a few others are written by ffmpeg, not everybody has it. the button says so and brings you to it.
+// a few formats are written by ffmpeg, not everybody has it. the button says so and brings you to it.
 // at the end of its row it grows to the left, the letters stay where they are
 function exportAct({ model, m }, go, end = false) {
   const lacks = () => /ffmpeg/i.test(m()?.currentFormat ?? '') && !model.ffmpeg?.ffmpegLibraryPath, says = () => lacks() ? 'Needs FFmpeg' : 'Export'

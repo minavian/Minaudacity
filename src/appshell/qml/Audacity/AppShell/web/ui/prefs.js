@@ -71,6 +71,7 @@ function general(model) {
       row('Free space', h('span.sample', () => g()?.availableSpace ?? ''))),
     part('FFmpeg', row('Version', h('span.sample', () => f()?.ffmpegVersion || 'Not found')),
       row('Library', path('FFmpeg library', () => f()?.ffmpegLibraryPath, v => f().$do('setFFmpegLibraryPath', v), async () => { f().$do('locateFFmpegLibrary') }), { note: 'Opens and saves more kinds of files' }),
+      row('', h('span.sample', 'ffmpeg.exe alone is not enough, it needs its library files too'), { when: () => f() && !f().ffmpegLibraryPath }),
       row('', h('button.btn.line', { onclick: () => site(FFMPEG) }, 'How to get FFmpeg'))),
     part('Updates', switchRow('Look for new versions', () => engine('update')?.automatic, v => engine('update').$put('automatic', v), { note: 'Once a day, on GitHub' })),
     h('div', { style: () => ({ display: can().crash || can().usage ? '' : 'none' }) }, part('Privacy',

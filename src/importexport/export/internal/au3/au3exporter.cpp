@@ -695,7 +695,17 @@ std::vector<std::string> Au3Exporter::formatsList() const
         formatsList.push_back(plugin->GetFormatInfo(formatIndex).description.msgid().toStdString());
     }
 
-    return formatsList;
+    // one of each, what works w/o ffmpeg wins
+    const std::string viaFFmpeg = " (FFmpeg)";
+    std::vector<std::string> result;
+    for (const std::string& format : formatsList) {
+        const size_t at = format.rfind(viaFFmpeg);
+        if (at == std::string::npos || std::find(formatsList.begin(), formatsList.end(), format.substr(0, at)) == formatsList.end()) {
+            result.push_back(format);
+        }
+    }
+
+    return result;
 }
 
 int Au3Exporter::formatIndex(const std::string& format) const

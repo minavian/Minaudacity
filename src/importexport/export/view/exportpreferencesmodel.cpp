@@ -186,11 +186,12 @@ void ExportPreferencesModel::init()
         updateCurrentSampleRate();
         updateExportChannels();
     });
-    if (exportConfiguration()->currentFormat().empty()) {
-        const std::vector<std::string> formats = exporter()->formatsList();
-        if (!formats.empty()) {
-            setCurrentFormat(QString::fromStdString(formats.front()));
-        }
+    // the last one used can be gone, m4a went through ffmpeg before and doesn't anymore
+    const std::vector<std::string> formats = exporter()->formatsList();
+    const std::string last = exportConfiguration()->currentFormat();
+    if (!formats.empty() && !muse::contains(formats, last)) {
+        const std::string now = last.substr(0, last.rfind(" (FFmpeg)"));
+        setCurrentFormat(QString::fromStdString(muse::contains(formats, now) ? now : formats.front()));
     }
 
     exportConfiguration()->exportChannelsTypeChanged().onNotify(this, [this] {
