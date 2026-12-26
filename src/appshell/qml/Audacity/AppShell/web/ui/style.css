@@ -456,7 +456,8 @@ input.typing::selection { background: transparent; color: transparent }
 .say .row { display: block }
 .say .word { display: inline-block }
 .say .slot { display: inline-block; width: .7em; height: .7em; margin-left: .2em; vertical-align: -.09em }
-.say.go { top: 25% }
+/* never on top of the sentence, a wide window has big letters */
+.say.go { top: min(25%, 47% - 1.62em) }
 
 .orb, .fall, .spin { position: absolute; left: 0; top: 0; width: 0; height: 0 }
 .orb { z-index: 5; transition: opacity var(--base) }
