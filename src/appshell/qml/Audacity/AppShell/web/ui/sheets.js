@@ -316,22 +316,27 @@ async function exportTo(main, from, e, before) {
 function exportAct({ model, m }, go, end = false) {
   const lacks = () => /ffmpeg/i.test(m()?.currentFormat ?? '') && !model.ffmpeg?.ffmpegLibraryPath, says = () => lacks() ? 'Needs FFmpeg' : 'Export'
   const run = e => untracked(lacks) ? site(FFMPEG) : go(e)
-  let el, from = 0
-  effect(() => { says(); from = el?.offsetWidth ?? 0 })
-  const word = roll(says, () => +lacks())
+  let el, word, from = 0, had = 0, grows = null
+  effect(() => { says(); if (el) { from = parseFloat(getComputedStyle(el).width); had = word.offsetWidth } })
+  word = roll(says, () => +lacks())
   el = act(word, run, { main: true })
   el.classList.add('says')
   el.classList.toggle('end', end)
   effect(() => {
     el.setAttribute('aria-label', says())
-    const to = el.offsetWidth
-    if (!from || from === to) return
-    word.querySelectorAll('[data-gone]').forEach((b, i) => {
-      if (end) b.style.left = parseFloat(b.style.left) + to - from + 'px'
+    // switched again on its way, it measured itself mid-air, saw no change and jumped at the end
+    grows?.cancel()
+    const to = parseFloat(getComputedStyle(el).width), by = word.offsetWidth - had
+    if (!(from > 0) || !(to > 0) || !by && Math.abs(to - from) < .5) return
+    let i = 0
+    for (const b of word.querySelectorAll('[data-gone]')) {
+      if (end) b.style.left = parseFloat(b.style.left) + by + 'px'
+      if (b.$fast) continue
+      b.$fast = true
       // a whole word has to be gone before the next one is there
-      for (const a of b.getAnimations()) a.effect.updateTiming({ delay: i * 5, duration: 90 })
-    })
-    animate(el, [{ width: from + 'px' }, { width: to + 'px' }], 420)
+      for (const a of b.getAnimations()) a.effect.updateTiming({ delay: i++ * 5, duration: 90 })
+    }
+    grows = animate(el, [{ width: from + 'px' }, { width: to + 'px' }], 420)
   })
   return { el, run }
 }

@@ -241,10 +241,12 @@ export function roll(get, order = () => 0) {
     const all = [...el.children].filter(b => !('gone' in b.dataset)), d = at < stood ? -1 : 1
     let same = 0
     while (had !== null && same < now.length && all[same]?.textContent === now[same]) same++
-    all.slice(same).map(b => [b, b.offsetLeft]).forEach(([b, x], i) => {
+    // one that's still coming in leaves from right where it is
+    all.slice(same).map(b => { const c = getComputedStyle(b); return [b, b.offsetLeft, { opacity: c.opacity, transform: c.transform }] }).forEach(([b, x, is], i) => {
+      for (const a of b.getAnimations()) a.cancel()
       b.dataset.gone = ''
       b.style.left = x + 'px'
-      animate(b, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${-.62 * d}em) rotate(${-7 * d}deg)` }], 170, { delay: i * 26, easing: 'cubic-bezier(.3,.2,.7,.9)', fill: 'both' }).finished.then(() => b.remove(), () => b.remove())
+      animate(b, [is, { opacity: 0, transform: `translateY(${-.62 * d}em) rotate(${-7 * d}deg)` }], 170, { delay: i * 26, easing: 'cubic-bezier(.3,.2,.7,.9)', fill: 'both' }).finished.then(() => b.remove(), () => b.remove())
     })
     ;[...now].slice(same).forEach((c, i) => {
       const b = h('b', c)
