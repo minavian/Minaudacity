@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdlib>
 #include <thread>
 #include <utility>
@@ -396,9 +397,10 @@ static bool takeWords(HWND window, const QByteArray& colors, const QList<QByteAr
             shift = std::abs(part(ink, s) - part(ground, s)) > std::abs(part(ink, shift) - part(ground, shift)) ? s : shift;
         }
         const int from = part(ground, shift), way = part(ink, shift) - from;
-        const int half = int(at.value(12).toDouble() + at.value(14).toDouble()) / 2;
+        // the second line starts here like in starter.cpp, further down the first one would take the top of the button along
+        const int second = int(std::lround(at.value(14).toDouble() - at.value(4).toDouble() * 0.8));
         for (int y = 0; way && y < height; ++y) {
-            const int end = std::min({ int(at.value(y < half ? 13 : 15).toDouble()) + 3, width, wide });
+            const int end = std::min({ int(at.value(y < second ? 13 : 15).toDouble()) + 3, width, wide });
             const quint32* row = static_cast<const quint32*>(bits) + size_t(y + top) * wide;
             for (int x = 0; x < end; ++x) {
                 const int was = uchar(mask.at(qsizetype(y) * width + x)), is = std::clamp((part(row[x], shift) - from) * 255 / way, 0, 255);
@@ -432,7 +434,7 @@ void WebView::keepFirst(const QString& colors, const QVariant& words, const QStr
             now += " \n";
         } else {
             now += " " + words.toString().toLatin1() + " ";
-            const QByteArray which = QByteArray::number(qHash(letters, 1));
+            const QByteArray which = QByteArray::number(qHash(letters, 2));
             if (before.startsWith(now + which + "\n")) {
                 return;
             }
