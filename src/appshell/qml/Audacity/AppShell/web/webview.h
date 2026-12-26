@@ -56,7 +56,7 @@ public:
     bool shown() const;
     Q_INVOKABLE void reveal();
     //! what the exe plays at the next start before the page is there. words undefined leaves those from last time
-    Q_INVOKABLE void keepFirst(const QString& colors, const QVariant& words, const QString& mask) const;
+    Q_INVOKABLE void keepFirst(const QString& colors, const QVariant& words) const;
 
     QString error() const;
 

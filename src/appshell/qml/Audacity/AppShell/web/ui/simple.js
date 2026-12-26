@@ -1,4 +1,4 @@
-import { h, effect, engine, signal, untracked, animate, motion, still, onCleanup, emitPage, scope, opening } from './core.js'
+import { h, effect, engine, signal, untracked, animate, motion, still, onCleanup, emitPage, scope } from './core.js'
 import { icon, button, slider, menu, popup, closePopups, clamp, prettyKeys, popupOpen, turn, movesWindow } from './kit.js'
 import { dispatch, does } from './actions.js'
 import { stage, live, addTrack } from './stage.js'
@@ -17,10 +17,13 @@ import { sheetOpen } from './sheets.js'
 const PROJECT = 'audacity://project'
 const RECORD = 'action://record/start', STOP = 'action://record/stop'
 const BASE = 200      // the record button is drawn this big and scaled down, so it stays sharp
-const LAND = 1674     // ms till the button is there in the exe's first look
 const DOCKED = 72
 
 const api = () => engine('api')
+
+// the exe plays the first look, see starter.cpp. once, and at the next start it needs to know where the words stand
+let played = false, layout = null
+export const firstWords = () => layout?.() ?? null
 const tracks = () => engine('tracks')?.$rows.length ?? 0
 const inProject = () => !!api()?.hasProject && engine('shell')?.page === PROJECT
 const ready = () => inProject() && !!engine('timeline') && !!engine('gestures') && item(RECORD)?.enabled !== false
@@ -250,42 +253,25 @@ export function simplePage() {
     landed(false)
     style.go(is, { morphed, files, pressed: going.peek() })
   }
-  // the exe has played it already, everything is where it ends
+  // the exe wrote the words while the app was loading and everything is where it ends, only the ring goes on from there
   function begin(first) {
-    const began = first && !opening.went && untracked(() => api()?.startedAt)
-    opening.went = true
-    if (!began) return style.enter()
+    const landed = first && !played && untracked(() => api()?.landedAt)
+    played = true
+    if (!landed) return style.enter()
+    for (const a of halo.getAnimations()) a.startTime = landed - performance.timeOrigin
     setTimeout(() => style.ready?.(), 600) // so the first press costs nothing
-    // the ring breathes on
-    const breathes = () => {
-      if (fall.classList.contains('flies')) return
-      halo.removeEventListener('animationstart', breathes)
-      for (const a of halo.getAnimations()) a.currentTime = Math.max(0, performance.timeOrigin + performance.now() - began - LAND)
-    }
-    halo.addEventListener('animationstart', breathes)
   }
-  // everything the exe needs to play the first look before the page is there. null when it doesn't stand there right now
+  // where everything stands, for the exe to write it at the next start
   const box = [innerWidth, innerHeight].join()
-  opening.picture = () => {
-    if (docked !== false || box !== [innerWidth, innerHeight].join()) return null
-    const y = floor.offsetTop + st.hooks.middle(), { dpr, size, spots, rows, top, W, H, pen } = stands(page, say, y), at = centre(slot), look = getComputedStyle(document.documentElement)
-    const g = Object.assign(document.createElement('canvas'), { width: W, height: H }).getContext('2d')
-    // in its own colours, light letters come out a bit thinner than dark ones
-    const pure = c => { g.fillStyle = c; g.fillRect(0, 0, 1, 1); return g.getImageData(0, 0, 1, 1).data }
-    const ink = pure(getComputedStyle(say).color), ground = pure(look.getPropertyValue('--ground')), c = [0, 1, 2].sort((a, b) => Math.abs(ink[b] - ground[b]) - Math.abs(ink[a] - ground[a]))[0]
-    g.fillRect(0, 0, W, H)
-    g.fillStyle = getComputedStyle(say).color
-    pen(g)
-    const { data } = g.getImageData(0, 0, W, H), bytes = new Uint8Array(W * H)
-    for (let i = 0; i < bytes.length; ++i) bytes[i] = clamp(Math.round((data[i * 4 + c] - ground[c]) / (ink[c] - ground[c]) * 255), 0, 255)
-    let mask = ''
-    for (let i = 0; i < bytes.length; i += 32768) mask += String.fromCharCode(...bytes.subarray(i, i + 32768))
+  layout = () => {
+    if (docked !== false || popupOpen() || sheetOpen() || box !== [innerWidth, innerHeight].join()) return null
+    const y = floor.offsetTop + st.hooks.middle(), { dpr, size, spots, rows, top, W, H } = stands(page, say, y), at = centre(slot)
     const x0 = Math.round((floor.offsetLeft + st.head.offsetWidth + st.hooks.zero) * dpr), x1 = Math.round((floor.offsetLeft + floor.offsetWidth) * dpr)
-    return { words: [W, H, top, dpr, size * dpr, y * dpr - top, x0, x1, Math.min(...spots.map(s => s.x)) * dpr, at.x * dpr, at.y * dpr - top, at.w * dpr / 2,
-      ...rows.flatMap(r => [r.y * dpr - top, r.end * dpr]), +still.peek()].map(v => +v.toFixed(3)).join(' '), mask: btoa(mask) }
+    return [W, H, top, dpr, size * dpr, y * dpr - top, x0, x1, Math.min(...spots.map(s => s.x)) * dpr, at.x * dpr, at.y * dpr - top, at.w * dpr / 2,
+      ...rows.flatMap(r => [r.y * dpr - top, r.end * dpr]), +still.peek()].map(v => +v.toFixed(3)).join(' ')
   }
   const ends = []
-  onCleanup(() => { opening.picture = null; for (const f of ends) f(); style?.stop() })
+  onCleanup(() => { layout = null; for (const f of ends) f(); style?.stop() })
   requestAnimationFrame(() => {
     if (!page.isConnected) return
     ends.push(

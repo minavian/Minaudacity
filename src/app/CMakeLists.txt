@@ -324,6 +324,9 @@ if (CC_IS_MSVC)
 
     add_executable(starter WIN32
         ${STARTER_DIR}/starter.cpp
+        ${STARTER_DIR}/firstlook.cpp
+        ${STARTER_DIR}/firstlook.h
+        ${STARTER_DIR}/place.h
         ${STARTER_DIR}/starter.manifest
         ${PROJECT_SOURCE_DIR}/src/appshell/startwindow.h
         ${CMAKE_CURRENT_BINARY_DIR}/starter.rc

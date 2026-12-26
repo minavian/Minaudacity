@@ -13,9 +13,9 @@ namespace au::appshell {
 // the main window, the exe has it up and plays the first look in it before the app is even loaded. empty when there is none
 struct StartWindow {
     void* handle = nullptr;
-    double started = 0;              // when the first look began, ms since 1970. 0 when it plays none
+    double landed = 0;                        // when its button is in its place and the ring starts to breathe, ms since 1970. 0 w/o words
     void (* loaded)(float part) = nullptr;    // how far the app is, the record button fills up w/ it
-    int (* leave)() = nullptr;       // how many ms till all of it is played, the page only takes over what stands still
+    int (* rest)() = nullptr;                 // ms till all of it is played, the page only takes over what stands still
     void (* close)() = nullptr;
 };
 inline StartWindow startWindow;

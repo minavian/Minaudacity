@@ -268,9 +268,9 @@ QVariantList WebApi::signalColors() const
     return result;
 }
 
-double WebApi::startedAt() const
+double WebApi::landedAt() const
 {
-    return startWindow.started;
+    return startWindow.landed;
 }
 
 bool WebApi::simple() const

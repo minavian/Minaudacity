@@ -1,4 +1,4 @@
-import { h, effect, engine, scope, signal, untracked, connect, connected, emitPage, animate, motion, still, onPage, opening } from './core.js'
+import { h, effect, engine, scope, signal, untracked, connect, connected, emitPage, animate, motion, still, onPage } from './core.js'
 import { icon, button, menu, glide, closePopups, popupOpen, prettyKeys, movesWindow, whole } from './kit.js'
 import { action, dispatch } from './actions.js'
 import { stage, openEffects } from './stage.js'
@@ -7,7 +7,7 @@ import { sequences } from './keys.js'
 import { sheets, sheetOpen, sheetKey } from './sheets.js'
 import { side, historyOpen } from './side.js'
 import { home } from './home.js'
-import { simplePage, record, key } from './simple.js'
+import { simplePage, firstWords, record, key } from './simple.js'
 import { knob } from './knob.js'
 import { tune, tuning } from './tune.js'
 import { smoothTyping } from './typing.js'
@@ -225,8 +225,7 @@ let dyed = '', dressed = false, paints = 0
 // the exe has its window up before the page and plays the first look there, w/ what it gets from here
 function keepColors() {
   const look = getComputedStyle(document.documentElement), g = document.createElement('canvas').getContext('2d')
-  const words = api()?.simple ? opening.picture?.() : { words: '', mask: '' }
-  emitPage('page.first', { colors: ['--ground', '--ink', '--pastel'].map(n => (g.fillStyle = look.getPropertyValue(n), g.fillStyle)).join(' '), ...words })
+  emitPage('page.first', { colors: ['--ground', '--ink', '--pastel'].map(n => (g.fillStyle = look.getPropertyValue(n), g.fillStyle)).join(' '), words: api()?.simple ? firstWords() : '' })
 }
 effect(() => {
   const a = api()

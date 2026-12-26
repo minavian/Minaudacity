@@ -350,12 +350,10 @@ void WebView::reveal()
     if (startWindow.loaded) {
         startWindow.loaded(1);
     }
-    if (startWindow.leave) {
-        const int takes = std::exchange(startWindow.leave, nullptr)();
-        if (takes > 0) {
-            QTimer::singleShot(takes, this, &WebView::reveal);
-            return;
-        }
+    // the exe plays its part to the end first
+    if (const int rest = startWindow.rest ? std::exchange(startWindow.rest, nullptr)() : 0) {
+        QTimer::singleShot(rest, this, &WebView::reveal);
+        return;
     }
     m_shown = true;
     updateBounds();
@@ -364,18 +362,17 @@ void WebView::reveal()
     closeStart();
 }
 
-// the page draws big letters up to half a pixel off from what a canvas makes of them, and they would jump when the page takes over.
-// so they are taken from the window itself. false when something is in front of them or they aren't at rest
-static bool takeWords(HWND window, const QByteArray& colors, const QList<QByteArray>& at, QByteArray& mask)
+// the letters as they stand in the window right now, a byte for each pixel. at is what the page says about their places, see firstlook.h
+static QByteArray letters(HWND window, const QByteArray& colors, const QList<QByteArray>& at)
 {
     const int width = at.value(0).toInt(), height = at.value(1).toInt(), top = at.value(2).toInt();
     RECT place {};
-    if (!window || !GetWindowRect(window, &place) || mask.size() != qsizetype(width) * height) {
-        return false;
+    if (!window || !GetWindowRect(window, &place)) {
+        return {};
     }
     const int wide = place.right - place.left, high = place.bottom - place.top;
-    if (std::abs(wide - width) > 4 || top < 0 || top + height > high) {
-        return false;
+    if (width <= 0 || height <= 0 || std::abs(wide - width) > 4 || top < 0 || top + height > high) {
+        return {};
     }
 
     BITMAPINFO info { { sizeof(BITMAPINFOHEADER), wide, -high, 1, 32, BI_RGB } };
@@ -383,71 +380,68 @@ static bool takeWords(HWND window, const QByteArray& colors, const QList<QByteAr
     const HDC dc = CreateCompatibleDC(nullptr);
     const HBITMAP bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
     const HGDIOBJ old = SelectObject(dc, bitmap);
-    const bool drawn = bits && PrintWindow(window, dc, PW_RENDERFULLCONTENT);
-    GdiFlush();
-
-    QByteArray exact(mask.size(), 0);
-    qint64 off = 0, all = 0;
-    if (drawn) {
+    QByteArray result;
+    if (bits && PrintWindow(window, dc, PW_RENDERFULLCONTENT)) {
+        GdiFlush();
         // the channel w/ the most between the two colours
         const quint32 ground = colors.mid(1, 6).toUInt(nullptr, 16), ink = colors.mid(9, 6).toUInt(nullptr, 16);
         const auto part = [](quint32 color, int shift) { return int(color >> shift & 255); };
-        int shift = 0;
-        for (int s : { 8, 16 }) {
-            shift = std::abs(part(ink, s) - part(ground, s)) > std::abs(part(ink, shift) - part(ground, shift)) ? s : shift;
-        }
+        const auto apart = [&](int shift) { return std::abs(part(ink, shift) - part(ground, shift)); };
+        const int shift = std::max({ 0, 8, 16 }, [&](int a, int b) { return apart(a) < apart(b); });
         const int from = part(ground, shift), way = part(ink, shift) - from;
-        // the second line starts here like in starter.cpp, further down the first one would take the top of the button along
-        const int second = int(std::lround(at.value(14).toDouble() - at.value(4).toDouble() * 0.8));
+        const int second = int(std::lround(at.value(14).toDouble() - at.value(4).toDouble() * 0.8)); // here the second line starts
+        result.fill(0, qsizetype(width) * height);
         for (int y = 0; way && y < height; ++y) {
             const int end = std::min({ int(at.value(y < second ? 13 : 15).toDouble()) + 3, width, wide });
             const quint32* row = static_cast<const quint32*>(bits) + size_t(y + top) * wide;
             for (int x = 0; x < end; ++x) {
-                const int was = uchar(mask.at(qsizetype(y) * width + x)), is = std::clamp((part(row[x], shift) - from) * 255 / way, 0, 255);
-                exact[qsizetype(y) * width + x] = char(is);
-                off += std::abs(is - was);
-                all += was;
+                result[qsizetype(y) * width + x] = char(std::clamp((part(row[x], shift) - from) * 255 / way, 0, 255));
             }
         }
     }
     SelectObject(dc, old);
     DeleteObject(bitmap);
     DeleteDC(dc);
-    if (!all || off * 100 > all * 7) {
-        return false;
-    }
-    mask = exact;
-    return true;
+    return result;
 }
 
-void WebView::keepFirst(const QString& colors, const QVariant& words, const QString& mask) const
+// words is empty in advanced mode, and null when they don't stand there right now, then the ones from before stay
+void WebView::keepFirst(const QString& colors, const QVariant& words) const
 {
-    QFile file(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/" START_FILE);
+    const QString path = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/" START_FILE;
+    const auto save = [path](const QByteArray& all) {
+        QFile file(path);
+        if (file.open(QIODevice::WriteOnly)) {
+            file.write(all);
+        }
+    };
+    QFile file(path);
     const QByteArray before = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
     file.close();
 
-    QByteArray now = colors.toLatin1();
-    if (words.isValid() && !words.isNull()) {
-        // the last number says which letters of the page these were, so they are only taken again when something is different
-        QByteArray letters = QByteArray::fromBase64(mask.toLatin1());
-        if (letters.isEmpty()) {
-            now += " \n";
-        } else {
-            now += " " + words.toString().toLatin1() + " ";
-            const QByteArray which = QByteArray::number(qHash(letters, 2));
-            if (before.startsWith(now + which + "\n")) {
-                return;
-            }
-            const HWND window = m_watchedWindow ? reinterpret_cast<HWND>(m_watchedWindow->winId()) : nullptr;
-            const bool exact = takeWords(window, colors.toLatin1(), words.toString().toLatin1().split(' '), letters);
-            now += (exact ? which : QByteArray("0")) + "\n" + letters;
+    const QByteArray look = colors.toLatin1(), at = words.toString().toLatin1(), head = look + " " + at + "\n";
+    if (words.isNull()) {
+        if (!before.isEmpty() && !before.startsWith(look)) {
+            save(look + before.mid(look.size()));
         }
-    } else {
-        now += before.mid(now.size());
+        return;
     }
-    if (now != before && file.open(QIODevice::WriteOnly)) {
-        file.write(now);
+    if (before.startsWith(head)) {
+        return;
     }
+    if (at.isEmpty()) {
+        save(head);
+        return;
+    }
+    // looked at twice, when they aren't the same something was moving
+    const auto now = [this, look, at] {
+        return m_watchedWindow ? letters(reinterpret_cast<HWND>(m_watchedWindow->winId()), look, at.split(' ')) : QByteArray();
+    };
+    QTimer::singleShot(100, this, [now, save, head, first = now()] {
+        if (!first.isEmpty() && now() == first) {
+            save(head + first);
+        }
+    });
 }
 
 void WebView::updateBounds()

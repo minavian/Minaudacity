@@ -183,7 +183,7 @@ Item {
                 webView.reveal()
                 break
             case "page.first":
-                webView.keepFirst(data.colors, data.words, data.mask || "")
+                webView.keepFirst(data.colors, data.words)
                 break
             case "page.canvasFocus":
                 if (projectLoader.item) {

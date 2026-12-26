@@ -55,7 +55,7 @@ class WebApi : public QObject, public muse::Contextable, public muse::async::Asy
     Q_PROPERTY(QVariantList signalColors READ signalColors CONSTANT)
 
     Q_PROPERTY(bool simple READ simple WRITE setSimple NOTIFY simpleChanged)
-    Q_PROPERTY(double startedAt READ startedAt CONSTANT)
+    Q_PROPERTY(double landedAt READ landedAt CONSTANT)
     Q_PROPERTY(bool greeted READ greeted WRITE setGreeted NOTIFY greetedChanged)
     Q_PROPERTY(QString startAnimation READ startAnimation WRITE setStartAnimation NOTIFY startAnimationChanged)
     Q_PROPERTY(bool recordingPaused READ recordingPaused NOTIFY recordingChanged)
@@ -109,8 +109,8 @@ public:
     bool simple() const;
     void setSimple(bool simple);
 
-    //! NOTE when the exe began to play the first look, ms like Date.now(), 0 when it didn't
-    double startedAt() const;
+    //! NOTE when the button of the exe's first look was in its place, ms like Date.now(), 0 when it played none
+    double landedAt() const;
 
     //! NOTE advanced mode asked its few questions already, the start asks nothing
     bool greeted() const;
