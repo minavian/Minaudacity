@@ -15,7 +15,7 @@ struct StartWindow {
     void* handle = nullptr;
     double started = 0;              // when the first look began, ms since 1970. 0 when it plays none
     void (* loaded)(float part) = nullptr;    // how far the app is, the record button fills up w/ it
-    int (* leave)() = nullptr;       // clears what the page doesn't have, says how many ms that takes
+    int (* leave)() = nullptr;       // how many ms till all of it is played, the page only takes over what stands still
     void (* close)() = nullptr;
 };
 inline StartWindow startWindow;

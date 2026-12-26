@@ -3,7 +3,7 @@
  */
 // the exe, tiny on purpose. it puts the main window up, plays the first look in it and only then loads the app, which is the dll
 // next to it. windows took half a second to read all of that before anything could show. the app's own window opens in the same
-// place and its page goes on from where this one is
+// place and is shown when this one is done
 #include <windows.h>
 #include <d2d1.h>
 #include <dwmapi.h>
@@ -447,6 +447,42 @@ static void disc(float x, float y, float radius, float seen, const Part& part)
     }
 }
 
+struct Button {
+    float x, y, radius;
+};
+
+static Button button(float time)
+{
+    const Words& w = s_words;
+    const float k = time >= w.lands ? 1 : runs(time);
+    return { between(OUTSIDE * w.scale, w.bx, k), w.top + between(w.y, w.by, soft((k - 0.5f) / 0.5f)),
+             between(TIP * w.scale, w.br, soft((k - 0.4f) / 0.6f)) };
+}
+
+// what changes from one moment to the next. a stroke that lies in its letter stays there, and painting all of them
+// every time gave windows far more to do than there was to see
+static Part moving(float before, float time)
+{
+    const Words& w = s_words;
+    const int edge = int(std::floor(s_scale));
+    Part part { int(s_size.cx) - edge, w.top + w.height, edge, w.top };
+    const auto add = [&part](int left, int top, int right, int low) {
+        part = { std::min(part.left, left), std::min(part.top, top), std::max(part.right, right), std::max(part.low, low) };
+    };
+    for (float t : { before, time }) {
+        const Button b = button(t);
+        const int reach = int(b.radius * 1.14f) + 3;
+        add(int(b.x) - reach, int(b.y) - reach, int(b.x) + reach, int(b.y) + reach);
+    }
+    const auto from = std::upper_bound(w.passed.begin(), w.passed.end(), before - WHOLE / WRITE / 1000);
+    const auto to = std::upper_bound(w.passed.begin(), w.passed.end(), time);
+    if (from < to) {
+        add(w.start + int(from - w.passed.begin()) * w.pitch, w.top, w.start + int(to - w.passed.begin()) * w.pitch, w.top + w.height);
+    }
+    const int left = std::max(part.left, edge); // the button comes from outside, never nothing at all
+    return { left, std::max(part.top, w.top), std::max(std::min(part.right, int(s_size.cx) - edge), left + 1), std::min(part.low, w.top + w.height) };
+}
+
 // all of it at one moment, full is how much of the button is pink
 static void drawWords(float time, float full, const Part& part)
 {
@@ -508,8 +544,7 @@ static void drawWords(float time, float full, const Part& part)
     }
 
     // the button, pale till the app is there and pink from the middle on as far as it is
-    const float k = time >= w.lands ? 1 : runs(time), radius = between(TIP * w.scale, w.br, soft((k - 0.4f) / 0.6f));
-    const float x = between(OUTSIDE * w.scale, w.bx, k), y = w.top + between(w.y, w.by, soft((k - 0.5f) / 0.5f));
+    const auto [x, y, radius] = button(time);
     const float turn = w.still || time < w.lands ? 0 : std::fmod(time - w.lands, 2.6f) / 1.3f;
     disc(x, y, radius * (1 + 0.13f * soft(turn < 1 ? turn : 2 - turn)), 0.34f, part);
     disc(x, y, std::max(radius * full, std::min(radius, TIP * w.scale)), 1, part);
@@ -592,9 +627,30 @@ static float now()
     return float(double(count.QuadPart - first.QuadPart) / double(second.QuadPart));
 }
 
+// goes on in whole pictures of the screen, so every step is as wide as the one before even when it woke up a bit late
+static float nextStep(float before)
+{
+    static float length = 0, last = 0;
+    const float time = now();
+    if (!length) {
+        DWM_TIMING_INFO info { sizeof(DWM_TIMING_INFO) };
+        LARGE_INTEGER second;
+        QueryPerformanceFrequency(&second);
+        length = SUCCEEDED(DwmGetCompositionTimingInfo(nullptr, &info)) ? float(double(info.qpcRefreshPeriod) / double(second.QuadPart)) : -1;
+        length = length > 0.001f && length < 0.05f ? length : -1;
+    }
+    const float went = time - last;
+    last = time;
+    if (length < 0 || went > 0.1f) {
+        return std::max(time, before);
+    }
+    const float step = before + std::max(std::round(went / length), 1.0f) * length;
+    return std::max(step + (time - step) * 0.05f, before);
+}
+
 static DWORD WINAPI run(void*)
 {
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL); // it does little, but stays smooth when all else is busy
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); // it does little, but stays smooth when all else is busy
     if (!show()) {
         SetEvent(s_up);
         return 0;
@@ -609,7 +665,6 @@ static DWORD WINAPI run(void*)
     }
     SetEvent(s_up);
 
-    bool rested = false;
     float seen = 0.4f, before = 0, full = 0, reached = 0, since = 0;
     while (!s_closes) {
         MSG message;
@@ -617,10 +672,11 @@ static DWORD WINAPI run(void*)
             DispatchMessageW(&message);
         }
 
-        const float time = now();
+        const float time = s_started ? nextStep(before) : now();
         if (s_started) {
-            const float loaded = s_loaded, dt = time - before;
-            before = time;
+            const Words& w = s_words;
+            // full when the page takes over, that's when it can be pressed
+            const float loaded = w.still || time > w.done - 0.08f ? float(s_loaded) : std::min(float(s_loaded), 0.97f), dt = time - before;
             if (loaded != reached) {
                 reached = loaded;
                 since = time;
@@ -630,12 +686,8 @@ static DWORD WINAPI run(void*)
             full = goal - (goal - full) * std::exp(-dt / (loaded >= 1 ? 0.018f : 0.1f));
             full = loaded >= 1 && full > 0.995f ? 1 : full;
 
-            const Words& w = s_words;
-            const int edge = int(std::floor(s_scale)), reach = int(w.br * 1.14f) + 3, x = int(w.bx), y = w.top + int(w.by);
-            const bool rests = w.still || time > w.done + 0.05f;
-            const Part all { edge, w.top, int(s_size.cx) - edge, w.top + w.height };
-            const Part part = rested && seen >= 1 ? Part { std::max(x - reach, all.left), std::max(y - reach, all.top), std::min(x + reach, all.right), std::min(y + reach, all.low) } : all;
-            rested = rests; // once more all of it when the words are done
+            const Part part = w.still ? moving(before ? 100.0f : 0.0f, 100) : moving(before, time);
+            before = time;
             const float come = std::min(time / COMES_FOR, 1.0f);
             seen = 0.4f + 0.6f * come * (2 - come);
             drawWords(w.still ? 100 : time, full, part);
@@ -665,7 +717,7 @@ static void loaded(float part)
 
 static int leave()
 {
-    return s_started ? 80 : 0; // till the button is full
+    return s_started ? std::max(80, s_words.still ? 0 : int((s_words.done - now()) * 1000) + 20) : 0; // the button needs a moment to get full
 }
 
 static void close()

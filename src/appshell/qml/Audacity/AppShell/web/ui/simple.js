@@ -17,7 +17,7 @@ import { sheetOpen } from './sheets.js'
 const PROJECT = 'audacity://project'
 const RECORD = 'action://record/start', STOP = 'action://record/stop'
 const BASE = 200      // the record button is drawn this big and scaled down, so it stays sharp
-const LAND = 1674, LOOK = 1900      // ms till the button is there in the exe's first look, and till all of it is
+const LAND = 1674     // ms till the button is there in the exe's first look
 const DOCKED = 72
 
 const api = () => engine('api')
@@ -250,14 +250,12 @@ export function simplePage() {
     landed(false)
     style.go(is, { morphed, files, pressed: going.peek() })
   }
-  // the exe is in the middle of it already, or done
+  // the exe has played it already, everything is where it ends
   function begin(first) {
     const began = first && !opening.went && untracked(() => api()?.startedAt)
     opening.went = true
     if (!began) return style.enter()
-    const since = performance.timeOrigin + performance.now() - began
-    if (page.classList.contains('by-hush')) style.enter(since)
-    else opening.until = began + LOOK
+    setTimeout(() => style.ready?.(), 600) // so the first press costs nothing
     // the ring breathes on
     const breathes = () => {
       if (fall.classList.contains('flies')) return

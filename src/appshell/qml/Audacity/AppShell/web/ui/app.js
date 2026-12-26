@@ -246,7 +246,7 @@ effect(() => {
     dressed = true
     requestAnimationFrame(() => requestAnimationFrame(() => root.style.setProperty('--dye', 'var(--slow)')))
     // the picture w/ them is there after a few more, and it's shown anyway if they never come
-    const drawn = () => { const wait = opening.until - Date.now(); wait > 0 ? setTimeout(drawn, wait) : emitPage('page.drawn') }, after = n => requestAnimationFrame(() => n ? after(n - 1) : drawn())
+    const drawn = () => emitPage('page.drawn'), after = n => requestAnimationFrame(() => n ? after(n - 1) : drawn())
     after(2)
     setTimeout(drawn, 1500)
   }

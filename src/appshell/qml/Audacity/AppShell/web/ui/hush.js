@@ -194,20 +194,19 @@ function zip({ page, say, from, line, show }) {
 
   // the first look, the button writes the words. tip(s) is how far it has come after s more seconds, the line comes out behind it
   // and swells into the letters, a ripple runs through them
-  // since is how many ms of it the exe has shown already
-  function write(tip, then, since = 0) {
+  function write(tip, then) {
     take()
     held = new Float32Array(kept.n).fill(Infinity)
     writing = { tip, then, edge: -1e9 }
-    for (let t = 0; t < since; t += 4) if (!on(Math.min(4, since - t))) return rest()
     page.classList.add('writes')
     canvas.style.display = 'block'
     last = performance.now()
     draw(0)
     frame = requestAnimationFrame(writes)
   }
-  function on(dt) {
-    const { P, n, start } = kept, was = writing.edge, edge = Math.max(was, writing.tip(dt / 1000) * (devicePixelRatio || 1))
+  function writes(time) {
+    const { P, n, start } = kept, dt = clamp(time - last, .5, 34), was = writing.edge, edge = Math.max(was, writing.tip(dt / 1000) * (devicePixelRatio || 1))
+    last = time
     let left = false
     for (let i = 0; i < n; ++i) {
       const x = start + i * P
@@ -217,11 +216,6 @@ function zip({ page, say, from, line, show }) {
       left ||= held[i] > 0
     }
     beat -= dt / 2
-    return left
-  }
-  function writes(time) {
-    const left = on(clamp(time - last, .5, 34))
-    last = time
     Object.assign(kept, colors())
     if (!left) { const { then } = writing; rest(); return then?.() }
     draw(0)
@@ -317,6 +311,7 @@ export function hush({ page, floor, dock, orb, fall, spin, disc, say, slot, othe
   }
 
   return {
+    ready: words.ready,
     set(up) { put(place(up)); words.set(up) },
     go(up, { files, morphed }) {
       // files took the words away already
@@ -334,8 +329,8 @@ export function hush({ page, floor, dock, orb, fall, spin, disc, say, slot, othe
     // files are held over it, on its way home it writes to the end at once
     held() { if (words.writes) put(place(false)); words.set(false) },
     // the button runs in along the line the words come out of, writes them, and is their last one. same as on the website
-    // the exe has the same in starter.cpp, it goes on from where that one is
-    enter(since = 0) {
+    // the exe has the same in starter.cpp and plays it at the start of the app
+    enter() {
       const end = place(false), y = line().y
       let t = 0, x = OUT, edge = OUT, top = 0, there = false
       put({ x, y, s: TIP })
@@ -357,9 +352,7 @@ export function hush({ page, floor, dock, orb, fall, spin, disc, say, slot, othe
         }
         // past the button the writing goes on by itself, as quick as it was
         return edge = Math.max(x, k > .4 ? edge + top * .92 * dt : OUT)
-      }, words.ready, since)
-      // the words were done sooner than the button
-      if (since && !words.writes && !there) put(end)
+      }, words.ready)
     },
     stop() {
       cancelAnimationFrame(wing)
