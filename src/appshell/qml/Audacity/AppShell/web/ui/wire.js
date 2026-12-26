@@ -3,7 +3,7 @@ import { clamp } from './kit.js'
 // the line every effect is set on. it hangs like a string: what lands on it or pulls at it runs along to both ends and dies down.
 // how it looks at rest says what the effect does, so nobody has to read anything
 
-const GAP = 8, FINE = 2                       // px between the points that swing and the points that are drawn
+const GAP = 8, FINE = .5                      // px between the points that swing and the points that are drawn
 const SPEED = 2100, BACK = 120, LOSS = 7, SOFT = 1700, STEP = .002
 export const RIM = 28                         // room around it, so nothing is cut off
 
