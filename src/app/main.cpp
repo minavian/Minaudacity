@@ -54,17 +54,19 @@ static void crashCallback(int signum)
 #endif
 
 #ifdef _MSC_VER
-#include "starter.h"
+#include "appshell/startwindow.h"
 
 // clears up what the runtime keeps for the end of a dll
 extern "C" void __cdecl __scrt_dllmain_uninitialize_c();
 
 static int appMain(int argc, char** argv);
 
-// the app is a dll on windows, the exe only shows the loading screen and calls this, see internal/platform/win/starter.cpp
-extern "C" __declspec(dllexport) int minaudacity(void (*closeLoadingScreen)())
+// the app is a dll on windows, the exe only shows the empty window and calls this, see internal/platform/win/starter.cpp
+extern "C" __declspec(dllexport) int minaudacity(const au::appshell::StartWindow* window)
 {
-    au::app::closeLoadingScreen = closeLoadingScreen;
+    if (window) {
+        au::appshell::startWindow = *window;
+    }
     const int code = appMain(__argc, __argv);
     __scrt_dllmain_uninitialize_c(); // now, like an exe does, windows does it only after the other dlls are gone
     return code;
@@ -87,7 +89,8 @@ int main(int argc, char** argv)
     app_init_qrc();
 
     qputenv("QT_STYLE_OVERRIDE", "Fusion");
-    qputenv("QML_DISABLE_DISK_CACHE", "true");
+    // only what is compiled into the app, nothing kept on the disk. w/o it every screen was compiled again at every start
+    qputenv("QML_DISK_CACHE", "aot-bytecode");
 
     // HACK: Workaround for crash MuseScore #28840. This disables the incremental GC
     if (!qEnvironmentVariableIsSet("QV4_GC_TIMELIMIT")) {
@@ -133,6 +136,12 @@ int main(int argc, char** argv)
     QCoreApplication::setOrganizationName("Minaudacity");
     QCoreApplication::setOrganizationDomain("minavian.github.io");
     QCoreApplication::setApplicationVersion(MUSE_APP_VERSION);
+
+#ifdef _MSC_VER
+    if (au::appshell::startWindow.handle) {
+        au::appshell::warmUpWebView();
+    }
+#endif
 
 #if !defined(Q_OS_WIN) && !defined(Q_OS_DARWIN) && !defined(Q_OS_WASM)
 #ifndef MUSE_APP_INSTALL_SUFFIX

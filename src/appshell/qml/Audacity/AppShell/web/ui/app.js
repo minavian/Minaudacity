@@ -221,7 +221,12 @@ function turned() {
   for (const x of all) if (x.effect?.target !== root && /color|fill|stroke|shadow/.test(x.transitionProperty ?? '')) x.finish()
   if (all.some(x => x.effect?.target === root)) requestAnimationFrame(turned)
 }
-let dyed = '', dressed = false
+let dyed = '', dressed = false, paints = 0
+// the empty window that is up before the page takes its colours from here at the next start
+function keepColors() {
+  const look = getComputedStyle(document.documentElement), g = document.createElement('canvas').getContext('2d')
+  emitPage('page.colors', ['--ground', '--ink', '--pastel'].map(n => (g.fillStyle = look.getPropertyValue(n), g.fillStyle)).join(' '))
+}
 effect(() => {
   const a = api()
   if (!a) return
@@ -238,17 +243,18 @@ effect(() => {
   // the first look is just there, only what is changed after it fades, in light mode it came up out of the dark every time
   if (!dressed) {
     dressed = true
-    emitPage('page.dressed')
     requestAnimationFrame(() => requestAnimationFrame(() => root.style.setProperty('--dye', 'var(--slow)')))
-    // its first picture is there now, and it's shown anyway if that never comes
-    const drawn = () => emitPage('page.drawn')
-    new PerformanceObserver(drawn).observe({ type: 'paint', buffered: true })
+    // the picture w/ them is there after a few more, and it's shown anyway if they never come
+    const drawn = () => emitPage('page.drawn'), after = n => requestAnimationFrame(() => n ? after(n - 1) : drawn())
+    after(2)
     setTimeout(drawn, 1500)
   }
   // windows default looks better in its newer cut
   const own = a.fontFamily && !/^Segoe UI( Variable.*)?$/.test(a.fontFamily) ? JSON.stringify(a.fontFamily) + ', ' : ''
   document.documentElement.style.setProperty('--snug', own ? .6 : 1)
   for (const cut of ['Text', 'Display']) document.documentElement.style.setProperty('--' + cut.toLowerCase(), `${own}"Segoe UI Variable ${cut}", "Segoe UI", system-ui, sans-serif`)
+  clearTimeout(paints)
+  paints = setTimeout(keepColors, 1500)
   const quiet = !!a.reducedMotion || calm()
   c.toggle('still', quiet)
   still(quiet)

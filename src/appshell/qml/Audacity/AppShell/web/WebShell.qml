@@ -30,6 +30,15 @@ Item {
     property QtObject exporter: null
     property QtObject oldExporter: null
 
+    property bool answered: false
+    function answerFirst() {
+        if (root.started && !root.answered && (webView.shown || root.failed)) {
+            root.answered = true
+            Qt.callLater(interactiveProvider.onPageOpened)
+        }
+    }
+    onFailedChanged: root.answerFirst()
+
     function minimize() {
         root.appWindow.showMinimizedWithSavePreviousState()
     }
@@ -84,10 +93,11 @@ Item {
         onRequestedDockPage: function (uri, params) {
             root.pageUri = uri.toString()
             root.appWindow.opacity = 1.0
-            // the start waits for the first page to answer later, or no effects get loaded
+            // the start waits for the first page to answer later, or no effects get loaded. looking for them takes a while,
+            // so they come once there is something to see
             if (!root.started) {
                 root.started = true
-                Qt.callLater(interactiveProvider.onPageOpened)
+                root.answerFirst()
                 return
             }
             // the others at once, a dropped file opens its progress right after and that used to be taken for the page,
@@ -169,11 +179,11 @@ Item {
             case "page.open":
                 api.launcher.open(data)
                 break
-            case "page.dressed":
-                webView.wake()
-                break
             case "page.drawn":
                 webView.reveal()
+                break
+            case "page.colors":
+                webView.keepColors(data)
                 break
             case "page.canvasFocus":
                 if (projectLoader.item) {
@@ -217,7 +227,8 @@ Item {
         }
     }
 
-    readonly property bool drawn: webView.shown && webView.error === ""
+    readonly property bool failed: webView.error !== ""
+    readonly property bool drawn: webView.shown && !root.failed
 
     WebView {
         id: webView
@@ -228,6 +239,8 @@ Item {
         waves: wavePeaks
         zoom: webApi.textScale
         frame: root.appWindow.exactSize
+
+        onShownChanged: root.answerFirst()
     }
 
     StyledTextLabel {

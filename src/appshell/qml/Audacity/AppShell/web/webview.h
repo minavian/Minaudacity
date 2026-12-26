@@ -54,8 +54,9 @@ public:
     QString pixels() const;
     double ratio() const;
     bool shown() const;
-    Q_INVOKABLE void wake();
     Q_INVOKABLE void reveal();
+    //! what the exe's empty window looks like at the next start
+    Q_INVOKABLE void keepColors(const QString& colors) const;
 
     QString error() const;
 

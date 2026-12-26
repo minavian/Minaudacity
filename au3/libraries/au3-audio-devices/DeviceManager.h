@@ -63,6 +63,10 @@ public:
 
     int GetHostIndex(const std::string& hostName);
 
+    //! the slow part of the first scan, may run on another thread as long as nobody uses it. Prepared() comes once audio io has started
+    static void Prepare();
+    static void Prepared();
+
     const std::vector<DeviceSourceMap>& GetInputDeviceMaps();
     const std::vector<DeviceSourceMap>& GetOutputDeviceMaps();
 

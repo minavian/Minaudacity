@@ -263,6 +263,7 @@ AudioConfiguration Au3AudioDriverController::configurationFromSettings() const
 
 AudioConfiguration Au3AudioDriverController::configuration() const
 {
+    AudioIOBase::FinishStart();
     return m_configuration;
 }
 

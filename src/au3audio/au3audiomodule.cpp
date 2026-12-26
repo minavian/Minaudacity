@@ -5,6 +5,9 @@
 
 #include "framework/global/modularity/ioc.h"
 
+#include "au3-audio-devices/AudioIOBase.h"
+#include "au3-audio-devices/DeviceManager.h"
+
 #include "internal/au3audioengine.h"
 #include "internal/au3audiodrivercontroller.h"
 
@@ -48,15 +51,33 @@ void Au3AudioModule::registerExports()
     globalIoc()->registerExport<ISystemAudioDevicesListener>(mname, m_systemAudioDevicesListener);
 }
 
-void Au3AudioModule::onInit(const muse::IApplication::RunMode&)
+void Au3AudioModule::onInit(const muse::IApplication::RunMode& mode)
 {
+#ifdef Q_OS_WIN
+    // windows takes half a second to find the devices, the window opens meanwhile. whoever needs them sooner waits for it
+    if (mode == muse::IApplication::RunMode::GuiApp) {
+        AudioIOBase::sFinishStart = [this]() { startAudio(); };
+        m_devices = std::async(std::launch::async, &DeviceManager::Prepare);
+        return;
+    }
+#endif
+    startAudio();
+}
+
+void Au3AudioModule::startAudio()
+{
+    if (m_devices.valid()) {
+        m_devices.get();
+    }
     m_audioEngine->init();
+    DeviceManager::Prepared();
     m_audioDriverController->init();
     m_systemAudioDevicesListener->startListening();
 }
 
 void Au3AudioModule::onDeinit()
 {
+    AudioIOBase::FinishStart();
     m_systemAudioDevicesListener->stopListening();
     m_audioEngine->deinit();
 }

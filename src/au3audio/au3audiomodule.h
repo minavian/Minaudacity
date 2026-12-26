@@ -3,6 +3,7 @@
 */
 #pragma once
 
+#include <future>
 #include <memory>
 
 #include "modularity/imodulesetup.h"
@@ -22,6 +23,9 @@ public:
     void onDeinit() override;
 
 private:
+    void startAudio();
+
+    std::future<void> m_devices;
     std::shared_ptr<Au3AudioEngine> m_audioEngine;
     std::shared_ptr<Au3AudioDriverController> m_audioDriverController;
     std::shared_ptr<ISystemAudioDevicesListener> m_systemAudioDevicesListener;

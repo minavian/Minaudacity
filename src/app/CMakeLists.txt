@@ -309,12 +309,9 @@ if (CC_IS_MSVC)
     add_executable(starter WIN32
         ${STARTER_DIR}/starter.cpp
         ${STARTER_DIR}/starter.manifest
-        starter.h
+        ${PROJECT_SOURCE_DIR}/src/appshell/startwindow.h
         ${CMAKE_CURRENT_BINARY_DIR}/starter.rc
         ${WINDOWS_VERSION_RC}
-    )
-    set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/starter.rc PROPERTIES
-        OBJECT_DEPENDS ${PROJECT_SOURCE_DIR}/src/appshell/resources/LoadingScreen.svg
     )
     set_target_properties(starter PROPERTIES
         OUTPUT_NAME ${APP_OUTPUT_NAME}
@@ -322,10 +319,10 @@ if (CC_IS_MSVC)
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_INSTALL_PREFIX}/bin
         PDB_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
     )
-    target_include_directories(starter PRIVATE ${PROJECT_BINARY_DIR})
+    target_include_directories(starter PRIVATE ${PROJECT_BINARY_DIR} ${PROJECT_SOURCE_DIR}/src)
     target_compile_definitions(starter PRIVATE APP_FILE="${APP_OUTPUT_NAME}.dll")
     target_link_options(starter PRIVATE /INCREMENTAL:NO)
-    target_link_libraries(starter PRIVATE d2d1 dwrite)
+    target_link_libraries(starter PRIVATE dwmapi)
 
     add_dependencies(${EXECUTABLE_NAME} starter)
     install(TARGETS starter RUNTIME DESTINATION bin)

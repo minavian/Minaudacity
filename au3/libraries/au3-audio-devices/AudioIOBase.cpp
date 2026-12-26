@@ -90,8 +90,19 @@ std::unique_ptr<AudioIOBase> AudioIOBase::ugAudioIO;
 
 AudioIOExtBase::~AudioIOExtBase() = default;
 
+std::function<void()> AudioIOBase::sFinishStart;
+
+void AudioIOBase::FinishStart()
+{
+    if (sFinishStart) {
+        const auto finish = std::exchange(sFinishStart, nullptr);
+        finish();
+    }
+}
+
 AudioIOBase* AudioIOBase::Get()
 {
+    FinishStart();
     return ugAudioIO.get();
 }
 
@@ -518,8 +529,10 @@ std::vector<long> AudioIOBase::GetSupportedPlaybackRates(int devIndex)
         if (IsPlaybackRateSupported(devIndex, rate)) {
             supportedRates.push_back(rate);
         }
+#ifdef __WXGTK__
         Pa_Sleep(10);   // There are ALSA drivers that don't like being probed
                         // too quickly.
+#endif
     }
 
     return supportedRates;
@@ -537,8 +550,10 @@ std::vector<long> AudioIOBase::GetSupportedCaptureRates(int devIndex)
         if (IsCaptureRateSupported(devIndex, rate)) {
             supportedRates.push_back(rate);
         }
+#ifdef __WXGTK__
         Pa_Sleep(10);   // There are ALSA drivers that don't like being probed
                         // too quickly.
+#endif
     }
 
     return supportedRates;
@@ -570,8 +585,10 @@ long AudioIOBase::GetClosestSupportedPlaybackRate(int devIndex, long rate)
             supportedRate = rateToTry;
             break;
         }
+#ifdef __WXGTK__
         Pa_Sleep(10);   // There are ALSA drivers that don't like being probed
                         // too quickly.
+#endif
     }
 
     return supportedRate;
@@ -612,8 +629,10 @@ long AudioIOBase::GetClosestSupportedCaptureRate(int devIndex, long rate)
             supportedRate = rateToTry;
             break;
         }
+#ifdef __WXGTK__
         Pa_Sleep(10);   // There are ALSA drivers that don't like being probed
                         // too quickly.
+#endif
     }
 
     return supportedRate;
@@ -657,8 +676,10 @@ long AudioIOBase::GetClosestSupportedSampleRate(
             supportedRate = rateToTry;
             break;
         }
+#ifdef __WXGTK__
         Pa_Sleep(10);   // There are ALSA drivers that don't like being probed
                         // too quickly.
+#endif
     }
 
     mCachedSampleRates[devicePair].push_back(supportedRate);

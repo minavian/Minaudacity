@@ -24,6 +24,8 @@
 
 #include <QWindow>
 
+#include "startwindow.h"
+
 #ifdef Q_OS_WIN
 #include "internal/platform/win/winframelesswindowcontroller.h"
 #else
@@ -88,6 +90,11 @@ void FramelessWindowModel::setRadius(double radius)
 QSizeF FramelessWindowModel::exactSize() const
 {
     return m_controller->exactSize();
+}
+
+bool FramelessWindowModel::startWindow() const
+{
+    return au::appshell::startWindow.handle;
 }
 
 bool FramelessWindowModel::snapped() const

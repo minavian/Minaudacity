@@ -11,14 +11,21 @@
 
 #include "webview.h"
 
+#include <atomic>
+#include <thread>
+#include <utility>
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QCoreApplication>
 #include <QQuickWindow>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QUrlQuery>
 #include <QVersionNumber>
 
+#include "startwindow.h"
 #include "webbridge.h"
 
 #include "log.h"
@@ -27,6 +34,78 @@ using namespace au::appshell;
 using namespace Microsoft::WRL;
 
 static const QString ORIGIN("https://ui.minaudacity.localhost");
+
+// ---- the browser is up before the window wants it, a hidden page nobody sees starts it
+static std::atomic<DWORD> s_warm = 0;
+
+// has to be the same for both
+static ComPtr<CoreWebView2EnvironmentOptions> browserOptions()
+{
+    //! NOTE no crash dumps to the vendor, no extensions
+    auto options = Make<CoreWebView2EnvironmentOptions>();
+    ComPtr<ICoreWebView2EnvironmentOptions3> options3;
+    if (SUCCEEDED(options.As(&options3))) {
+        options3->put_IsCustomCrashReportingEnabled(TRUE);
+    }
+
+    //! NOTE text with coloured edges turns grey while it moves and back when it stops, that looks like a nudge
+    options->put_AdditionalBrowserArguments(L"--disable-lcd-text");
+    return options;
+}
+
+static QString webviewFolder();
+static LPCWSTR wide(const QString& string);
+
+void au::appshell::warmUpWebView()
+{
+    const QString data = QDir::toNativeSeparators(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/webview");
+    std::thread([data]() {
+        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        MSG message;
+        PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE); // nothing can be sent to it before that
+        s_warm = GetCurrentThreadId();
+
+        const QString folder = webviewFolder();
+        const HWND nowhere = CreateWindowExW(0, L"Static", L"", WS_POPUP, 0, 0, 0, 0, HWND_MESSAGE, nullptr, GetModuleHandleW(nullptr), nullptr);
+        ComPtr<ICoreWebView2Controller> hidden;
+        CreateCoreWebView2EnvironmentWithOptions(
+            folder.isEmpty() ? nullptr : wide(folder), wide(data), browserOptions().Get(),
+            Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
+                [&hidden, nowhere](HRESULT, ICoreWebView2Environment* environment) -> HRESULT {
+            if (environment) {
+                environment->CreateCoreWebView2Controller(nowhere, Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+                                                              [&hidden](HRESULT, ICoreWebView2Controller* controller) -> HRESULT {
+                    hidden = controller;
+                    return S_OK;
+                }).Get());
+            }
+            return S_OK;
+        }).Get());
+
+        // till the real page is there, or never comes
+        const UINT_PTR end = SetTimer(nullptr, 0, 30000, nullptr);
+        while (GetMessageW(&message, nullptr, 0, 0) > 0 && !(message.message == WM_TIMER && !message.hwnd && message.wParam == end)) {
+            DispatchMessageW(&message);
+        }
+        if (hidden) {
+            hidden->Close();
+            hidden.Reset();
+        }
+        DestroyWindow(nowhere);
+        CoUninitialize();
+    }).detach();
+}
+
+static void closeStart()
+{
+    if (s_warm) {
+        PostThreadMessageW(s_warm.exchange(0), WM_QUIT, 0, 0);
+    }
+    // the page needs a moment to get to its place
+    if (startWindow.close) {
+        QTimer::singleShot(150, qApp, std::exchange(startWindow.close, nullptr));
+    }
+}
 
 struct WebView::Impl {
     ComPtr<ICoreWebView2Environment> environment;
@@ -136,6 +215,7 @@ void WebView::setError(const QString& error)
 {
     LOGE() << error;
     m_error = error;
+    closeStart();
     emit errorChanged();
 }
 
@@ -254,23 +334,35 @@ bool WebView::shown() const
     return m_shown;
 }
 
-void WebView::wake()
-{
-    if (m_impl->controller) {
-        m_impl->controller->put_IsVisible(TRUE);
-    }
-}
-
 void WebView::reveal()
 {
     if (m_shown || !m_impl->controller) {
         return;
     }
+    if (startWindow.leave) {
+        const int takes = std::exchange(startWindow.leave, nullptr)();
+        if (takes > 0) {
+            QTimer::singleShot(takes, this, &WebView::reveal);
+            return;
+        }
+    }
     m_shown = true;
-    wake();
     updateBounds();
     focusPage();
     emit shownChanged();
+    closeStart();
+}
+
+void WebView::keepColors(const QString& colors) const
+{
+    QFile file(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/" START_COLORS_FILE);
+    if (file.open(QIODevice::ReadOnly) && file.readAll() == colors.toLatin1()) {
+        return;
+    }
+    file.close();
+    if (file.open(QIODevice::WriteOnly)) {
+        file.write(colors.toLatin1());
+    }
 }
 
 void WebView::updateBounds()
@@ -319,21 +411,11 @@ void WebView::createWhenReady()
 
     const QString dataPath = globalConfiguration()->userAppDataPath().toQString() + "/webview";
 
-    //! NOTE no crash dumps to the vendor, no extensions
-    auto options = Make<CoreWebView2EnvironmentOptions>();
-    ComPtr<ICoreWebView2EnvironmentOptions3> options3;
-    if (SUCCEEDED(options.As(&options3))) {
-        options3->put_IsCustomCrashReportingEnabled(TRUE);
-    }
-
-    //! NOTE text with coloured edges turns grey while it moves and back when it stops, that looks like a nudge
-    options->put_AdditionalBrowserArguments(L"--disable-lcd-text");
-
     QPointer<WebView> self(this);
 
     const QString folder = webviewFolder();
     const HRESULT started = CreateCoreWebView2EnvironmentWithOptions(
-        folder.isEmpty() ? nullptr : wide(folder), wide(QDir::toNativeSeparators(dataPath)), options.Get(),
+        folder.isEmpty() ? nullptr : wide(folder), wide(QDir::toNativeSeparators(dataPath)), browserOptions().Get(),
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [self, hwnd](HRESULT result, ICoreWebView2Environment* environment) -> HRESULT {
         if (!self) {
@@ -504,8 +586,6 @@ void WebView::createWhenReady()
                 }
                 return S_OK;
             }).Get(), nullptr);
-            impl.controller->put_IsVisible(FALSE);
-
             self->updateBounds();
             impl.page->Navigate(wide(ORIGIN + "/index.html"));
             return S_OK;

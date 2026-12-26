@@ -16,7 +16,7 @@
 
 using namespace au::au3audio;
 
-std::shared_ptr<Au3AudioIOListener> s_audioIOListener;
+static const std::shared_ptr<Au3AudioIOListener> s_audioIOListener = std::make_shared<Au3AudioIOListener>();
 
 static ProjectAudioIO::DefaultOptions::Scope s_defaultOptionsScope {
     [](au::au3::Au3Project& project, const bool newDefault) -> AudioIOStartStreamOptions {
@@ -47,7 +47,6 @@ static ProjectAudioIO::DefaultOptions::Scope s_defaultOptionsScope {
 
 void Au3AudioEngine::init()
 {
-    s_audioIOListener = std::make_shared<Au3AudioIOListener>();
     AudioIO::Init();
 
     m_streamStatusSubscription = AudioIO::Get()->Subscribe([this](const AudioIOEvent& event) {

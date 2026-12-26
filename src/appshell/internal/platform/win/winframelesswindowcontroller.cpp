@@ -22,6 +22,7 @@
 
 #include "winframelesswindowcontroller.h"
 #include "modularity/ioc.h"
+#include "startwindow.h"
 
 #if defined(_WIN32_WINNT) && (_WIN32_WINNT < 0x600)
 #undef _WIN32_WINNT // like defined to `0x502` in _mingw.h for Qt 5.15
@@ -86,6 +87,12 @@ void WinFramelessWindowController::init()
     updateExactSize();
 
     updateWindowPosition();
+
+    // right over the empty one that is up already
+    RECT place;
+    if (startWindow.handle && GetWindowRect(static_cast<HWND>(startWindow.handle), &place)) {
+        SetWindowPos(m_hwnd, nullptr, place.left, place.top, place.right - place.left, place.bottom - place.top, SWP_NOZORDER | SWP_NOACTIVATE);
+    }
 }
 
 void WinFramelessWindowController::setRadius(double radius)

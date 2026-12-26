@@ -50,9 +50,9 @@ AppWindow {
         radius: root.round
     }
 
-    // only until the page is there
+    // only until the page is there, the exe's empty window shows through when there is one
     Rectangle {
-        visible: !webShell.drawn
+        visible: !webShell.drawn && (!framelessWindowModel.startWindow || webShell.failed)
 
         width: root.exactSize.width || parent.width
         height: root.exactSize.height || parent.height

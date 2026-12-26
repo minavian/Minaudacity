@@ -105,6 +105,10 @@ class AUDIO_DEVICES_API AudioIOBase /* not final */ : public NonInterferingBase
 public:
     static AudioIOBase* Get();
 
+    //! set while the devices are still being looked up on another thread, does what is left of starting up
+    static std::function<void()> sFinishStart;
+    static void FinishStart();
+
     AudioIOBase();
     virtual ~AudioIOBase();
 

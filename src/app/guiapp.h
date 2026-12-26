@@ -11,9 +11,8 @@
 #include "framework/global/modularity/ioc.h"
 #include "framework/multiwindows/singleinstance.h"
 #include "framework/ui/internal/guiapplication.h"
-#include "framework/ui/iuiconfiguration.h"
-
 #include "appshell/iappshellconfiguration.h"
+#include "audio/driver/iaudiodrivercontroller.h"
 
 #include "cmdoptions.h"
 
@@ -25,7 +24,7 @@ namespace au::app {
 class GuiApp : public muse::ui::GuiApplication, public muse::async::Asyncable
 {
     muse::GlobalInject<appshell::IAppShellConfiguration> appshellConfiguration;
-    muse::GlobalInject<muse::ui::IUiConfiguration> uiConfiguration;
+    muse::GlobalInject<audio::IAudioDriverController> audioDriverController;
 
 public:
     GuiApp(const std::shared_ptr<AudacityCmdOptions>& options);
@@ -39,7 +38,6 @@ private:
     void applyCommandLineOptions(const std::shared_ptr<muse::CmdOptions>& options) override;
 
     void onSecondInstanceArgs(const QStringList& args);
-    void keepLoadingTexts() const;
 
     appshell::SplashScreen* m_splashScreen = nullptr;
     muse::mi::SingleInstanceListener m_singleInstance;

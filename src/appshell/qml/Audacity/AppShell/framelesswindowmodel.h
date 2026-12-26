@@ -39,6 +39,8 @@ class FramelessWindowModel : public QObject
     Q_PROPERTY(double radius READ radius WRITE setRadius NOTIFY radiusChanged)
     Q_PROPERTY(QSizeF exactSize READ exactSize NOTIFY exactSizeChanged)
     Q_PROPERTY(bool snapped READ snapped NOTIFY snappedChanged)
+    //! the exe has an empty window up behind this one
+    Q_PROPERTY(bool startWindow READ startWindow CONSTANT)
 
 public:
     explicit FramelessWindowModel(QObject* parent = nullptr);
@@ -53,6 +55,7 @@ public:
 
     QSizeF exactSize() const;
     bool snapped() const;
+    bool startWindow() const;
 
 public slots:
     void setTitleBarMoveArea(const QRect& area);

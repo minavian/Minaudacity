@@ -4,8 +4,6 @@
 #include "guiapp.h"
 
 #include <QCoreApplication>
-#include <QFile>
-#include <QStandardPaths>
 #include <optional>
 
 #include "framework/global/async/async.h"
@@ -15,15 +13,13 @@
 #include "framework/actions/actiontypes.h"
 
 #include "appshell/istartupscenario.h"
+#include "appshell/startwindow.h"
 #include "appshell/internal/splashscreen/splashscreen.h"
 #include "project/types/projecttypes.h"
 
 #include "commandlineparser.h"
-#include "starter.h"
 
 #include "muse_framework_config.h"
-
-#include "translation.h"
 
 #include "log.h"
 
@@ -68,29 +64,12 @@ void GuiApp::showContextSplash(const muse::modularity::ContextPtr& ctxId)
         return;
     }
 
-    if (closeLoadingScreen) {
-        keepLoadingTexts();
+    if (appshell::startWindow.handle) {
         return;
     }
 
     m_splashScreen = new appshell::SplashScreen(ctxId, appshell::SplashScreen::Default);
     m_splashScreen->show();
-}
-
-// the exe's loading screen is up before anything can tell it the font and the language, so it takes the ones from last time
-void GuiApp::keepLoadingTexts() const
-{
-    const QString texts = QString::fromStdString(uiConfiguration()->fontFamily()) + "\n" + muse::qtrc("appshell", "Loading…\u200e");
-    const QByteArray bytes(reinterpret_cast<const char*>(texts.utf16()), texts.size() * sizeof(char16_t));
-
-    QFile file(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/" + QString::fromWCharArray(LOADING_TEXTS_FILE));
-    if (file.open(QIODevice::ReadOnly) && file.readAll() == bytes) {
-        return;
-    }
-    file.close();
-    if (file.open(QIODevice::WriteOnly)) {
-        file.write(bytes);
-    }
 }
 
 void GuiApp::doStartupScenario(const muse::modularity::ContextPtr& ctxId)
@@ -122,13 +101,12 @@ void GuiApp::doStartupScenario(const muse::modularity::ContextPtr& ctxId)
         startupScenario->setStartupUrl(options->startup.startupUrl.value());
     }
 
+    // waits for the audio devices if they aren't all found yet, a project needs them
+    audioDriverController()->configuration();
+
     startupScenario->runOnSplashScreen();
 
     QMetaObject::invokeMethod(qApp, [this, startupScenario]() {
-        if (closeLoadingScreen) {
-            closeLoadingScreen();
-            closeLoadingScreen = nullptr;
-        }
         if (m_splashScreen) {
             m_splashScreen->close();
             delete m_splashScreen;

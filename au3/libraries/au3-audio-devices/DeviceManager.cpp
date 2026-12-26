@@ -34,6 +34,7 @@ DeviceManager DeviceManager::dm;
 /// Gets the singleton instance
 DeviceManager* DeviceManager::Instance()
 {
+    AudioIOBase::FinishStart();
     return &dm;
 }
 
@@ -520,6 +521,41 @@ DeviceManager::DeviceManager()
 
 DeviceManager::~DeviceManager()
 {
+}
+
+static bool s_prepared = false;
+
+void DeviceManager::Prepare()
+{
+#ifdef __WXMSW__
+    // portaudio would give this thread an apartment of its own, and what it finds would be gone w/ the thread
+    CO_MTA_USAGE_COOKIE stays {};
+    CoIncrementMTAUsage(&stays);
+    const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
+
+    s_prepared = Pa_Initialize() == paNoError;
+    // what is known about asio devices comes out of the settings, those are not for this thread
+    bool asio = false;
+    for (int i = 0; s_prepared && i < Pa_GetDeviceCount(); ++i) {
+        asio = asio || IsAsioDevice(i);
+    }
+    if (s_prepared && !asio) {
+        dm.Init();
+    }
+
+    if (com) {
+        CoUninitialize();
+    }
+#endif
+}
+
+void DeviceManager::Prepared()
+{
+    // audio io holds portaudio itself now, held twice it would never look for new devices
+    if (s_prepared) {
+        s_prepared = false;
+        Pa_Terminate();
+    }
 }
 
 void DeviceManager::Init()

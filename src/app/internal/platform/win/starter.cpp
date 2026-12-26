@@ -1,23 +1,19 @@
 /*
  * Audacity: A Digital Audio Editor
  */
-// the exe, tiny on purpose. it puts the loading screen up first and only then loads the app, which is the dll next to it,
-// windows took half a second to read all of that before anything could show
+// the exe, tiny on purpose. it puts the main window up, still empty, and only then loads the app, which is the dll next to it.
+// windows took half a second to read all of that before anything could show. the app's own window opens in the same place
 #include <windows.h>
-#include <d2d1.h>
-#include <dwrite_1.h>
-#include <wrl.h>
+#include <dwmapi.h>
 
-#include <cstdio>
-#include <cstring>
+#include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <iterator>
 #include <string>
 
+#include "appshell/startwindow.h"
 #include "muse_framework_config.h"
-
-#include "../../../starter.h"
-
-using Microsoft::WRL::ComPtr;
 
 #define WIDE_(text) L##text
 #define WIDE(text) WIDE_(text)
@@ -28,13 +24,30 @@ using Microsoft::WRL::ComPtr;
 #define APP L"Minaudacity"
 #endif
 
-// same as in loadingscreenview.cpp, which draws it everywhere else
-static constexpr int WIDTH = 800, HEIGHT = 380;
-static constexpr float MARGIN = 44, NAME_BASELINE = 300, MESSAGE_BASELINE = 334, NAME_SIZE = 64, MESSAGE_SIZE = 12;
-static constexpr UINT32 NAME_COLOR = 0xF4F3F0, MESSAGE_COLOR = 0xA3A19B;
+// same as in AppWindow.qml and platform/win/Main.qml
+static constexpr int WIDTH = 1150, HEIGHT = 800, ROUND = 36;
+static constexpr float COMES_FOR = 0.12f, LEAVES_FOR = 0.2f;
+// most computers have the page by then, only the slow ones get something to look at
+static constexpr float BARS_AFTER = 1.6f;
+static constexpr int BARS = 25;
+static constexpr float PITCH = 22, THICK = 10, TALL = 150;
+
+struct Color {
+    float r, g, b;
+};
 
 static HWND s_window = nullptr;
 static HANDLE s_up = nullptr;
+static std::atomic<bool> s_leaves = false, s_closes = false, s_moves = false;
+
+// light like the app when it's new, till the app has said something else
+static Color s_ground { 238, 236, 231 }, s_ink { 22, 22, 21 }, s_picked { 255, 169, 198 };
+
+static HDC s_dc = nullptr;
+static UINT32* s_pixels = nullptr;
+static POINT s_place {};
+static SIZE s_size {};
+static float s_scale = 1;
 
 static std::wstring variable(const wchar_t* name)
 {
@@ -42,143 +55,137 @@ static std::wstring variable(const wchar_t* name)
     return GetEnvironmentVariableW(name, value, MAX_PATH) < MAX_PATH ? value : L"";
 }
 
-// the font and the word for loading, the app leaves them here for the next time
-static void readTexts(std::wstring& font, std::wstring& message)
+// light or dark and the picked colour, the app leaves them here for the next time
+static void readColors()
 {
-    const std::wstring path = variable(L"LOCALAPPDATA") + L"\\Minaudacity\\" APP L"\\" LOADING_TEXTS_FILE;
+    const std::wstring path = variable(L"LOCALAPPDATA") + L"\\Minaudacity\\" APP L"\\" WIDE(START_COLORS_FILE);
     const HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
+        // nothing kept yet at the first start after an update, dark or light is in the settings too
+        wchar_t theme[32] {};
+        const std::wstring settings = variable(L"APPDATA") + L"\\Minaudacity\\" APP L".ini";
+        GetPrivateProfileStringW(L"ui", L"application\\currentThemeCode", L"", theme, 32, settings.c_str());
+        if (wcsstr(theme, L"dark") || wcsstr(theme, L"black")) {
+            s_ground = { 18, 18, 17 };
+            s_ink = { 244, 243, 240 };
+        }
         return;
     }
-    wchar_t text[512] {};
+    char text[64] {};
     DWORD size = 0;
-    if (ReadFile(file, text, sizeof(text) - sizeof(wchar_t), &size, nullptr)) {
-        const std::wstring all(text);
-        const size_t end = all.find(L'\n');
-        if (end != std::wstring::npos && end > 0 && end + 1 < all.size()) {
-            font = all.substr(0, end);
-            message = all.substr(end + 1);
+    ReadFile(file, text, sizeof(text) - 1, &size, nullptr);
+    CloseHandle(file);
+    if (size != 23) { // not whole
+        return;
+    }
+    int i = 0;
+    for (Color* color : { &s_ground, &s_ink, &s_picked }) {
+        const unsigned long all = strtoul(text + i * 8 + 1, nullptr, 16);
+        *color = { float(all >> 16 & 255), float(all >> 8 & 255), float(all & 255) };
+        ++i;
+    }
+}
+
+static Color mix(const Color& a, const Color& b, float part)
+{
+    return { a.r + (b.r - a.r) * part, a.g + (b.g - a.g) * part, a.b + (b.b - a.b) * part };
+}
+
+static UINT32 pixel(const Color& c, float seen = 1)
+{
+    return UINT32(255 * seen + 0.5f) << 24 | UINT32(c.r * seen + 0.5f) << 16 | UINT32(c.g * seen + 0.5f) << 8 | UINT32(c.b * seen + 0.5f);
+}
+
+static float inside(float distance)
+{
+    return std::clamp(0.5f - distance, 0.0f, 1.0f);
+}
+
+// the shape of the window w/ its thin line, like html::before in the page's style.css
+static void drawWindow()
+{
+    const float radius = ROUND * s_scale, line = std::floor(s_scale), width = float(s_size.cx), height = float(s_size.cy);
+    const Color edge = mix(s_ground, s_ink, 0.09f);
+    const UINT32 ground = pixel(s_ground);
+    const int corner = int(std::ceil(radius)) + 1;
+
+    for (int y = 0; y < s_size.cy; ++y) {
+        UINT32* row = s_pixels + y * s_size.cx;
+        const bool ends = y < corner || y >= s_size.cy - corner;
+        for (int x = 0; x < s_size.cx; ++x) {
+            if (x == (ends ? corner : int(line) + 1) && y > line && y < height - line - 1) {
+                const int to = s_size.cx - x;
+                std::fill(row + x, row + to, ground);
+                x = to;
+            }
+            const float dx = std::abs(x + 0.5f - width / 2) - width / 2 + radius, dy = std::abs(y + 0.5f - height / 2) - height / 2 + radius;
+            const float out = std::hypot(std::max(dx, 0.0f), std::max(dy, 0.0f)) + std::min(std::max(dx, dy), 0.0f) - radius;
+            row[x] = pixel(mix(edge, s_ground, inside(out + line)), inside(out));
         }
     }
-    CloseHandle(file);
 }
 
-static float number(const std::string& tag, const char* name, float otherwise)
+// where the bars are, only that part changes
+static RECT barsPlace()
 {
-    const size_t at = tag.find(std::string(" ") + name + "=\"");
-    return at == std::string::npos ? otherwise : float(atof(tag.c_str() + at + strlen(name) + 3));
+    const long halfWidth = long(((BARS - 1) * PITCH + THICK) / 2 * s_scale) + 3, halfHeight = long(TALL * 0.56f * s_scale) + 3;
+    return { s_size.cx / 2 - halfWidth, s_size.cy / 2 - halfHeight, s_size.cx / 2 + halfWidth, s_size.cy / 2 + halfHeight };
 }
 
-static D2D1::ColorF fill(const std::string& tag)
+// a sound that plays, time is since they came and left how much of them is there while they leave, 1 is all.
+// calm and w/o an end, a slow computer may look at it for long
+static void drawBars(float time, float left)
 {
-    const size_t at = tag.find(" fill=\"#");
-    return D2D1::ColorF(at == std::string::npos ? 0 : strtoul(tag.substr(at + 8, 6).c_str(), nullptr, 16), number(tag, "fill-opacity", 1));
-}
-
-static void drawText(ID2D1RenderTarget* target, IDWriteFactory* write, const wchar_t* font, float size, DWRITE_FONT_WEIGHT weight,
-                     float spacing, UINT32 color, float x, float baseline, bool fromRight, const std::wstring& text)
-{
-    ComPtr<IDWriteTextFormat> format;
-    ComPtr<IDWriteTextLayout> layout;
-    if (FAILED(write->CreateTextFormat(font, nullptr, weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", &format))
-        || FAILED(write->CreateTextLayout(text.c_str(), UINT32(text.size()), format.Get(), WIDTH, HEIGHT, &layout))) {
-        return;
+    static constexpr float TURN = 6.2831853f;
+    const RECT place = barsPlace();
+    const UINT32 ground = pixel(s_ground);
+    for (long y = place.top; y < place.bottom; ++y) {
+        std::fill(s_pixels + y * s_size.cx + place.left, s_pixels + y * s_size.cx + place.right, ground);
     }
-    layout->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
 
-    ComPtr<IDWriteTextLayout1> spaced;
-    if (spacing != 1 && SUCCEEDED(layout.As(&spaced))) {
-        for (UINT32 i = 0; i < text.size(); ++i) {
-            DWRITE_CLUSTER_METRICS letters[32] {};
-            UINT32 count = 0;
-            if (SUCCEEDED(layout->GetClusterMetrics(letters, UINT32(std::size(letters)), &count)) && i < count) {
-                spaced->SetCharacterSpacing(0, letters[i].width * (spacing - 1), 0, { i, 1 });
+    // the picked colour runs through like the line while it plays, out on the right and in again on the left
+    const float head = std::fmod(std::max(time - 0.3f, 0.0f) / 2.8f, 1.0f) * (BARS + 5) - 3;
+    const float radius = THICK / 2 * s_scale, middle = s_size.cy / 2.0f;
+
+    for (int i = 0; i < BARS; ++i) {
+        const float n = float(i), away = std::abs(n - (BARS - 1) / 2.0f), since = std::max(time - away * 0.03f, 0.0f);
+        const float tall = 16 + (TALL - 16) * std::exp(-away * away / 40) * (0.42f + 0.58f * std::abs(std::sin(n * 1.25f + 0.6f)));
+        const float grown = (1 - std::exp(-8 * since) * std::cos(5 * since)) * left, seen = std::min(since / 0.3f, 1.0f) * left;
+        const float played = std::exp(-(n - head) * (n - head) / 0.9f);
+
+        float loud = 0.76f + 0.17f * std::sin(TURN * time / 2.4f - n * 0.5f) + 0.07f * std::sin(TURN * time / 1.7f - n * 1.3f + 1);
+        loud += (1.05f - loud) * played;
+
+        const float x0 = s_size.cx / 2.0f + (n - (BARS - 1) / 2.0f) * PITCH * s_scale;
+        const float reach = std::max(tall / 2 * s_scale * std::min(loud * grown, 1.08f) - radius, 0.0f);
+        const Color own = mix(s_ground, s_ink, 0.14f + 0.44f * std::exp(-away * away / 50));
+        const Color color = mix(s_ground, mix(own, s_picked, played), seen);
+
+        for (int y = int(middle - reach - radius) - 1; y <= int(middle + reach + radius) + 1; ++y) {
+            const float dy = std::max(std::abs(y + 0.5f - middle) - reach, 0.0f);
+            for (int x = int(x0 - radius) - 1; x <= int(x0 + radius) + 1; ++x) {
+                const float dx = x + 0.5f - x0;
+                s_pixels[y * s_size.cx + x] = pixel(mix(s_ground, color, inside(std::sqrt(dx * dx + dy * dy) - radius)));
             }
         }
     }
-
-    DWRITE_LINE_METRICS line {};
-    DWRITE_TEXT_METRICS all {};
-    UINT32 lines = 0;
-    layout->GetLineMetrics(&line, 1, &lines);
-    layout->GetMetrics(&all);
-
-    ComPtr<ID2D1SolidColorBrush> brush;
-    target->CreateSolidColorBrush(D2D1::ColorF(color), &brush);
-    target->DrawTextLayout({ fromRight ? x - all.widthIncludingTrailingWhitespace : x, baseline - line.baseline }, layout.Get(), brush.Get());
 }
 
-static bool draw(HDC dc, SIZE size)
+static bool present(float seen, const RECT* part)
 {
-    ComPtr<ID2D1Factory> factory;
-    ComPtr<IDWriteFactory> write;
-    ComPtr<ID2D1DCRenderTarget> target;
-    if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, factory.GetAddressOf()))
-        || FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), &write))) {
-        return false;
-    }
-
-    // the graphics card takes longer to wake up than the whole picture takes without it
-    const auto look = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE,
-                                                   D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
-    const RECT all { 0, 0, size.cx, size.cy };
-    if (FAILED(factory->CreateDCRenderTarget(&look, &target)) || FAILED(target->BindDC(dc, &all))) {
-        return false;
-    }
-
-    target->BeginDraw();
-    target->Clear(D2D1::ColorF(0, 0));
-    target->SetTransform(D2D1::Matrix3x2F::Scale(float(size.cx) / WIDTH, float(size.cy) / HEIGHT));
-    target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-
-    // w/o it the letters come out bolder than the app's
-    ComPtr<IDWriteRenderingParams> plain;
-    if (SUCCEEDED(write->CreateCustomRenderingParams(1, 0, 0, DWRITE_PIXEL_GEOMETRY_FLAT, DWRITE_RENDERING_MODE_DEFAULT, &plain))) {
-        target->SetTextRenderingParams(plain.Get());
-    }
-
-    // the picture is only round rects, what cuts them off comes first in its own part
-    const HRSRC found = FindResourceW(nullptr, L"LOADING", RT_RCDATA);
-    std::string svg(static_cast<const char*>(LockResource(LoadResource(nullptr, found))), SizeofResource(nullptr, found));
-    svg.erase(0, svg.find("</defs>"));
-    for (size_t at = svg.find("<rect"); at != std::string::npos; at = svg.find("<rect", at + 1)) {
-        const std::string tag = svg.substr(at, svg.find('>', at) - at);
-        const float x = number(tag, "x", 0), y = number(tag, "y", 0), radius = number(tag, "rx", 0);
-        ComPtr<ID2D1SolidColorBrush> brush;
-        target->CreateSolidColorBrush(fill(tag), &brush);
-        target->FillRoundedRectangle({ { x, y, x + number(tag, "width", 0), y + number(tag, "height", 0) }, radius, radius }, brush.Get());
-    }
-
-    NONCLIENTMETRICSW metrics { sizeof(NONCLIENTMETRICSW) };
-    SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0);
-    std::wstring font = metrics.lfMessageFont.lfFaceName, message = L"Loading…";
-    readTexts(font, message);
-
-    drawText(target.Get(), write.Get(), font.c_str(), NAME_SIZE, DWRITE_FONT_WEIGHT_LIGHT, 0.96f, NAME_COLOR, MARGIN - 4, NAME_BASELINE, false,
-             L"Minaudacity");
-    drawText(target.Get(), write.Get(), font.c_str(), MESSAGE_SIZE, DWRITE_FONT_WEIGHT_NORMAL, 1, MESSAGE_COLOR, MARGIN, MESSAGE_BASELINE, false,
-             L"Based on Audacity " WIDE(MUSE_APP_VERSION));
-    drawText(target.Get(), write.Get(), font.c_str(), MESSAGE_SIZE, DWRITE_FONT_WEIGHT_NORMAL, 1, MESSAGE_COLOR, WIDTH - MARGIN, MESSAGE_BASELINE,
-             true, message);
-    return SUCCEEDED(target->EndDraw());
-}
-
-static LRESULT CALLBACK handle(HWND window, UINT message, WPARAM w, LPARAM l)
-{
-    if (message == WM_DESTROY) {
-        PostQuitMessage(0);
-        return 0;
-    }
-    return DefWindowProcW(window, message, w, l);
+    POINT from {};
+    const BLENDFUNCTION blend { AC_SRC_OVER, 0, BYTE(seen * 255 + 0.5f), AC_SRC_ALPHA };
+    const UPDATELAYEREDWINDOWINFO info { sizeof(UPDATELAYEREDWINDOWINFO), nullptr, &s_place, &s_size, s_dc, &from, 0, &blend, ULW_ALPHA, part };
+    return UpdateLayeredWindowIndirect(s_window, &info);
 }
 
 static bool show()
 {
     WNDCLASSW look {};
-    look.lpfnWndProc = handle;
+    look.lpfnWndProc = DefWindowProcW;
     look.hInstance = GetModuleHandleW(nullptr);
     look.hCursor = LoadCursorW(nullptr, IDC_APPSTARTING);
-    look.lpszClassName = L"MinaudacityLoading";
+    look.lpszClassName = L"MinaudacityStart";
     RegisterClassW(&look);
 
     // never takes the focus, the app's own window gets it then
@@ -188,24 +195,29 @@ static bool show()
         return false;
     }
 
-    const int dpi = int(GetDpiForWindow(s_window));
-    SIZE size { MulDiv(WIDTH, dpi, 96), MulDiv(HEIGHT, dpi, 96) };
-    BITMAPINFO info { { sizeof(BITMAPINFOHEADER), size.cx, -size.cy, 1, 32, BI_RGB } };
+    // as big as qt makes the app's window, which counts a frame nobody sees, and never bigger than the screen
+    const UINT dpi = GetDpiForWindow(s_window);
+    RECT window { 0, 0, MulDiv(WIDTH, dpi, 96), MulDiv(HEIGHT, dpi, 96) }, screen {};
+    AdjustWindowRectExForDpi(&window, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &screen, 0);
+    const int gap = MulDiv(12, dpi, 96);
+    s_scale = float(dpi) / 96;
+    s_size = { std::min(window.right - window.left, screen.right - screen.left - 2 * gap),
+               std::min(window.bottom - window.top, screen.bottom - screen.top - 2 * gap) };
+    s_place = { (screen.left + screen.right - s_size.cx) / 2, (screen.top + screen.bottom - s_size.cy) / 2 };
+
+    BITMAPINFO info { { sizeof(BITMAPINFOHEADER), s_size.cx, -s_size.cy, 1, 32, BI_RGB } };
     void* pixels = nullptr;
-    const HDC dc = CreateCompatibleDC(nullptr);
-    const HBITMAP bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &pixels, nullptr, 0);
-    const HGDIOBJ before = SelectObject(dc, bitmap);
+    s_dc = CreateCompatibleDC(nullptr);
+    SelectObject(s_dc, CreateDIBSection(s_dc, &info, DIB_RGB_COLORS, &pixels, nullptr, 0));
+    s_pixels = static_cast<UINT32*>(pixels);
 
-    bool ok = draw(dc, size);
+    bool ok = pixels;
     if (ok) {
-        POINT place { (GetSystemMetrics(SM_CXSCREEN) - size.cx) / 2, (GetSystemMetrics(SM_CYSCREEN) - size.cy) / 2 }, from {};
-        BLENDFUNCTION blend { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
-        ok = UpdateLayeredWindow(s_window, nullptr, &place, &size, dc, &from, 0, &blend, ULW_ALPHA);
+        readColors();
+        drawWindow();
+        ok = present(0.4f, nullptr);
     }
-    SelectObject(dc, before);
-    DeleteObject(bitmap);
-    DeleteDC(dc);
-
     if (ok) {
         // up over everything once, but it doesn't stay on top of what comes later
         SetWindowPos(s_window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
@@ -217,20 +229,73 @@ static bool show()
     return ok;
 }
 
+static float now()
+{
+    static LARGE_INTEGER first {}, second {};
+    LARGE_INTEGER count;
+    QueryPerformanceCounter(&count);
+    if (!second.QuadPart) {
+        QueryPerformanceFrequency(&second);
+        first = count;
+    }
+    return float(double(count.QuadPart - first.QuadPart) / double(second.QuadPart));
+}
+
 static DWORD WINAPI run(void*)
 {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL); // it does little, but stays smooth when all else is busy
     const bool ok = show();
     SetEvent(s_up);
-    MSG message;
-    while (ok && GetMessageW(&message, nullptr, 0, 0) > 0) {
-        DispatchMessageW(&message);
+    if (!ok) {
+        return 0;
     }
+
+    const RECT place = barsPlace();
+    float seen = 0.4f, leaves = 0;
+    while (!s_closes) {
+        MSG message;
+        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+            DispatchMessageW(&message);
+        }
+
+        const float time = now();
+        if (seen < 1) {
+            const float part = std::min(time / COMES_FOR, 1.0f);
+            seen = 0.4f + 0.6f * part * (2 - part);
+            present(seen, nullptr);
+        } else if (s_moves || (time > BARS_AFTER && !s_leaves)) {
+            s_moves = true;
+            if (s_leaves && !leaves) {
+                leaves = time;
+            }
+            const float part = leaves ? std::min((time - leaves) / LEAVES_FOR, 1.0f) : 0;
+            drawBars(time - BARS_AFTER, 1 - part * part * (3 - 2 * part));
+            present(1, &place);
+            s_moves = part < 1;
+        } else {
+            // nothing moves, so it sleeps
+            MsgWaitForMultipleObjects(0, nullptr, FALSE, s_leaves ? INFINITE : DWORD(std::max(BARS_AFTER - time, 0.0f) * 1000) + 1, QS_ALLINPUT);
+            continue;
+        }
+        if (FAILED(DwmFlush())) {
+            Sleep(8);
+        }
+    }
+    DestroyWindow(s_window);
     return 0;
 }
 
-static void closeLoading()
+static int leave()
 {
-    PostMessageW(s_window, WM_CLOSE, 0, 0);
+    s_leaves = true;
+    PostMessageW(s_window, WM_NULL, 0, 0);
+    return s_moves ? int(LEAVES_FOR * 1000) + 30 : 0;
+}
+
+static void close()
+{
+    s_closes = true;
+    PostMessageW(s_window, WM_NULL, 0, 0);
 }
 
 // a start w/ options is a check, a test or a second window, those come w/o it. so does one that only opens the window that's there already
@@ -262,11 +327,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
     app = app.substr(0, app.find_last_of(L'\\') + 1) + WIDE(APP_FILE);
 
     const HMODULE module = LoadLibraryW(app.c_str());
-    const auto start = module ? reinterpret_cast<int (*)(void (*)())>(GetProcAddress(module, "minaudacity")) : nullptr;
+    const auto start = module ? reinterpret_cast<int (*)(const au::appshell::StartWindow*)>(GetProcAddress(module, "minaudacity")) : nullptr;
     if (!start) {
         const std::wstring text = L"Minaudacity can't start, " + app + L" is missing or broken (" + std::to_wstring(GetLastError()) + L").";
         MessageBoxW(nullptr, text.c_str(), L"Minaudacity", MB_ICONERROR);
         return 1;
     }
-    return start(s_window ? closeLoading : nullptr);
+    const au::appshell::StartWindow window { s_window, leave, close };
+    return start(s_window ? &window : nullptr);
 }
