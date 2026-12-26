@@ -29,7 +29,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/demo-dark.webp">
-    <img src="docs/readme/demo-light.webp" alt="A sound file is dropped into Minaudacity, a part of it is cut out, and the rest is made louder" width="820">
+    <img src="docs/readme/demo-light.webp" alt="Minaudacity opens, the record button is pressed and the words turn into the recording, then a pause is cut out and the sound is exported" width="820">
   </picture>
 </p>
 
