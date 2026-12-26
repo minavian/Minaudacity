@@ -13,3 +13,4 @@
 *.ttl text=auto
 *.aps text=auto
 *.trig text=auto
+*.webp binary
