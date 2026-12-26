@@ -594,7 +594,7 @@ export function sheetKey(e) {
 export function sheets(behind, knob) {
   const veil = h('div.veil', { onpointerdown: e => { e.preventDefault(); nudge() } })
   const host = h('div.sheets', veil), middle = h('div.sheets.middle')
-  movesWindow(host, e => e.clientY < 46)
+  movesWindow(host, e => e.clientY < document.querySelector('.bar').offsetHeight)
 
   function nudge() {
     const el = [...live.values()].at(-1)?.el

@@ -13,7 +13,8 @@ const PROJECT = 'audacity://project'
 const R = 18                                  // size of the ball
 const AWAY = 44, OFF = 190, FAST = 1.7, TOP = 3   // TOP is how close to the edge counts as touching it
 const MID = 36                                // middle of the window's round corner, its panel and the tracks are round around the same point
-const BAR = { x: MID, y: 23 }, STAGE = { x: MID, y: MID }   // its middle from the top right corner, in the bar or in the corner of the tracks
+// its middle from the top right corner. in the bar the gap is --gap on every side, it was 5 above and 18 next to it
+const BAR = { get x() { return whole(10) + R }, get y() { return whole(10) + R } }, STAGE = { x: MID, y: MID }
 
 const api = () => engine('api')
 const audible = () => !!api()?.hasProject && engine('shell')?.page === PROJECT && (engine('tracks')?.$rows.length ?? 0) > 0
@@ -295,8 +296,9 @@ export function knob(pickMenu) {
   // the other mode has its place somewhere else, it glides over
   effect(() => {
     const to = api()?.simple ? STAGE : BAR, from = SPACE
-    el.style.right = `calc(${to.x}px + var(--ox))`
-    el.style.top = to.y + 'px'
+    const far = to === BAR ? `var(--gap) + ${R}px` : to.x + 'px'
+    el.style.right = `calc(${far} + var(--ox))`
+    el.style.top = `calc(${far})`
     if (to === from) return
     SPACE = to
     if (lifted || grab) return

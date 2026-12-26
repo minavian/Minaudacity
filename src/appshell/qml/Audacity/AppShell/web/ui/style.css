@@ -24,6 +24,8 @@
   --r1: 8px; --r2: 14px; --r3: 26px; --pill: 999px;
   --fast: 140ms; --base: 220ms; --slow: 380ms;
   --ease: cubic-bezier(.2, .8, .2, 1); --heavy: .022em;
+  /* the round button has the same gap above, below and next to it */
+  --bar: calc(var(--gap) * 2 + 36px);
   --snug: 1;
   --text: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
@@ -99,7 +101,7 @@ input.typing::selection { background: transparent; color: transparent }
 @keyframes t-out { to { opacity: 0; filter: blur(3px) } }
 @keyframes t-blink { 0%, 100% { opacity: 1 } 50% { opacity: .15 } }
 
-#app { width: calc(100% - var(--ox)); height: calc(100% - var(--oy)); display: grid; grid-template-rows: 46px minmax(0, 1fr) }
+#app { width: calc(100% - var(--ox)); height: calc(100% - var(--oy)); display: grid; grid-template-rows: var(--bar) minmax(0, 1fr) }
 #layer { position: fixed; inset: 0 var(--ox) var(--oy) 0; pointer-events: none; z-index: 100 }
 #layer > * { pointer-events: auto }
 
@@ -216,7 +218,7 @@ input.typing::selection { background: transparent; color: transparent }
 .tint[aria-checked=true]::after { opacity: 1; transform: none }
 
 /* ---- title bar */
-.bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 0 8px 0 16px }
+.bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 0 8px 0 calc(var(--gap) + 7px) }
 .bar .left { display: flex; align-items: center; gap: 12px; min-width: 0 }
 .bar .mark { width: 22px; height: 22px; color: var(--ink); flex: none }
 .bar .menus { position: relative; display: flex; min-width: 0 }
@@ -225,7 +227,7 @@ input.typing::selection { background: transparent; color: transparent }
 .bar .menus u { text-decoration: none }
 .bar .menus.keys u { text-decoration: underline; text-underline-offset: 3px }
 .bar .right { display: flex; justify-content: flex-end; align-items: center; gap: 2px }
-.bar .seat { width: 54px; height: 1px }
+.bar .seat { width: calc(var(--gap) + 32px); height: 1px }
 .switcher { position: relative; display: flex; flex: none; padding: 3px; border-radius: var(--pill); background: var(--hover) }
 .switcher button { position: relative; height: 26px; padding: 0 14px; border-radius: var(--pill); color: var(--ink2); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color var(--base), --fat var(--base) var(--ease) }
 .switcher button.here { color: var(--stage) }
@@ -437,7 +439,7 @@ input.typing::selection { background: transparent; color: transparent }
 .dropping::after { content: ''; position: absolute; inset: 6px; border-radius: 17px; box-shadow: inset 0 0 0 2px var(--signal); pointer-events: none; z-index: 9 }
 
 /* ---- questions and forms */
-.sheets { position: fixed; inset: 46px var(--ox) var(--oy) 0; z-index: 50; overflow: hidden; border-radius: 0 0 var(--round) var(--round); pointer-events: none }
+.sheets { position: fixed; inset: var(--bar) var(--ox) var(--oy) 0; z-index: 50; overflow: hidden; border-radius: 0 0 var(--round) var(--round); pointer-events: none }
 .sheets.busy { pointer-events: auto }
 :root:has(.bar.plain) .sheets { inset: 0 var(--ox) var(--oy) 0; border-radius: var(--round) }
 :root:has(.bar.plain) .sheet { padding-top: var(--gap) }
@@ -451,7 +453,7 @@ input.typing::selection { background: transparent; color: transparent }
 /* ---- simple mode, one button and then only the tracks */
 .bar.plain .left > *, .bar.plain .right > :not(.seat) { display: none !important }
 /* there is no bar, the page takes its place */
-.page > .simple { inset: -46px 0 0 }
+.page > .simple { inset: calc(var(--bar) * -1) 0 0 }
 .simple { overflow: hidden; --dock: 128px }
 .simple > .stage { position: absolute; inset: var(--gap) var(--gap) var(--dock); opacity: 0 }
 .simple.up > .stage { opacity: 1 }
