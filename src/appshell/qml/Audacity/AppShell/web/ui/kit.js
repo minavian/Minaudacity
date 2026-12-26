@@ -406,7 +406,8 @@ export function bloom(el, from) {
     const [mx, left] = along(n.x - r.left, w, W), [my, top] = along(n.y - r.top, t, H)
     el.style.transform = `translate(${mx}px,${my}px) scale(${Math.max(1, w / W)},${Math.max(1, t / H)})`
     el.style.clipPath = `inset(${top}px ${Math.max(0, W - w - left)}px ${Math.max(0, H - t - top)}px ${left}px round ${corner}px)`
-    el.style.backgroundColor = `color-mix(in srgb, ${own} ${Math.min(100, p * 170)}%, ${tint})`
+    // grown it has its own colour again, light and dark may change while it still swings
+    el.style.backgroundColor = p * 170 < 100 ? `color-mix(in srgb, ${own} ${p * 170}%, ${tint})` : ''
     // its own corners would bite into the ball
     el.style.borderRadius = '0'
     if (landed && Math.hypot(n.x - goal.x, n.y - goal.y) < 1.5 && Math.abs(w - d) < 2 && Math.abs(t - d) < 2) { const f = landed; landed = null; f() }

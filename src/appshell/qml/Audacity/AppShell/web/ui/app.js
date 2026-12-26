@@ -196,13 +196,17 @@ effect(() => {
 // ---- look
 const calmer = matchMedia('(prefers-reduced-motion: reduce)'), calm = signal(calmer.matches)
 calmer.addEventListener('change', () => calm(calmer.matches))
-const turned = () => { document.documentElement.getAnimations().length ? requestAnimationFrame(turned) : document.documentElement.classList.remove('turns') }
+// while the page fades between light and dark everything takes its colours from there, a fade of its own on top would come late
+function turned() {
+  const root = document.documentElement, all = document.getAnimations()
+  for (const x of all) if (x.effect?.target !== root && /color|fill|stroke|shadow/.test(x.transitionProperty ?? '')) x.finish()
+  if (all.some(x => x.effect?.target === root)) requestAnimationFrame(turned)
+}
 effect(() => {
   const a = api()
   if (!a) return
   const root = document.documentElement, c = root.classList
-  // everything takes its colour from the page while that one fades, w/ a fade of its own on top it came late
-  if (c.contains('light') === !!a.dark) { c.add('turns'); requestAnimationFrame(turned) }
+  if (c.contains('light') === !!a.dark) requestAnimationFrame(turned)
   c.toggle('light', !a.dark)
   c.toggle('contrast', !!a.highContrast)
   const tint = (a.signalColors ?? []).find(x => x.name === a.signalColor)
