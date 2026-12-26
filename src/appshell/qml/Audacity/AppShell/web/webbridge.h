@@ -26,7 +26,8 @@ public:
 
     explicit SignalRelay(Handler handler, QObject* parent = nullptr);
 
-    int listen(QObject* sender, int signalIndex);
+    void listen(QObject* sender, int signalIndex);
+    bool full() const;
     int qt_metacall(QMetaObject::Call call, int id, void** args) override;
 
 private:
@@ -94,9 +95,10 @@ private:
     void flush();
     void reset();
     void reconnect();
+    void addRelay();
 
-    SignalRelay* m_relay = nullptr;
-    QObject* m_watcher = nullptr; // owns the model connections, dropped as a whole on reload
+    SignalRelay* m_relay = nullptr; // the one that isn't full yet
+    QObject* m_watcher = nullptr; // owns the relays and the model connections, dropped as a whole on reload
     QVector<SlotInfo> m_slots;
 
     QHash<int, Entry> m_entries;

@@ -42,11 +42,15 @@ SignalRelay::SignalRelay(Handler handler, QObject* parent)
 {
 }
 
-int SignalRelay::listen(QObject* sender, int signalIndex)
+void SignalRelay::listen(QObject* sender, int signalIndex)
 {
-    const int slot = m_nextSlot++;
-    QMetaObject::connect(sender, signalIndex, this, QObject::staticMetaObject.methodCount() + slot, Qt::DirectConnection);
-    return slot;
+    QMetaObject::connect(sender, signalIndex, this, QObject::staticMetaObject.methodCount() + m_nextSlot++, Qt::DirectConnection);
+}
+
+bool SignalRelay::full() const
+{
+    //! NOTE qt keeps this number in 16 bits, past that it starts over and the signal lands on another object
+    return m_nextSlot >= 60000;
 }
 
 int SignalRelay::qt_metacall(QMetaObject::Call call, int id, void** args)
@@ -75,11 +79,16 @@ WebBridge::WebBridge(QObject* parent)
 void WebBridge::reconnect()
 {
     //! NOTE new receivers instead of disconnecting object by object, that took seconds w/ all the menus
-    delete m_relay;
     delete m_watcher;
     m_slots.clear();
-    m_relay = new SignalRelay([this](int slot, void** args) { onSignal(slot, args); }, this);
     m_watcher = new QObject(this);
+    addRelay();
+}
+
+void WebBridge::addRelay()
+{
+    const int first = m_slots.size();
+    m_relay = new SignalRelay([this, first](int slot, void** args) { onSignal(first + slot, args); }, m_watcher);
 }
 
 bool WebBridge::ready() const
@@ -191,11 +200,11 @@ void WebBridge::describe(int id, QObject* object)
             continue;
         }
 
-        const int slot = m_relay->listen(object, i);
-        if (m_slots.size() <= slot) {
-            m_slots.resize(slot + 1);
+        if (m_relay->full()) {
+            addRelay();
         }
-        m_slots[slot] = { id, i };
+        m_relay->listen(object, i);
+        m_slots.append({ id, i });
     }
 
     QJsonObject msg { { "t", "obj" }, { "id", id }, { "cls", QString::fromLatin1(meta->className()) }, { "p", props } };
