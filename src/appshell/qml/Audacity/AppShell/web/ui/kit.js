@@ -383,6 +383,14 @@ export const settled = el => Promise.allSettled(el.getAnimations({ subtree: true
 // where a card shows a part of itself, and how far it has to move for that
 const along = (mid, size, full) => { if (size >= full) return [mid - full / 2, 0]; const at = mid - size / 2, move = whole(Math.min(0, at) + Math.max(0, at + size - full)); return [move, Math.max(0, at - move)] }
 
+// what swings past its place near the edge of the window only leans against it, half of the gap at most, or it would be cut off out there. free is
+// how close to the edge its sides are anyway, where it rests and where it comes from
+const GAP = 10
+export function within(n, W, H, free) {
+  const lean = (v, end, own) => { const line = Math.max(end - GAP, own), over = v - line, room = Math.max(0, end - line) / 2; return over <= 0 ? v : room ? line + room * (1 - Math.exp(-over / room)) : line }
+  return { l: -lean(-n.l, 0, -free.l), t: -lean(-n.t, 0, -free.t), r: lean(n.r, W, free.r), b: lean(n.b, H, free.b) }
+}
+
 // ---- a card that grows out of a ball and goes back into one, it keeps its speed when it turns around
 export function bloom(el, from) {
   const own = getComputedStyle(el).backgroundColor, round = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 22
@@ -402,10 +410,13 @@ export function bloom(el, from) {
   const rest = () => { if (!kept) return; for (const p of ['transform', 'clipPath', 'backgroundColor', 'borderRadius', 'willChange']) el.style[p] = ''; Object.assign(el.style, kept); kept = el.$box = el.$land = null }
   const s = spring({ x: from.x, y: from.y, w: d, h: d }, draw)
   function draw(n) {
-    const W = r.width, H = r.height, w = Math.max(4, n.w), t = Math.max(4, n.h)
-    const p = clamp((w - d) / (full.width - d || 1), 0, 1), corner = Math.min(w, t) / 2 * (1 - p) + round * p
+    const W = r.width, H = r.height, at = goal ?? from
+    const e = within({ l: n.x - n.w / 2, t: n.y - n.h / 2, r: n.x + n.w / 2, b: n.y + n.h / 2 }, innerWidth, innerHeight,
+      { l: Math.min(full.left, at.x - d / 2), t: Math.min(full.top, at.y - d / 2), r: Math.max(full.right, at.x + d / 2), b: Math.max(full.bottom, at.y + d / 2) })
+    const w = Math.max(4, e.r - e.l), t = Math.max(4, e.b - e.t)
+    const p = clamp((n.w - d) / (full.width - d || 1), 0, 1), corner = Math.min(w, t) / 2 * (1 - p) + round * p
     // what is inside stays where it will be, the card only shows more of it, and moves when that isn't enough
-    const [mx, left] = along(n.x - r.left, w, W), [my, top] = along(n.y - r.top, t, H)
+    const [mx, left] = along((e.l + e.r) / 2 - r.left, w, W), [my, top] = along((e.t + e.b) / 2 - r.top, t, H)
     el.style.transform = `translate(${mx}px,${my}px) scale(${Math.max(1, w / W)},${Math.max(1, t / H)})`
     el.style.clipPath = `inset(${top}px ${Math.max(0, W - w - left)}px ${Math.max(0, H - t - top)}px ${left}px round ${corner}px)`
     // grown it has its own colour again, light and dark may change while it still swings
@@ -628,8 +639,9 @@ function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
     cover.$inks = [[cover, anchor], ...[...cover.querySelectorAll(':not(svg *)')].map((x, i) => [x, own[i]])]
     layer().append(cover)
   }
-  function draw(n, speed) {
+  function draw(raw, speed) {
     if (end) follow()
+    const rests = boxOf(el), n = { ...raw, ...within(raw, innerWidth, innerHeight, { l: Math.min(rests.left, home.l), t: Math.min(rests.top, home.t), r: Math.max(rests.right, home.r), b: Math.max(rests.bottom, home.b) }) }
     const W = R.width, H = R.height, w = Math.max(6, n.r - n.l), t = Math.max(6, n.b - n.t), p = n.p / 100, q = clamp(p, 0, 1)
     const [mx, left] = along((n.l + n.r) / 2 - R.left, w, W), [my, top] = along((n.t + n.b) / 2 - R.top, t, H), sx = Math.max(1, w / W), sy = Math.max(1, t / H)
     st.transform = `translate(${mx}px,${my}px) scale(${sx},${sy})`
@@ -670,7 +682,7 @@ function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
       for (const [x, real] of cover.$inks) if (real?.isConnected) x.style.color = getComputedStyle(real).color
     }
     // the box itself only comes back when there is nothing left to see of the change
-    if (end && EDGES.every(e => Math.abs(n[e] - goal[e]) < (over ? .15 : 5) && (!over || Math.abs(speed?.[e] ?? 0) < 8)) && n.p < (over ? .5 : 6)) { const f = end; end = null; s.stop(); f({ ...n }) }
+    if (end && EDGES.every(e => Math.abs(raw[e] - goal[e]) < (over ? .15 : 5) && (!over || Math.abs(speed?.[e] ?? 0) < 8)) && n.p < (over ? .5 : 6)) { const f = end; end = null; s.stop(); f({ ...raw }) }
   }
   // what it goes back to may move or change its width meanwhile
   function follow() {
