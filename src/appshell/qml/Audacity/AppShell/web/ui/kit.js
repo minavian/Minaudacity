@@ -537,11 +537,11 @@ function tone(el, pressed) {
   return `rgb(${all.reduceRight((under, c) => under ? under.map((v, i) => v + (c[i] - v) * c[3]) : c.slice(0, 3), null)?.map(v => v.toFixed(2)).join(' ') ?? '0 0 0'})`
 }
 // a copy of what is written on it, so the card can pass under it
-const WRITTEN = ['color', 'font', 'letterSpacing', 'webkitTextStrokeWidth', 'textDecorationLine', 'opacity', 'margin']
+const WRITTEN = ['color', 'font', 'letterSpacing', 'textDecorationLine', 'opacity', 'margin']
 export function copyOf(el) {
   const c = getComputedStyle(el), lid = el.cloneNode(true), kids = [...lid.querySelectorAll(':not(svg *)')]
   ;[...el.querySelectorAll(':not(svg *)')].forEach((x, i) => { const s = getComputedStyle(x); for (const k of WRITTEN) kids[i].style[k] = s[k]; if (s.display === 'none') kids[i].style.display = 'none' })
-  for (const k of ['color', 'font', 'letterSpacing', 'webkitTextStrokeWidth', 'display', 'alignItems', 'justifyContent', 'gap', 'padding', 'textAlign', 'whiteSpace', 'borderRadius']) lid.style[k] = c[k]
+  for (const k of ['color', 'font', 'letterSpacing', 'display', 'alignItems', 'justifyContent', 'gap', 'padding', 'textAlign', 'whiteSpace', 'borderRadius']) lid.style[k] = c[k]
   Object.assign(lid.style, { position: 'fixed', margin: 0, minWidth: 0, maxWidth: 'none', opacity: 1, background: 'none', boxShadow: 'none', transition: 'none', transform: 'none', pointerEvents: 'none' })
   lid.inert = true
   lid.setAttribute('aria-hidden', 'true')
@@ -666,8 +666,8 @@ function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
       if (cover.$word) cover.$word.style.opacity = clamp((1.5 - off) / .8, 0, 1)
       for (const x of cover.$rest) x.style.opacity = clamp(1 - q * 2.8, 0, 1)
       for (const [x, real] of cover.$icons) if (real) x.style.transform = getComputedStyle(real).transform
-      // the real one changes its color and weight meanwhile, it jumped when the copy went
-      for (const [x, real] of cover.$inks) if (real?.isConnected) { const now = getComputedStyle(real); x.style.color = now.color; x.style.webkitTextStrokeWidth = now.webkitTextStrokeWidth }
+      // the real one changes its color meanwhile, it jumped when the copy went
+      for (const [x, real] of cover.$inks) if (real?.isConnected) x.style.color = getComputedStyle(real).color
     }
     // the box itself only comes back when there is nothing left to see of the change
     if (end && EDGES.every(e => Math.abs(n[e] - goal[e]) < (over ? .15 : 5) && (!over || Math.abs(speed?.[e] ?? 0) < 8)) && n.p < (over ? .5 : 6)) { const f = end; end = null; s.stop(); f({ ...n }) }
