@@ -1,11 +1,12 @@
-import { engine, effect, signal, untracked, animate } from './core.js'
+import { engine, effect, signal, untracked, animate, emitPage } from './core.js'
 
-// a newer version on github
+// what comes from outside: a newer version, and where to write when something is wrong
 // Owner: Mina Vian
 
 // goes up w/ every release, also in Minaudacity.iss
 export const VERSION = '1.0.8'
 
+const ISSUES = 'https://github.com/minavian/Minaudacity/issues'
 const up = () => engine('update')
 const is = (...states) => states.includes(up()?.state)
 // what an answer from before says would be old by the time the menu opens again
@@ -56,3 +57,5 @@ export function updates() {
     }
   }
 }
+
+export const report = () => ({ title: 'Report a problem', enabled: true, run: () => emitPage('url.open', ISSUES) })

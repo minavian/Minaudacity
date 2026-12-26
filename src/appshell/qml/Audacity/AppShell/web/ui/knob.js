@@ -5,7 +5,7 @@ import { action, dispatch, does } from './actions.js'
 import { tints } from './form.js'
 import { quickExport, sheetOpen } from './sheets.js'
 import { tune, tuning } from './tune.js'
-import { news, updates } from './update.js'
+import { news, updates, report } from './update.js'
 
 // the one round button of the window, a tap opens everything, sliding it moves the window:
 // down puts it away, up against the top edge makes it big, a hard pull down tears it off and closes
@@ -243,7 +243,7 @@ export function knob(pickMenu) {
         { title: 'All tools', enabled: true, subitems: untracked(() => (engine('menu')?.items ?? []).filter(i => i?.id)) }] : []),
       does('Preferences', 'preference-dialog', { enabled: true }),
       { title: plain ? 'Advanced mode' : 'Simple mode', enabled: true, run: () => api().$put('simple', !plain) }, '-',
-      updates(),
+      updates(), report(),
       { node: h('div.colors', tints(), light) },
       { node: h('p.by', 'Made simple by ', mina()) }
     ], ball, {
