@@ -1,22 +1,107 @@
-# Minaudacity
+<p align="center">
+  <a href="https://minaudacity.minavian.com">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.svg">
+      <img src="docs/readme/banner-light.svg" alt="Minaudacity" width="100%">
+    </picture>
+  </a>
+</p>
 
-Minaudacity is a free sound editor for Windows 11. It is a modified version of [Audacity](https://www.audacityteam.org) 4.0.2 by Mina Vian.
+<p align="center">
+  <b>Audacity, modified to start with one button.</b><br>
+  Record, cut, save. Free and open source, for Windows 11.
+</p>
 
-It starts in **simple mode**. There is one record button, or you drop a sound file in. Then you cut out what you don't want and export the rest. Amplify, equalizer, noise reduction and pitch are one simple control at the bottom of the window.
+<p align="center">
+  <a href="https://github.com/minavian/Minaudacity/releases/latest/download/Minaudacity-Setup.exe"><img src="docs/readme/download.svg" alt="Download for Windows 11" height="52"></a>
+  &nbsp;
+  <a href="https://minaudacity.minavian.com"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/try-dark.svg"><img src="docs/readme/try-light.svg" alt="Try it in your browser" height="52"></picture></a>
+</p>
 
-**Advanced mode** is all of Audacity, with its menus, its tools and its effects. You can switch between the two at any time. Both have a new look, but the part that records and changes your sound is still Audacity's.
+<p align="center">
+  <a href="https://github.com/minavian/Minaudacity/releases/latest"><img src="https://img.shields.io/github/v/release/minavian/Minaudacity?label=version&amp;labelColor=272724&amp;color=ffa9c6" alt="Latest version"></a>
+  <a href="LICENSE.txt"><img src="https://img.shields.io/badge/license-GPL_3-ffa9c6?labelColor=272724" alt="License: GPL 3"></a>
+  <a href="https://www.audacityteam.org"><img src="https://img.shields.io/badge/made_from-Audacity_4.0.2-ffa9c6?labelColor=272724" alt="Made from Audacity 4.0.2"></a>
+</p>
 
-You can try it in your browser first, at [minaudacity.minavian.com](https://minaudacity.minavian.com).
+<br>
 
-## Get it
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/demo-dark.webp">
+    <img src="docs/readme/demo-light.webp" alt="A sound file is dropped into Minaudacity, a part of it is cut out, and the rest is made louder" width="820">
+  </picture>
+</p>
 
-**[Download Minaudacity for Windows 11](https://github.com/minavian/Minaudacity/releases/latest/download/Minaudacity-Setup.exe)** (free, about 40 MB)
+<br>
 
-- The installer is not signed, so Windows may ask once if you want to run it. Press "More info", then "Run anyway".
-- You don't need admin rights.
-- The window is drawn by Microsoft's WebView2, which Windows 11 normally has already. If your PC lacks it, the installer downloads it from Microsoft, so that PC needs internet while installing.
+## Simple mode
 
-## Build it on Windows
+Minaudacity opens with one record button and nothing else. Press it, or drop a sound file in. Everything you need next shows up when you need it.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cut-dark.webp"><img src="docs/readme/cut-light.webp" alt="A part of a sound is selected in pink"></picture>
+      <h3>Cut what you don't want</h3>
+      <p>Drag over a part and press Delete, and the gap closes. Backspace leaves the gap.</p>
+    </td>
+    <td width="50%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/effects-dark.webp"><img src="docs/readme/effects-light.webp" alt="The Effects list with Amplify, EQ, Noise reduction and Pitch"></picture>
+      <h3>Four effects that matter</h3>
+      <p>Amplify, EQ, noise reduction and pitch. Every other effect is one step further.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/eq-dark.webp"><img src="docs/readme/eq-light.webp" alt="The equalizer, drawn as the sound itself from deep to high"></picture>
+      <h3>See what you change</h3>
+      <p>The equalizer is your sound, from deep to high. Pull a part of it up or down.</p>
+    </td>
+    <td width="50%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/export-dark.webp"><img src="docs/readme/export-light.webp" alt="The panel to export, with a file name and the formats WAV, MP3, FLAC, OGG and M4A"></picture>
+      <h3>Export in a few seconds</h3>
+      <p>Type a name, pick WAV, MP3, FLAC, OGG or M4A, done. It asks before it overwrites anything.</p>
+    </td>
+  </tr>
+</table>
+
+It comes in light and dark, in four colors.
+
+## Advanced mode
+
+All of Audacity, with its menus, its tools and its effects, in the same new look. You can switch between the two at any time.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/advanced-dark.webp">
+    <img src="docs/readme/advanced-light.webp" alt="Advanced mode with three tracks, their volume controls, the timeline and the tools" width="100%">
+  </picture>
+</p>
+
+The part that records and changes your sound is still Audacity's. Minaudacity opens Audacity 4 projects. An Audacity 3 project is saved as a new one first, so the old one stays.
+
+## Install
+
+1. **[Download the installer](https://github.com/minavian/Minaudacity/releases/latest/download/Minaudacity-Setup.exe)**, about 40 MB.
+2. Open it. It isn't signed, so Windows may ask once if you want to run it. Press "More info", then "Run anyway".
+3. Press Install. You don't need admin rights.
+
+An Audacity you already have stays the way it is, Minaudacity keeps its own settings.
+
+### Good to know
+
+- **System:** Windows 11 on a 64-bit Intel or AMD PC. It isn't tested on ARM.
+- **M4A files** need FFmpeg, to open and to export, the same as in Audacity. The app shows you where to get it.
+- **WebView2** draws the window. Windows 11 normally has it, and if yours doesn't, the installer gets it from Microsoft.
+- **Updates:** the app doesn't look for them. New versions are on the [releases page](https://github.com/minavian/Minaudacity/releases).
+
+## Build it yourself
+
+<details>
+<summary><b>The app</b></summary>
+
+<br>
 
 You need:
 
@@ -36,7 +121,12 @@ cmake --install build/release
 
 The first `cmake` line downloads the other libraries, so it needs internet. When all of it is done, the app is `build/release/install/bin/Minaudacity4.exe`.
 
-## Make the installer
+</details>
+
+<details>
+<summary><b>The installer</b></summary>
+
+<br>
 
 Build the app as above first, into the same folders. You also need [Inno Setup 6](https://jrsoftware.org/isdl.php). Version 6.7.3 works.
 
@@ -49,30 +139,20 @@ ISCC.exe buildscripts\packaging\Windows\Installer\Minaudacity.iss
 
 The first line makes the window people see, the second makes `build/installer/Minaudacity-Setup.exe`.
 
-## License and names
+</details>
 
-Minaudacity is under the GNU General Public License version 3, the same as Audacity. The full text is in [LICENSE.txt](LICENSE.txt). There is no warranty.
+## Thank you, Audacity
 
-It was first changed on 2026-12-23. It is not made, reviewed or endorsed by the Audacity Team. Audacity is a registered trademark of its owner. [NOTICE.md](NOTICE.md) says what is different, where the code came from and how it is licensed.
+Minaudacity is a modified version of [Audacity](https://www.audacityteam.org) 4.0.2, first changed on 2026-12-23. Audacity is made by the Audacity Team, Muse Group and many contributors. Dominic Mazzoni and Roger Dannenberg started it in 1999. Its own readme is in [README-AUDACITY.md](README-AUDACITY.md).
 
-Please don't send bug reports about Minaudacity to the Audacity project.
-
-Everything below is the original Audacity readme.
-
----
-
-# Audacity
-
-[![Coverage](https://s3.us-east-1.amazonaws.com/extensions.musescore.org/test/code_coverage/au_coverage_badge.svg)](https://github.com/audacity/audacity/actions/workflows/au4_check_unit_tests.yml)
-
-[**Audacity**](https://www.audacityteam.org) is an easy-to-use, multi-track audio editor and recorder for Windows, macOS, GNU/Linux and other operating systems. More info can be found on https://www.audacityteam.org
-
-## This repository is currently undergoing major structural change.
-
-We're currently working on Audacity 4, which means an entirely new UI and also refactorings aplenty. As such, the `master` branch is currently not particularly friendly to new contributors. It is still possible to submit patches to Audacity 3.x; make sure you branch off `audacity3` if you choose to do so. Build instructions for 3.x can be found [here](https://github.com/audacity/audacity/blob/release-3.7.0/BUILDING.md); build instructions for Audacity 4 can be found [here](https://github.com/audacity/audacity/blob/master/BUILDING.md).
-
-You can stay updated with our efforts on [YouTube](https://youtube.com/@audacity), [Discord](https://discord.gg/audacity) and [our blog](https://audacityteam.org/blog).
+Minaudacity is not made, reviewed or endorsed by the Audacity Team or Muse Group, so please don't send them bug reports about it. [Report them here](https://github.com/minavian/Minaudacity/issues) instead.
 
 ## License
 
-Audacity is open source software licensed GPLv3. Most code files are GPLv2-or-later, with the notable exceptions being `/au3/lib-src` (which contains third party libraries), as well as VST3-related code. Documentation is licensed CC-by 3.0 unless otherwise noted. Details can be found in the [license file](LICENSE.txt).
+[GNU General Public License version 3](LICENSE.txt), the same as Audacity. There is no warranty. [NOTICE.md](NOTICE.md) says what is different, where the code came from and how it is licensed.
+
+<sub>Audacity® is a registered trademark of MuseCY SM Ltd. (Muse Group). Windows is a trademark of the Microsoft group of companies.</sub>
+
+<br>
+
+<p align="center">Made simple by <a href="https://minavian.com"><b>Mina Vian</b></a> :3</p>
