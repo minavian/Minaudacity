@@ -37,7 +37,7 @@
 
 ## Simple mode
 
-Minaudacity opens with one record button and nothing else. Press it, or drop a sound file in. Everything you need next shows up when you need it.
+Minaudacity is a simpler version of Audacity for Windows 11. It opens with one record button and nothing else. Press it, or drop a sound file in. Everything you need next shows up when you need it.
 
 <table>
   <tr>
@@ -67,6 +67,8 @@ Minaudacity opens with one record button and nothing else. Press it, or drop a s
 </table>
 
 It comes in light and dark, in four colors.
+
+New to it? [Is there a simpler version of Audacity?](https://minaudacity.minavian.com/audacity-alternative) puts it next to Audacity, Ocenaudio and Sound Recorder, and [this](https://minaudacity.minavian.com/record-and-cut-audio) shows how to record and cut audio on Windows 11.
 
 ## Advanced mode
 
