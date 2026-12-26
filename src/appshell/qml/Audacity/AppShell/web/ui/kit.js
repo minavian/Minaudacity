@@ -973,14 +973,14 @@ export function popup(el, at, { side = 'start', onclose, dispose, level = 0, ent
       el.style.pointerEvents = 'none'
       el.dataset.gone = ''
       for (const m of covered) m.classList.remove('under', 'hushed')
+      // a list still on its way back into a box in here stayed floating there, the box was gone first
+      for (const g of [...leaving]) if (g.anchor && el.contains(g.anchor)) g.fade()
       const gone = () => el.remove(), free = () => { if (over) hold(anchor, false) }
+      const fade = () => { morph.quit(); free(); animate(el, [{ opacity: 0 }], 110, { fill: 'forwards' }).finished.then(gone, gone) }
       if (leave) leave(el, gone)
-      else if (swept) {
-        morph.quit()
-        free()
-        animate(el, [{ opacity: 0 }], 110, { fill: 'forwards' }).finished.then(gone, gone)
-      } else {
-        const g = { anchor, level, side, el, morph, fresh: true, kill() { leaving.delete(g); morph.quit(); free(); el.style.visibility = 'hidden'; queueMicrotask(gone) } }
+      else if (swept) fade()
+      else {
+        const g = { anchor, level, side, el, morph, fresh: true, fade() { leaving.delete(g); fade() }, kill() { leaving.delete(g); morph.quit(); free(); el.style.visibility = 'hidden'; queueMicrotask(gone) } }
         const chosen = over ? el.$chosen : null
         leaving.add(g)
         queueMicrotask(() => { g.fresh = false })
