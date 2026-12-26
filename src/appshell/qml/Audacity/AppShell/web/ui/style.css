@@ -6,6 +6,8 @@
 @property --ink2 { syntax: '<color>'; inherits: true; initial-value: #aba9a2 }
 @property --ink3 { syntax: '<color>'; inherits: true; initial-value: #85837c }
 @property --signal { syntax: '<color>'; inherits: true; initial-value: #ffa9c6 }
+@property --pastel { syntax: '<color>'; inherits: true; initial-value: #ffa9c6 }
+@property --deep { syntax: '<color>'; inherits: true; initial-value: #e26a95 }
 
 :root {
   --ground: #121211; --stage: #1c1c1a; --raise: #272724; --ink: #f4f3f0; --ink2: #aba9a2; --ink3: #85837c;
@@ -23,7 +25,7 @@
   --text: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   color-scheme: dark;
-  transition: --ground var(--slow), --stage var(--slow), --raise var(--slow), --ink var(--slow), --ink2 var(--slow), --ink3 var(--slow), --signal var(--slow);
+  transition: --ground var(--slow), --stage var(--slow), --raise var(--slow), --ink var(--slow), --ink2 var(--slow), --ink3 var(--slow), --signal var(--slow), --pastel var(--dye, 0ms), --deep var(--dye, 0ms);
 }
 :root.light {
   --ground: #eeece7; --stage: #fcfbf9; --raise: #ffffff; --ink: #161615; --ink2: #5a5853; --ink3: #76746d; --signal: var(--deep);

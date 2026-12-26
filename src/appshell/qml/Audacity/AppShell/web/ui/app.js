@@ -202,15 +202,22 @@ function turned() {
   for (const x of all) if (x.effect?.target !== root && /color|fill|stroke|shadow/.test(x.transitionProperty ?? '')) x.finish()
   if (all.some(x => x.effect?.target === root)) requestAnimationFrame(turned)
 }
+let dyed = ''
 effect(() => {
   const a = api()
   if (!a) return
   const root = document.documentElement, c = root.classList
-  if (c.contains('light') === !!a.dark) requestAnimationFrame(turned)
+  const tint = (a.signalColors ?? []).find(x => x.name === a.signalColor)
+  if (c.contains('light') === !!a.dark || (dyed && tint && tint.pastel !== dyed)) requestAnimationFrame(turned)
   c.toggle('light', !a.dark)
   c.toggle('contrast', !!a.highContrast)
-  const tint = (a.signalColors ?? []).find(x => x.name === a.signalColor)
-  if (tint) { document.documentElement.style.setProperty('--pastel', tint.pastel); document.documentElement.style.setProperty('--deep', tint.deep) }
+  if (tint) {
+    root.style.setProperty('--pastel', tint.pastel)
+    root.style.setProperty('--deep', tint.deep)
+    // the first one is just there, only a newly picked one fades
+    if (!dyed) requestAnimationFrame(() => requestAnimationFrame(() => root.style.setProperty('--dye', 'var(--slow)')))
+    dyed = tint.pastel
+  }
   // windows default looks better in its newer cut
   const own = a.fontFamily && !/^Segoe UI( Variable.*)?$/.test(a.fontFamily) ? JSON.stringify(a.fontFamily) + ', ' : ''
   document.documentElement.style.setProperty('--snug', own ? .6 : 1)
