@@ -54,6 +54,8 @@ public:
     QString pixels() const;
     double ratio() const;
     bool shown() const;
+    Q_INVOKABLE void wake();
+    Q_INVOKABLE void reveal();
 
     QString error() const;
 

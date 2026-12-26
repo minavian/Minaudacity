@@ -221,7 +221,7 @@ function turned() {
   for (const x of all) if (x.effect?.target !== root && /color|fill|stroke|shadow/.test(x.transitionProperty ?? '')) x.finish()
   if (all.some(x => x.effect?.target === root)) requestAnimationFrame(turned)
 }
-let dyed = ''
+let dyed = '', dressed = false
 effect(() => {
   const a = api()
   if (!a) return
@@ -233,9 +233,16 @@ effect(() => {
   if (tint) {
     root.style.setProperty('--pastel', tint.pastel)
     root.style.setProperty('--deep', tint.deep)
-    // the first one is just there, only a newly picked one fades
-    if (!dyed) requestAnimationFrame(() => requestAnimationFrame(() => root.style.setProperty('--dye', 'var(--slow)')))
     dyed = tint.pastel
+  }
+  // the first look is just there, only what is changed after it fades, in light mode it came up out of the dark every time
+  if (!dressed) {
+    dressed = true
+    emitPage('page.dressed')
+    // a few pictures later the first one is surely on the screen
+    let n = 0
+    const next = () => { if (++n === 2) root.style.setProperty('--dye', 'var(--slow)'); n < 6 ? requestAnimationFrame(next) : emitPage('page.drawn') }
+    requestAnimationFrame(next)
   }
   // windows default looks better in its newer cut
   const own = a.fontFamily && !/^Segoe UI( Variable.*)?$/.test(a.fontFamily) ? JSON.stringify(a.fontFamily) + ', ' : ''

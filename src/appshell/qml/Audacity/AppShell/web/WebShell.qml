@@ -169,6 +169,12 @@ Item {
             case "page.open":
                 api.launcher.open(data)
                 break
+            case "page.dressed":
+                webView.wake()
+                break
+            case "page.drawn":
+                webView.reveal()
+                break
             case "page.canvasFocus":
                 if (projectLoader.item) {
                     projectLoader.item.focusTracks()

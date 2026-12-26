@@ -11,6 +11,7 @@ const MOVE = [40, 270], CALM = [50, 260]      // both waves to the middle, and d
 const RIPPLE = [.55, 1.3, 26]                 // how deep, a hill is 2 pi times 1.3 strokes long and passes in 2 pi times 26 ms
 const LINE = .8       // as thick as silence in waves.js
 const END = 1115, HOME = 1.75                 // all of it, and how much faster it goes back
+const WHOLE = SLIT + CALM[0] + CALM[1], WRITE = .86     // after this long a stroke of a letter lies in the line, and how quick the button writes one
 // from FLAT on it's one thin line and the sound area draws it itself. then what comes out of it, each w/ its start and its time:
 // the sound area opens up, the playhead grows, the recording opens, the rest of the line is drawn in, it gets the colour of the wave
 const FLAT = 545, OPEN = [485, 460], HEAD = [550, 440], WAVE = [550, 360], PULL = [640, 470], TINT = [545, 260]
@@ -27,11 +28,15 @@ function zip({ page, say, from, line, show }) {
   canvas.className = 'hush'
   canvas.setAttribute('aria-hidden', 'true')
   let kept = null, now = 0, speed = 0, to = 0, frame = 0, last = 0, given = false
+  // while it's written every stroke has a time of its own, Infinity is not written yet
+  let held = null, back = 0, beat = 0, writing = null
+
+  const colors = () => ({ color: getComputedStyle(say).color, ground: getComputedStyle(document.documentElement).getPropertyValue('--ground') })
 
   // ---- the letters as they stand on the page, and every upright stroke they are made of
   function take() {
     const box = page.getBoundingClientRect(), k = box.width / page.offsetWidth || 1, dpr = devicePixelRatio || 1
-    const style = getComputedStyle(say), color = style.color, ground = getComputedStyle(document.documentElement).getPropertyValue('--ground'), words = [...say.querySelectorAll('.word')], size = parseFloat(style.fontSize)
+    const style = getComputedStyle(say), { color, ground } = colors(), words = [...say.querySelectorAll('.word')], size = parseFloat(style.fontSize)
     const L = line(), at = from(), key = [page.offsetWidth, page.offsetHeight, say.offsetWidth, dpr, L.y, L.x0, style.font, style.letterSpacing].join()
     if (kept?.key === key) return Object.assign(kept, { color, ground })
     // an empty box stands on the baseline
@@ -112,6 +117,9 @@ function zip({ page, say, from, line, show }) {
 
   const moment = t => ({ open: calms(t - OPEN[0], OPEN[1]), head: calms(t - HEAD[0], HEAD[1]), wave: calms(t - WAVE[0], WAVE[1]), reach: t < FLAT ? 0 : 1 - calms(t - PULL[0], PULL[1]), tint: calms(t - TINT[0], TINT[1]) })
 
+  // where a stroke is, 0 in its letter and WHOLE in the line. pressed they start one after the other from the button outwards, or go on from where they were
+  const clock = (row, i, t) => held?.[i] ? Math.max(t - row.late[i], held[i] + t - back) : t - row.late[i]
+
   function draw(t) {
     const { P, S, n, start, rows, W, H, y, line } = kept
     g.clearRect(0, 0, W, H)
@@ -120,11 +128,11 @@ function zip({ page, say, from, line, show }) {
     // the words themselves stay where they are at first, only the gaps are painted over them, so nobody sees a change
     const whole = t < kept.cut
     say.style.visibility = whole ? 'visible' : 'hidden'
-    if (t <= 0) return
+    if (t <= 0 && !held) return
     if (whole) {
       g.fillStyle = kept.ground
       for (const row of rows) for (let i = 0; i < n; ++i) {
-        const u = t - row.late[i], [a, b] = row.from[i]
+        const u = clock(row, i, t), [a, b] = row.from[i]
         if (u <= 0 || b < a) continue
         const x = start + i * P, gap = (P - S) / 2 * soft(u / SLIT)
         if (u >= SLIT) g.fillRect(x, a, P, b - a)
@@ -133,11 +141,11 @@ function zip({ page, say, from, line, show }) {
     }
     g.fillStyle = kept.color
     for (const [r, row] of rows.entries()) for (let i = 0; i < n; ++i) {
-      const u = t - row.late[i] - SLIT
-      if (u <= 0) continue
+      const u = clock(row, i, t) - SLIT
+      if (u <= 0 || u === Infinity) continue
       const ink = row.ink[i], fast = calms(u, FORM * .62), c = calms(u - CALM[0], CALM[1]), e = calms(u, FORM)
       // a ripple runs through it, away from the button
-      const h = mix(mix(row.near[i], row.wide[i], c) * (1 - e * RIPPLE[0] * (.5 - .5 * Math.cos(row.way[i] / RIPPLE[1] - t / RIPPLE[2]))), row.line[i], c)
+      const h = mix(mix(row.near[i], row.wide[i], c) * (1 - e * RIPPLE[0] * (.5 - .5 * Math.cos(row.way[i] / RIPPLE[1] - (t + beat) / RIPPLE[2]))), row.line[i], c)
       const mid = mix(row.mid, y, mix(calms(u - MOVE[0], MOVE[1]), 1, row.down[i])), x = start + (i + .5) * P
       // the second line gets thinner as it meets the first, so there is no step where they join
       const thin = r ? Math.max(clamp(Math.abs(mid - y) / (line * 3), 0, 1), clamp((h - line) / S, 0, 1)) : 1
@@ -161,22 +169,56 @@ function zip({ page, say, from, line, show }) {
     const goal = to ? 1 : -HOME
     speed += (goal - speed) * (1 - Math.exp(-dt / 45))
     now = clamp(now + speed * dt, 0, END)
-    if (to ? now >= END : now <= 0) return rest()
+    if (!to) back += HOME * dt
+    if (to ? now >= END : now <= 0 && (!held || back > WHOLE)) return rest()
     draw(now)
     show(moment(now), true)
     frame = requestAnimationFrame(step)
   }
   function rest() {
     cancelAnimationFrame(frame)
-    frame = speed = 0
+    frame = speed = back = beat = 0
+    held = writing = null
+    page.classList.remove('writes')
     now = to ? END : 0
     canvas.style.display = 'none'
     say.style.visibility = to ? 'hidden' : ''
     show(to ? { open: 1, head: 1, wave: 1, reach: 0, tint: 1 } : { open: 0, head: 0, wave: 0, reach: 0, tint: 0 }, false)
   }
 
+  // the first look, the button writes the words. tip(s) is how far it has come after s more seconds, the line comes out behind it
+  // and swells into the letters, a ripple runs through them
+  function write(tip, then) {
+    take()
+    held = new Float32Array(kept.n).fill(Infinity)
+    writing = { tip, then, edge: -1e9 }
+    page.classList.add('writes')
+    canvas.style.display = 'block'
+    last = performance.now()
+    draw(0)
+    frame = requestAnimationFrame(writes)
+  }
+  function writes(time) {
+    const { P, n, start } = kept, dt = clamp(time - last, .5, 34), was = writing.edge, edge = Math.max(was, writing.tip(dt / 1000) * (devicePixelRatio || 1))
+    last = time
+    let left = false
+    for (let i = 0; i < n; ++i) {
+      const x = start + i * P
+      // passed somewhere between two pictures
+      if (held[i] === Infinity) { if (x <= edge) held[i] = WHOLE - (edge - x) / (edge - was) * dt * WRITE }
+      else held[i] = Math.max(0, held[i] - dt * WRITE)
+      left ||= held[i] > 0
+    }
+    beat -= dt / 2
+    Object.assign(kept, colors())
+    if (!left) { const { then } = writing; rest(); return then?.() }
+    draw(0)
+    frame = requestAnimationFrame(writes)
+  }
+
   return {
-    canvas,
+    canvas, write,
+    get writes() { return !!writing },
     // the sound area has drawn the line, in the same frame it goes here
     given() { given = true; if (kept) g.clearRect(0, 0, kept.W, kept.H) },
     // looks at the letters while nothing moves, so the press costs nothing
@@ -187,6 +229,14 @@ function zip({ page, say, from, line, show }) {
       for (const a of comes()) a.finish()
       take()
       canvas.style.display = 'block'
+      // pressed before it was done, what isn't there yet is a line at once
+      if (writing) {
+        cancelAnimationFrame(frame)
+        frame = 0
+        writing = null
+        page.classList.remove('writes')
+        held = held.length === kept.n ? held.map(v => v === Infinity ? WHOLE : v) : null
+      }
       if (frame) return
       speed = on ? 1 : -HOME
       last = performance.now()
@@ -201,6 +251,7 @@ function zip({ page, say, from, line, show }) {
 
 const BASE = 200                              // as wide as the button is drawn
 const PACE = { x: 12.5, y: 10.5, s: 10.5 }    // per second, to the side it is a bit quicker, that bends its way
+const TIP = .07, OUT = -24                    // as small as it is while it writes, and where it comes from, just outside the window
 export function hush({ page, floor, dock, orb, fall, spin, disc, say, slot, others, head, hooks, landed, place, centre, rest, lies }) {
   const words = zip({ page, say, from: () => centre(slot), line, show })
   dock.before(words.canvas)
@@ -269,10 +320,31 @@ export function hush({ page, floor, dock, orb, fall, spin, disc, say, slot, othe
       } else for (const x of others) animate(x, [{ opacity: 1, filter: 'blur(0)' }, { opacity: 0, filter: 'blur(5px)' }], 160)
     },
     // files are held over it, on its way home it writes to the end at once
-    held() { words.set(false) },
+    held() { if (words.writes) put(place(false)); words.set(false) },
+    // the button runs in along the line the words come out of, writes them, and is their last one. same as on the website
     enter() {
-      ;[...say.querySelectorAll('.word')].forEach((w, i) => animate(w, [{ opacity: 0, transform: 'translateY(.5em)' }, { opacity: 1, transform: 'none' }], 640, { delay: 40 + i * 60, fill: 'backwards' }))
-      animate(spin, [{ opacity: 0, transform: 'scale(.2)' }, { opacity: 1, transform: 'scale(1.12)', offset: .62 }, { opacity: 1, transform: 'none' }], 720, { delay: 330, fill: 'backwards' }).finished.then(words.ready, () => {})
+      const end = place(false), y = line().y
+      let t = 0, x = OUT, edge = OUT, top = 0, there = false
+      put({ x, y, s: TIP })
+      fall.classList.add('flies')
+      words.write(dt => {
+        // it starts and arrives softly, on the line first, from half way on it goes to its place and grows
+        t += dt
+        const w = 7.2 * t, k = 1 - (1 + w + w * w / 2) * Math.exp(-w), was = x, old = { ...now }
+        x = mix(OUT, end.x, k)
+        top = Math.max(top, (x - was) / dt)
+        if (!there) {
+          there = k > .9995
+          put(there ? end : { x, y: mix(y, end.y, soft((k - .5) / .5)), s: mix(TIP, end.s, soft((k - .4) / .6)) })
+          if (!there) {
+            fall.classList.add('flies')
+            // pressed now it goes on from here w/o a stop
+            for (const n in now) speed[n] = (now[n] - old[n]) / dt
+          }
+        }
+        // past the button the writing goes on by itself, as quick as it was
+        return edge = Math.max(x, k > .4 ? edge + top * .92 * dt : OUT)
+      }, words.ready)
     },
     stop() {
       cancelAnimationFrame(wing)

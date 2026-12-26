@@ -30,7 +30,7 @@
   --text: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   color-scheme: dark;
-  transition: --ground var(--slow), --stage var(--slow), --raise var(--slow), --ink var(--slow), --ink2 var(--slow), --ink3 var(--slow), --signal var(--slow), --pastel var(--dye, 0ms), --deep var(--dye, 0ms);
+  transition: --ground var(--dye, 0ms), --stage var(--dye, 0ms), --raise var(--dye, 0ms), --ink var(--dye, 0ms), --ink2 var(--dye, 0ms), --ink3 var(--dye, 0ms), --signal var(--dye, 0ms), --pastel var(--dye, 0ms), --deep var(--dye, 0ms);
 }
 :root.light {
   --ground: #eeece7; --stage: #fcfbf9; --raise: #ffffff; --ink: #161615; --ink2: #5a5853; --ink3: #76746d; --signal: var(--deep);
@@ -480,8 +480,8 @@ input.typing::selection { background: transparent; color: transparent }
 .say .word { display: inline-block }
 /* the button hands its weight to the words next to it, thin again right when it's pressed, the start draws them thin */
 .say .low { transition: --fat calc(var(--slow) * 1.1) var(--ease) }
-.simple:not(.up):has(.disc:hover) .low { --fat: .019em }
-.simple:not(.up):has(.disc:hover:active) .low { --fat: 0px; transition: --fat 70ms linear }
+.simple:not(.up, .writes):has(.disc:hover) .low { --fat: .019em }
+.simple:not(.up, .writes):has(.disc:hover:active) .low { --fat: 0px; transition: --fat 70ms linear }
 .say .slot { display: inline-block; width: .7em; height: .7em; margin-left: .2em; vertical-align: -.09em }
 /* never on top of the sentence, a wide window has big letters */
 .say.go { top: min(25%, 47% - 1.62em) }

@@ -15,6 +15,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QQuickWindow>
+#include <QTimer>
 #include <QUrlQuery>
 #include <QVersionNumber>
 
@@ -253,6 +254,25 @@ bool WebView::shown() const
     return m_shown;
 }
 
+void WebView::wake()
+{
+    if (m_impl->controller) {
+        m_impl->controller->put_IsVisible(TRUE);
+    }
+}
+
+void WebView::reveal()
+{
+    if (m_shown || !m_impl->controller) {
+        return;
+    }
+    m_shown = true;
+    wake();
+    updateBounds();
+    focusPage();
+    emit shownChanged();
+}
+
 void WebView::updateBounds()
 {
     if (!m_impl->controller || !window()) {
@@ -267,8 +287,10 @@ void WebView::updateBounds()
     const long left = std::lround(rect.left() * ratio), top = std::lround(rect.top() * ratio);
     const long right = std::lround((window()->width() - rect.right()) * ratio), bottom = std::lround((window()->height() - rect.bottom()) * ratio);
     const RECT bounds { left, top, std::lround(frame.width() * ratio) - right, std::lround(frame.height() * ratio) - bottom };
+    // its first picture is painted next to the window, else there's nothing in it for a moment
+    const long aside = m_shown ? 0 : bounds.right;
     m_impl->controller->put_ZoomFactor(m_zoom);
-    m_impl->controller->put_Bounds(bounds);
+    m_impl->controller->put_Bounds({ bounds.left + aside, bounds.top, bounds.right + aside, bounds.bottom });
 
     const QString pixels = QString("%1 %2").arg(bounds.right - bounds.left).arg(bounds.bottom - bounds.top);
     if (m_pixels != pixels || m_ratio != ratio) {
@@ -474,14 +496,11 @@ void WebView::createWhenReady()
                 return S_OK;
             }).Get(), nullptr);
 
-            // see-through until it has something to show, so it stays out of the way till then
+            // it says itself when it knows its colours and when it has drawn w/ them, in light mode the first pictures were dark. this is for one that never does
             impl.page->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>(
                                                    [self](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs*) -> HRESULT {
-                if (!self->m_shown) {
-                    self->m_impl->controller->put_IsVisible(TRUE);
-                    self->focusPage();
-                    self->m_shown = true;
-                    emit self->shownChanged();
+                if (self) {
+                    QTimer::singleShot(3000, self.data(), &WebView::reveal);
                 }
                 return S_OK;
             }).Get(), nullptr);
