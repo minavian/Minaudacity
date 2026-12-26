@@ -529,6 +529,8 @@ function tone(el, pressed) {
     if (c[3]) all.push(c)
     else if (x === el && pressed) all.push([...nums(getComputedStyle(el).color).slice(0, 3), .07])
     if (c[3] > .99) break
+    // the window is see-through, its ground is drawn here
+    if (!x.parentElement) all.push(nums(getComputedStyle(x, '::before').backgroundColor))
   }
   return `rgb(${all.reduceRight((under, c) => under ? under.map((v, i) => v + (c[i] - v) * c[3]) : c.slice(0, 3), null)?.map(v => v.toFixed(2)).join(' ') ?? '0 0 0'})`
 }
