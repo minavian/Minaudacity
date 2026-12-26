@@ -180,7 +180,11 @@ Item {
                 api.launcher.open(data)
                 break
             case "page.drawn":
-                webView.reveal()
+                if (webView.shown) {
+                    webBridge.emitToPage("page.shown")
+                } else {
+                    webView.reveal()
+                }
                 break
             case "page.first":
                 webView.keepFirst(data.colors, data.words)
@@ -240,7 +244,10 @@ Item {
         zoom: webApi.textScale
         frame: root.appWindow.exactSize
 
-        onShownChanged: root.answerFirst()
+        onShownChanged: {
+            webBridge.emitToPage("page.shown")
+            root.answerFirst()
+        }
     }
 
     StyledTextLabel {

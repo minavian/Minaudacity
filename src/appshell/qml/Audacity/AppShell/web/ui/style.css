@@ -238,7 +238,9 @@ input.typing::selection { background: transparent; color: transparent }
 /* only a breath darker than what it lies on */
 :root.light { --ball: color-mix(in srgb, var(--ink) 6%, var(--ground)); --ball-on: color-mix(in srgb, var(--ink) 11%, var(--ground)) }
 :root.light:has(.bar.plain):has(.simple.lies:not([inert]), .sheet) { --ball: color-mix(in srgb, var(--ink) 6%, var(--stage)); --ball-on: color-mix(in srgb, var(--ink) 11%, var(--stage)) }
-.round { position: fixed; right: 26px; top: 23px; width: 0; height: 0; z-index: 101 }
+.round { position: fixed; right: 26px; top: 23px; width: 0; height: 0; z-index: 101; animation: pops 520ms cubic-bezier(.3, 1.5, .5, 1) 90ms backwards }
+@keyframes pops { from { scale: 0 } }
+:root.still .round { animation: none }
 .ball { position: absolute; left: -18px; top: -18px; width: 36px; height: 36px; border-radius: 18px; background: var(--ball); color: var(--ink); display: grid; place-items: center; touch-action: none; transition: background var(--fast), color var(--fast) }
 .ball:hover { background: var(--ball-on) }
 .ball svg { width: 20px; height: 20px; overflow: visible; transition: transform var(--slow) var(--ease) }
@@ -498,6 +500,8 @@ input.typing::selection { background: transparent; color: transparent }
 .simple:not(.up) .halo { animation: breathe 2.6s ease-in-out infinite }
 .simple:not(.up) .flies .halo { animation: none }
 @keyframes breathe { 50% { transform: scale(1.13) } }
+/* nobody sees the page while it loads, it begins when it's shown */
+:root.waits .round { animation-play-state: paused }
 
 .dock { position: absolute; left: 0; right: 0; bottom: 0; height: var(--dock); padding: 0 26px 0 30px; display: flex; align-items: center; justify-content: space-between }
 .simple:not(.up) .dock > * { opacity: 0 }

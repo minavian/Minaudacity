@@ -149,6 +149,9 @@ movesWindow(bar)
 
 // ---- pages, the old one leaves while the new one comes in
 const page = h('div.page')
+// the pulse and the round button wait till somebody can see them, see .waits in style.css
+document.documentElement.classList.add('waits')
+onPage('page.shown', () => document.documentElement.classList.remove('waits'))
 const round = knob(pickMenu)
 document.getElementById('app').append(bar, page)
 const asked = signal(false)
