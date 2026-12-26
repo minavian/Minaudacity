@@ -4,7 +4,7 @@ import { engine, effect, signal, untracked, animate, emitPage } from './core.js'
 // Owner: Mina Vian
 
 // goes up w/ every release, also in Minaudacity.iss
-export const VERSION = '1.0.9'
+export const VERSION = '1.0.10'
 
 const ISSUES = 'https://github.com/minavian/Minaudacity/issues'
 const up = () => engine('update')
