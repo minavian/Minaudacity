@@ -58,6 +58,7 @@ private:
     };
 
     void read(bool words);
+    void followTheme();
     void guess();
     void cut();
     Button button(float time) const;

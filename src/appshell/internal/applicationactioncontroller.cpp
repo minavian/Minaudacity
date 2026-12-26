@@ -377,6 +377,9 @@ bool ApplicationActionController::quit(const muse::io::path_t& installerPath)
 #endif
     }
 
+    // what was picked and is seen already stays, w/ the preferences or the export still open it was gone the next time
+    configuration()->applySettings();
+
     QCoreApplication::exit();
     return true;
 }

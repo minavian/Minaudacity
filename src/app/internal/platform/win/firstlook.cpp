@@ -86,12 +86,8 @@ void FirstLook::read(bool words)
     const HANDLE file = CreateFileW((dataFolder() + WIDE(START_FILE)).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                                     OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
-        // the very first start, dark or light may be in the settings already
-        const std::wstring theme = setting(L"ui", L"application\\currentThemeCode", L"");
-        if (theme.find(L"dark") != std::wstring::npos || theme.find(L"black") != std::wstring::npos) {
-            m_ground = { 18, 18, 17 };
-            m_ink = { 244, 243, 240 };
-        }
+        // the very first start
+        followTheme();
         if (words) {
             guess();
         }
@@ -112,6 +108,7 @@ void FirstLook::read(bool words)
         *color = { float(c >> 16 & 255), float(c >> 8 & 255), float(c & 255) };
         code += 8;
     }
+    followTheme();
     if (!words) {
         return;
     }
@@ -132,6 +129,18 @@ void FirstLook::read(bool words)
     }
     w.mask.assign(all.begin() + end + 1, all.end());
     m_words = std::move(w);
+}
+
+// dark or light is what the settings say, like for the page, so it never comes up in one and flips to the other
+void FirstLook::followTheme()
+{
+    const std::wstring theme = setting(L"ui", L"application\\currentThemeCode", L"light");
+    const bool dark = theme.find(L"dark") != std::wstring::npos || theme.find(L"black") != std::wstring::npos;
+    if (dark == (m_ground.g < 128)) {
+        return;
+    }
+    m_ground = dark ? Color { 18, 18, 17 } : Color { 238, 236, 231 };
+    m_ink = dark ? Color { 244, 243, 240 } : Color { 22, 22, 21 };
 }
 
 // nothing kept yet, so it is set here like the page would, see .say in style.css

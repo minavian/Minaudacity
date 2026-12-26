@@ -243,9 +243,11 @@ let dyed = '', dressed = false, paints = 0
 // see .blank in style.css, this is for when the app never answers
 setTimeout(() => document.documentElement.classList.remove('blank'), 2500)
 // the exe has its window up before the page and plays the first look there, w/ what it gets from here
-function keepColors() {
-  const look = getComputedStyle(document.documentElement), g = document.createElement('canvas').getContext('2d')
-  emitPage('page.first', { colors: ['--ground', '--ink', '--pastel'].map(n => (g.fillStyle = look.getPropertyValue(n), g.fillStyle)).join(' '), words: firstWords() })
+function keepColors(words = null) {
+  const root = document.documentElement, look = getComputedStyle(root), g = document.createElement('canvas').getContext('2d')
+  // while they fade it's the colour they fade to
+  const fades = root.getAnimations(), color = n => fades.find(x => x.transitionProperty === n)?.effect.getKeyframes().at(-1)[n] ?? look.getPropertyValue(n)
+  emitPage('page.first', { colors: ['--ground', '--ink', '--pastel'].map(n => (g.fillStyle = color(n), g.fillStyle)).join(' '), words })
 }
 effect(() => {
   const a = api()
@@ -274,10 +276,12 @@ effect(() => {
   const own = a.fontFamily && !/^Segoe UI( Variable.*)?$/.test(a.fontFamily) ? JSON.stringify(a.fontFamily) + ', ' : ''
   document.documentElement.style.setProperty('--snug', own ? .6 : 1)
   for (const cut of ['Text', 'Display']) document.documentElement.style.setProperty('--' + cut.toLowerCase(), `${own}"Segoe UI Variable ${cut}", "Segoe UI", system-ui, sans-serif`)
-  clearTimeout(paints)
-  paints = setTimeout(keepColors, 2500)
   const quiet = !!a.reducedMotion || calm()
   c.toggle('still', quiet)
+  // the colours at once, when the window was closed before that the next start came up in the old ones and flipped. the words once nothing moves
+  if (paints) keepColors()
+  clearTimeout(paints)
+  paints = setTimeout(() => keepColors(firstWords()), 2500)
   still(quiet)
 })
 
