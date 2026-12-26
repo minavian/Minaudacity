@@ -94,9 +94,9 @@ An Audacity you already have stays the way it is, Minaudacity keeps its own sett
 ### Good to know
 
 - **System:** Windows 11 on a 64-bit Intel or AMD PC. It isn't tested on ARM.
-- **M4A files** need FFmpeg, to open and to export, the same as in Audacity. The app shows you where to get it.
+- **Recordings and videos from a phone** open by themselves. Windows reads them, and saves M4A too. Only the N editions of Windows need Microsoft's Media Feature Pack or FFmpeg for that.
 - **WebView2** draws the window. Windows 11 normally has it, and if yours doesn't, the installer gets it from Microsoft.
-- **Updates:** the app doesn't look for them. New versions are on the [releases page](https://github.com/minavian/Minaudacity/releases).
+- **Updates:** the app looks for a new version once a day and installs it when you press Update in the menu. You can turn that off in Preferences. Every version is on the [releases page](https://github.com/minavian/Minaudacity/releases).
 
 ## Build it yourself
 
