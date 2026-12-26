@@ -9,12 +9,13 @@
 #define Exe "Minaudacity4.exe"
 ; microsoft's own link for the whole one, x64
 #define WebView "https://go.microsoft.com/fwlink/?linkid=2124701"
-#define Version GetVersionNumbersString(Files + "\bin\" + Exe)
+; same as in sheets.js
+#define Version "1.0.7"
 
 [Setup]
 AppId={{7B0C6B1E-5B0E-4C55-9B1F-3D6A4E0C9A21}
 AppName=Minaudacity
-AppVersion={#Copy(Version, 1, RPos('.', Version) - 1)}
+AppVersion={#Version}
 AppVerName=Minaudacity
 AppPublisher=Mina Vian
 AppPublisherURL=https://minaudacity.minavian.com
