@@ -115,6 +115,10 @@ Item {
         id: webApi
     }
 
+    AppUpdate {
+        id: appUpdate
+    }
+
     AppMenuModel {
         id: appMenuModel
     }
@@ -221,6 +225,7 @@ Item {
 
             webBridge.publish("shell", shell)
             webBridge.publish("api", webApi)
+            webBridge.publish("update", appUpdate)
             webBridge.publish("menu", appMenuModel)
             webBridge.publish("waves", wavePeaks)
             webBridge.publish("projects", projectsPageModel)

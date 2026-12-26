@@ -5,6 +5,7 @@ import { action, dispatch, does } from './actions.js'
 import { tints } from './form.js'
 import { quickExport, sheetOpen } from './sheets.js'
 import { tune, tuning } from './tune.js'
+import { news, updates } from './update.js'
 
 // the one round button of the window, a tap opens everything, sliding it moves the window:
 // down puts it away, up against the top edge makes it big, a hard pull down tears it off and closes
@@ -39,7 +40,7 @@ function between(ax, ay, ra, bx, by, rb) {
 export function knob(pickMenu) {
   let SPACE = untracked(() => api()?.simple) ? STAGE : BAR
   const sign = face()
-  const ball = h('button.ball', { 'aria-label': 'Options and window', 'aria-haspopup': 'menu', 'aria-keyshortcuts': 'ArrowDown ArrowUp', 'aria-description': 'Arrow down minimises, arrow up maximises' }, sign.el)
+  const ball = h('button.ball', { 'aria-label': 'Options and window', 'aria-haspopup': 'menu', 'aria-keyshortcuts': 'ArrowDown ArrowUp', 'aria-description': () => (news() ? 'There is a new version. ' : '') + 'Arrow down minimises, arrow up maximises' }, sign.el, h('i.fresh', { class: () => news() ? 'on' : '' }))
   // painted new as a whole every time, so nothing can stay behind where it was
   const goo = document.createElement('canvas'), pen = goo.getContext('2d')
   goo.className = 'goo'
@@ -241,7 +242,8 @@ export function knob(pickMenu) {
       ...(plain ? [...(has ? [{ ...does('Undo', 'action://undo'), enabled: can('action://undo') }, { ...does('Redo', 'action://redo'), enabled: can('action://redo') }, '-'] : []),
         { title: 'All tools', enabled: true, subitems: untracked(() => (engine('menu')?.items ?? []).filter(i => i?.id)) }] : []),
       does('Preferences', 'preference-dialog', { enabled: true }),
-      { title: plain ? 'Advanced mode' : 'Simple mode', enabled: true, run: () => api().$put('simple', !plain) },
+      { title: plain ? 'Advanced mode' : 'Simple mode', enabled: true, run: () => api().$put('simple', !plain) }, '-',
+      updates(),
       { node: h('div.colors', tints(), light) },
       { node: h('p.by', 'Made simple by ', mina()) }
     ], ball, {

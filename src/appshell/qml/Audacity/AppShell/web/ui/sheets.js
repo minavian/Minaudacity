@@ -3,6 +3,7 @@ import { dispatch } from './actions.js'
 import { icon, button, slider, timeText, readTime, menu, levelOf, closePopups, clamp, roll, bloom, fold, movesWindow, stir, goes, whole, FAINT, snug } from './kit.js'
 import { row, switchRow, number, text, choices, cards, picture, pick, part, path, segments, leaving } from './form.js'
 import { preferences, CLIPS, FFMPEG, site } from './prefs.js'
+import { VERSION } from './update.js'
 import { mina } from './mina.js'
 
 // short questions take the place of the deck, long forms come in as a page
@@ -495,9 +496,6 @@ function tags({ model, reject, accept }) {
     actions: [act('Apply', () => { document.activeElement?.blur(); m().$do('apply'); accept() }, { main: true }), act('Cancel', reject)], body: list
   })
 }
-
-// goes up w/ every release
-const VERSION = '1.0.8'
 
 function about({ model, close }) {
   const m = () => model.about

@@ -61,9 +61,9 @@ export const site = u => emitPage('url.open', u)
 const folder = model => () => model.files.$call('selectDirectory')
 
 function general(model) {
-  const g = () => model.general, u = () => model.updates, s = () => model.usage, f = () => model.ffmpeg
+  const g = () => model.general, s = () => model.usage, f = () => model.ffmpeg
   const can = signal({})
-  Promise.all([u().$call('isAppUpdatable'), s().$call('isCrashReportingAvailable'), s().$call('isUsageInfoAvailable')]).then(([update, crash, usage]) => can({ update, crash, usage }))
+  Promise.all([s().$call('isCrashReportingAvailable'), s().$call('isUsageInfoAvailable')]).then(([crash, usage]) => can({ crash, usage }))
   return [
     part('Language', row('Language', pick('Language', () => g()?.languages, () => g()?.currentLanguageCode, v => g().$put('currentLanguageCode', v))),
       row('', h('span.sample', 'Takes effect the next time the app starts'), { when: () => g()?.restartRequired })),
@@ -72,8 +72,8 @@ function general(model) {
     part('FFmpeg', row('Version', h('span.sample', () => f()?.ffmpegVersion || 'Not found')),
       row('Library', path('FFmpeg library', () => f()?.ffmpegLibraryPath, v => f().$do('setFFmpegLibraryPath', v), async () => { f().$do('locateFFmpegLibrary') }), { note: 'Opens and saves more kinds of files' }),
       row('', h('button.btn.line', { onclick: () => site(FFMPEG) }, 'How to get FFmpeg'))),
-    h('div', { style: () => ({ display: can().update || can().crash || can().usage ? '' : 'none' }) }, part('Privacy',
-      switchRow('Check for new versions', () => u()?.needCheckForNewAppVersion, v => u().$put('needCheckForNewAppVersion', v), { when: () => can().update }),
+    part('Updates', switchRow('Look for new versions', () => engine('update')?.automatic, v => engine('update').$put('automatic', v), { note: 'Once a day, on GitHub' })),
+    h('div', { style: () => ({ display: can().crash || can().usage ? '' : 'none' }) }, part('Privacy',
       switchRow('Send crash reports', () => s()?.sendCrashReports, v => s().$put('sendCrashReports', v), { when: () => can().crash }),
       switchRow('Send anonymous usage info', () => s()?.sendAnonymousUsageInfo, v => s().$put('sendAnonymousUsageInfo', v), { when: () => can().usage })))
   ]

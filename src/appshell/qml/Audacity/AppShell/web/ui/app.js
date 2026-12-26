@@ -11,6 +11,7 @@ import { simplePage, firstWords, record, key } from './simple.js'
 import { knob } from './knob.js'
 import { tune, tuning } from './tune.js'
 import { smoothTyping } from './typing.js'
+import { look } from './update.js'
 
 const PROJECT = 'audacity://project'
 const shell = () => engine('shell')
@@ -224,6 +225,10 @@ effect(() => {
   const ask = () => { greets = 0; if (sheetOpen() || tuning.peek()) greets = setTimeout(ask, 600); else next() }
   greets = setTimeout(ask, still.peek() ? 0 : 700)
 })
+
+// ---- a newer version, looked for once a day when the start is long over
+let looks = 0
+effect(() => { if (connected() && api() && !looks) looks = setTimeout(look, 5000) })
 
 // ---- look
 const calmer = matchMedia('(prefers-reduced-motion: reduce)'), calm = signal(calmer.matches)

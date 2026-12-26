@@ -144,6 +144,8 @@ elseif(OS_IS_WIN)
     endif()
 
     target_sources(appshell_qml PRIVATE
+        web/appupdate.cpp
+        web/appupdate.h
         web/webapi.cpp
         web/webapi.h
         web/webbridge.cpp
@@ -152,7 +154,7 @@ elseif(OS_IS_WIN)
         web/webview.h
     )
     # windows.h macros don't mix w/ the rest
-    set_source_files_properties(web/webview.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON SKIP_PRECOMPILE_HEADERS ON)
+    set_source_files_properties(web/webview.cpp web/appupdate.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON SKIP_PRECOMPILE_HEADERS ON)
 
     if (CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64")
         set(WEBVIEW2_ARCH arm64)
@@ -190,7 +192,7 @@ if (NOT OS_IS_MAC)
     target_link_libraries(appshell_qml PRIVATE Qt6::GuiPrivate)
 endif(NOT OS_IS_MAC)
 
-target_link_libraries(appshell_qml PRIVATE Qt::Widgets)
+target_link_libraries(appshell_qml PRIVATE Qt::Widgets Qt::Network)
 
 fixup_qml_module_dependencies(appshell_qml)
 

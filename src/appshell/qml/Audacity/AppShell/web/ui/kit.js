@@ -1058,6 +1058,8 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
       const choose = () => {
         if (item.enabled === false) return
         if (untracked(parent)) return openChild(row, false)
+        // it answers right there
+        if (item.stay) return item.run()
         el.$chosen = row.el
         Object.assign(tapped, { time: performance.now(), el: row.el, text: row.item.title, at: row.el.getBoundingClientRect(), word: row.el.children[1].getBoundingClientRect() })
         closePopups(asks ? 0 : base)
@@ -1076,6 +1078,7 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
         timer = setTimeout(() => untracked(parent) && item.enabled !== false ? openChild(row, false) : closePopups(level + 1), child ? 260 : 130)
       })
       row.el.addEventListener('focus', () => to(row.el))
+      item.dress?.(row.el)
       rows.push(row)
       list.append(row.el)
     }

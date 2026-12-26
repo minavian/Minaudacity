@@ -248,6 +248,10 @@ input.typing::selection { background: transparent; color: transparent }
 .ball svg { width: 20px; height: 20px; overflow: visible; transition: transform var(--slow) var(--ease) }
 .ball path { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; transition: d 260ms cubic-bezier(.3, 1.5, .5, 1), stroke-width 200ms, opacity 140ms }
 .ball.open svg { transform: rotate(90deg) }
+/* there is a new version */
+.fresh { position: absolute; right: 1px; top: 1px; width: 9px; height: 9px; border-radius: 50%; background: var(--pastel); scale: 0; transition: scale var(--slow) cubic-bezier(.3, 1.5, .5, 1) }
+.fresh.on { scale: 1 }
+.ball.open .fresh, .round.off .fresh { scale: 0 }
 /* layers of their own, so what moves is never painted into the page */
 .round :is(.ball, .hint, .told) { will-change: transform }
 .goo { position: absolute; pointer-events: none }
@@ -265,6 +269,12 @@ input.typing::selection { background: transparent; color: transparent }
 .hub .glide { border-radius: 12px }
 .hub hr { margin: round(10px, var(--dp)) 12px }
 .hub .colors { padding: 8px 6px 2px 8px }
+/* the update fills its own row */
+.news { isolation: isolate; overflow: hidden }
+.news::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 12px; background: var(--pastel); opacity: 0; clip-path: inset(0 calc(100% - 100% * var(--p, 0)) 0 0 round 12px); transition: clip-path var(--slow) linear, opacity var(--base) }
+.news.runs::before { opacity: .42 }
+.news > span:nth-child(2)::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 9px; border-radius: 50%; background: var(--pastel); scale: 0; transition: scale var(--slow) cubic-bezier(.3, 1.5, .5, 1) }
+.news.new > span:nth-child(2)::after { scale: 1 }
 /* who made it, in line w/ the words above */
 .hub .by { padding: 12px 12px 6px; color: var(--ink3); line-height: 1.4; white-space: nowrap }
 .hub .items > .item:first-of-type { margin-right: 0 }
