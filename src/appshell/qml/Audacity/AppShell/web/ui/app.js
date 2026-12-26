@@ -239,10 +239,11 @@ effect(() => {
   if (!dressed) {
     dressed = true
     emitPage('page.dressed')
-    // a few pictures later the first one is surely on the screen
-    let n = 0
-    const next = () => { if (++n === 2) root.style.setProperty('--dye', 'var(--slow)'); n < 6 ? requestAnimationFrame(next) : emitPage('page.drawn') }
-    requestAnimationFrame(next)
+    requestAnimationFrame(() => requestAnimationFrame(() => root.style.setProperty('--dye', 'var(--slow)')))
+    // its first picture is there now, and it's shown anyway if that never comes
+    const drawn = () => emitPage('page.drawn')
+    new PerformanceObserver(drawn).observe({ type: 'paint', buffered: true })
+    setTimeout(drawn, 1500)
   }
   // windows default looks better in its newer cut
   const own = a.fontFamily && !/^Segoe UI( Variable.*)?$/.test(a.fontFamily) ? JSON.stringify(a.fontFamily) + ', ' : ''

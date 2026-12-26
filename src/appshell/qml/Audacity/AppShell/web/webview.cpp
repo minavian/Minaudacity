@@ -287,7 +287,7 @@ void WebView::updateBounds()
     const long left = std::lround(rect.left() * ratio), top = std::lround(rect.top() * ratio);
     const long right = std::lround((window()->width() - rect.right()) * ratio), bottom = std::lround((window()->height() - rect.bottom()) * ratio);
     const RECT bounds { left, top, std::lround(frame.width() * ratio) - right, std::lround(frame.height() * ratio) - bottom };
-    // its first picture is painted next to the window, else there's nothing in it for a moment
+    // its first picture is painted next to the window, else the desktop shows through for a moment
     const long aside = m_shown ? 0 : bounds.right;
     m_impl->controller->put_ZoomFactor(m_zoom);
     m_impl->controller->put_Bounds({ bounds.left + aside, bounds.top, bounds.right + aside, bounds.bottom });
