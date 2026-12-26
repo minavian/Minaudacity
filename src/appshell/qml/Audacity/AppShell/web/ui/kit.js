@@ -536,7 +536,7 @@ function tone(el, pressed) {
 const WRITTEN = ['color', 'font', 'letterSpacing', 'textDecorationLine', 'opacity', 'margin']
 function copyOf(el) {
   const c = getComputedStyle(el), lid = el.cloneNode(true), kids = [...lid.querySelectorAll(':not(svg *)')]
-  ;[...el.querySelectorAll(':not(svg *)')].forEach((x, i) => { const s = getComputedStyle(x); for (const k of WRITTEN) kids[i].style[k] = s[k] })
+  ;[...el.querySelectorAll(':not(svg *)')].forEach((x, i) => { const s = getComputedStyle(x); for (const k of WRITTEN) kids[i].style[k] = s[k]; if (s.display === 'none') kids[i].style.display = 'none' })
   for (const k of ['color', 'font', 'letterSpacing', 'display', 'alignItems', 'justifyContent', 'gap', 'padding', 'textAlign', 'whiteSpace', 'borderRadius']) lid.style[k] = c[k]
   Object.assign(lid.style, { position: 'fixed', margin: 0, minWidth: 0, maxWidth: 'none', opacity: 1, background: 'none', boxShadow: 'none', transition: 'none', transform: 'none', pointerEvents: 'none' })
   lid.inert = true
@@ -620,6 +620,8 @@ function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
     if (over) for (let x = host || cover.firstElementChild; x && x !== cover; x = x.parentElement) cover.$rest.push(...[...x.parentElement.children].filter(y => y !== x || !host))
     cover.$icons = [...cover.querySelectorAll('svg')].map((x, i) => [x, real[i]])
     for (const [x] of cover.$icons) x.style.transition = 'none'
+    const own = [...anchor.querySelectorAll(':not(svg *)')]
+    cover.$inks = [[cover, anchor], ...[...cover.querySelectorAll(':not(svg *)')].map((x, i) => [x, own[i]])]
     layer().append(cover)
   }
   function draw(n, speed) {
@@ -660,6 +662,8 @@ function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
       if (cover.$word) cover.$word.style.opacity = clamp((1.5 - off) / .8, 0, 1)
       for (const x of cover.$rest) x.style.opacity = clamp(1 - q * 2.8, 0, 1)
       for (const [x, real] of cover.$icons) if (real) x.style.transform = getComputedStyle(real).transform
+      // the real one changes its color meanwhile, it jumped when the copy went
+      for (const [x, real] of cover.$inks) if (real?.isConnected) x.style.color = getComputedStyle(real).color
     }
     // the box itself only comes back when there is nothing left to see of the change
     if (end && EDGES.every(e => Math.abs(n[e] - goal[e]) < (over ? .15 : 5) && (!over || Math.abs(speed?.[e] ?? 0) < 8)) && n.p < (over ? .5 : 6)) { const f = end; end = null; s.stop(); f({ ...n }) }
