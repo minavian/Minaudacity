@@ -376,7 +376,7 @@ export function turn(cell, c, up = true) {
 }
 
 // rows that are still on their way would jump if their card came to rest before them
-const settled = el => Promise.allSettled(el.getAnimations({ subtree: true }).filter(a => !(a instanceof CSSTransition) && a.effect.getComputedTiming().endTime < Infinity).map(a => a.finished))
+export const settled = el => Promise.allSettled(el.getAnimations({ subtree: true }).filter(a => !(a instanceof CSSTransition) && a.effect.getComputedTiming().endTime < Infinity).map(a => a.finished))
 
 // where a card shows a part of itself, and how far it has to move for that
 const along = (mid, size, full) => { if (size >= full) return [mid - full / 2, 0]; const at = mid - size / 2, move = whole(Math.min(0, at) + Math.max(0, at + size - full)); return [move, Math.max(0, at - move)] }
@@ -534,7 +534,7 @@ function tone(el, pressed) {
 }
 // a copy of what is written on it, so the card can pass under it
 const WRITTEN = ['color', 'font', 'letterSpacing', 'textDecorationLine', 'opacity', 'margin']
-function copyOf(el) {
+export function copyOf(el) {
   const c = getComputedStyle(el), lid = el.cloneNode(true), kids = [...lid.querySelectorAll(':not(svg *)')]
   ;[...el.querySelectorAll(':not(svg *)')].forEach((x, i) => { const s = getComputedStyle(x); for (const k of WRITTEN) kids[i].style[k] = s[k]; if (s.display === 'none') kids[i].style.display = 'none' })
   for (const k of ['color', 'font', 'letterSpacing', 'display', 'alignItems', 'justifyContent', 'gap', 'padding', 'textAlign', 'whiteSpace', 'borderRadius']) lid.style[k] = c[k]
@@ -543,12 +543,12 @@ function copyOf(el) {
   lid.setAttribute('aria-hidden', 'true')
   return lid
 }
-const wordIn = el => el?.querySelector('.swaps > b:not([data-gone]), b')
-const inkOf = el => { const r = el.getBoundingClientRect(), c = getComputedStyle(el); return { x: r.left, y: r.top + r.height / 2, size: parseFloat(c.fontSize), ink: c.color } }
+export const wordIn = el => el?.querySelector('.swaps > b:not([data-gone]), b')
+export const inkOf = el => { const r = el.getBoundingClientRect(), c = getComputedStyle(el); return { x: r.left, y: r.top + r.height / 2, size: parseFloat(c.fontSize), ink: c.color } }
 
 const ROOM = 24
 // what can be seen of a row, the edge must not cut through it
-function inkBox(x) {
+export function inkBox(x) {
   const r = x.getBoundingClientRect(), box = { l: r.left, t: r.top, r: r.right, b: r.bottom }
   if (!x.matches('.item')) return box
   const kids = [...x.children].filter(c => c.textContent || c.firstElementChild || c.matches('svg'))
@@ -739,10 +739,13 @@ function swell(el, spot, { take, anchor, word, over, lid, faint } = {}) {
   }
 }
 
+// the website moves them in another way, a phone needs that
+export const movers = { glide, swell }
+
 // not quite nothing, so it is drawn while it still stands on whole pixels, drawn on its way it stays soft till the end
 export const FAINT = .01
 // what is in it comes in from where it opened, the nearest first, words never change their size, they'd sharpen up at the end
-const partsOf = el => el.matches('.menu') ? [...el.querySelectorAll(':scope > .items > *')] : [...el.children]
+export const partsOf = el => el.matches('.menu') ? [...el.querySelectorAll(':scope > .items > *')] : [...el.children]
 function unfold(el, y, but, sideways = 0, wait = 0) {
   const card = boxOf(el)
   // all measured before the first one moves, a long list would be measured again for each
@@ -894,7 +897,7 @@ export function popup(el, at, { side = 'start', onclose, dispose, level = 0, ent
   else {
     const spot = source(el, at, anchor, side), from = spot(), take = heir?.morph.state(), first = next && heir.el.firstElementChild?.getBoundingClientRect()
     heir?.kill()
-    morph = swell(el, spot, { take: next ? { ...take, now: { ...take.now, p: 100 } } : take, anchor, over, word: over && word, lid: !!anchor && side !== 'beside' && !next, faint: !anchor })
+    morph = movers.swell(el, spot, { take: next ? { ...take, now: { ...take.now, p: 100 } } : take, anchor, over, word: over && word, lid: !!anchor && side !== 'beside' && !next, faint: !anchor })
     const d = next ? anchor.getBoundingClientRect().left - heir.anchor.getBoundingClientRect().left : 0
     unfold(el, next && !d ? mine.top : (from.t + from.b) / 2, over && word, next && d ? 26 * Math.sign(d) : 0, asks ? 90 : 0)
     if (next) {
@@ -992,7 +995,7 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
     const list = h('div.items')
     const marks = untracked(() => [...items].some(i => i?.checkable || i?.selectable || ticked(i) || also[i?.id]))
     const el = h((marks ? 'div.menu.marks' : 'div.menu') + cls, { role: 'menu', tabindex: -1 }, list)
-    const to = el.$pill = glide(list)
+    const to = el.$pill = movers.glide(list)
     const rows = []
 
     const openChild = (row, focus) => {
