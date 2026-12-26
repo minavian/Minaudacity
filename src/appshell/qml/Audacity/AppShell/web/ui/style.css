@@ -44,6 +44,8 @@ html, body { height: 100%; overflow: hidden }
 /* the window is see-through, this is its shape. what fills all of it is round too, else it would stick out. all of it comes from app.js, --ox and --oy are the part of a pixel the page is too big */
 :root { --round: 36px; --ox: 0px; --oy: 0px }
 html::before { content: ''; position: fixed; inset: 0 var(--ox) var(--oy) 0; z-index: -1; background: var(--ground); border: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); border-radius: var(--round) }
+/* it doesn't know the mode and the colours yet, that picture had the bar of the advanced mode and flashed up at the start */
+:root.blank { visibility: hidden }
 /* the page goes to the edge of the window, so it's resized from in here */
 .pull { position: fixed; width: 16px; height: 16px; z-index: 200 }
 .pull:is(.t, .b) { left: 0; width: 100%; height: 5px; cursor: ns-resize } .pull:is(.l, .r) { top: 0; width: 5px; height: 100%; cursor: ew-resize }

@@ -233,6 +233,8 @@ function turned() {
   if (all.some(x => x.effect?.target === root)) requestAnimationFrame(turned)
 }
 let dyed = '', dressed = false, paints = 0
+// see .blank in style.css, this is for when the app never answers
+setTimeout(() => document.documentElement.classList.remove('blank'), 2500)
 // the exe has its window up before the page and plays the first look there, w/ what it gets from here
 function keepColors() {
   const look = getComputedStyle(document.documentElement), g = document.createElement('canvas').getContext('2d')
@@ -260,6 +262,7 @@ effect(() => {
     after(2)
     setTimeout(drawn, 1500)
   }
+  c.remove('blank')
   // windows default looks better in its newer cut
   const own = a.fontFamily && !/^Segoe UI( Variable.*)?$/.test(a.fontFamily) ? JSON.stringify(a.fontFamily) + ', ' : ''
   document.documentElement.style.setProperty('--snug', own ? .6 : 1)
