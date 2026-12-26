@@ -301,8 +301,9 @@ addEventListener('keydown', e => {
 })
 let keyed = false, reached = null
 addEventListener('keydown', () => { keyed = true }, true)
-addEventListener('pointerdown', () => { keyed = false; reached = null }, true)
-addEventListener('focusin', e => { reached = keyed ? e.target : null })
+const walks = to => { reached = to; document.documentElement.classList.toggle('walks', !!to) }
+addEventListener('pointerdown', () => { keyed = false; walks(null) }, true)
+addEventListener('focusin', e => walks(keyed ? e.target : null))
 addEventListener('keyup', e => {
   if (['Control', 'Shift', 'Alt'].includes(e.key)) mods(e)
   if (e.key === 'Alt') {
