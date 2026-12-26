@@ -179,6 +179,14 @@ bool CommonAudioApiConfigurationModel::apply()
     return false;
 }
 
+// what is picked again as it was gets taken out of there, so anything left is a change
+bool CommonAudioApiConfigurationModel::changed() const
+{
+    const auto& p = m_pending;
+    return p.api || p.outputDevice || p.inputDevice || p.inputChannels || p.bufferLength || p.automaticLatencyCompensation
+           || p.latencyCompensation || p.defaultSampleRate || p.defaultSampleFormat || p.asioUseDeviceSampleRate;
+}
+
 void CommonAudioApiConfigurationModel::clearPendingValues()
 {
     m_pending = {};

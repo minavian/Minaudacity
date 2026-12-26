@@ -1,9 +1,9 @@
-import { h, effect, engine, untracked, animate, motion, still, spring, emitPage } from './core.js'
+import { h, effect, engine, untracked, animate, motion, still, spring, emitPage, onPage } from './core.js'
 import { icon, button, menu, bloom, clamp, popupOpen, whole, FAINT, face } from './kit.js'
 import { mina, logo } from './mina.js'
 import { action, dispatch, does } from './actions.js'
 import { tints } from './form.js'
-import { quickExport, sheetOpen } from './sheets.js'
+import { quickExport, sheetOpen, closeAll } from './sheets.js'
 import { tune, tuning } from './tune.js'
 import { news, updates, report } from './update.js'
 
@@ -97,18 +97,25 @@ export function knob(pickMenu) {
 
   // something unsaved: it flies to the middle and the question grows out of it, else the window goes, see window.leave in app.js
   let waiting = 0
-  function shut() {
+  const middle = () => body.to({ x: SPACE.x - innerWidth / 2, y: innerHeight / 2 - SPACE.y, size: 118, tie: 0 }, { k: 95, c: 15 })
+  const sink = () => body.to({ y: body.now.y + 90, size: 0, tie: 0 }, { k: 160, c: 20 })
+  // it is still here, something else kept it open
+  const comeBack = () => { clearTimeout(waiting); waiting = setTimeout(() => { if (!lifted) home() }, 1600) }
+  async function shut() {
+    if (lifted) return
     // the control at the bottom goes first, the window can't close as long as it is there
     if (tuning.peek()) { tell('off'); tune.cancel().then(() => setTimeout(shut, 60)); return }
     const p = api()?.$p, ask = p?.needSave && p?.hasProject
     tell('off')
     clearTimeout(waiting)
-    if (ask) body.to({ x: SPACE.x - innerWidth / 2, y: innerHeight / 2 - SPACE.y, size: 118, tie: 0 }, { k: 95, c: 15 })
-    else body.to({ y: body.now.y + 90, size: 0, tie: 0 }, { k: 160, c: 20 })
+    // a page is open, what is new in there counts too
+    if (sheetOpen()) { if (await closeAll({ asks: middle, goes: sink })) comeBack(); else if (!lifted) home(); return }
+    ask ? middle() : sink()
     emitPage('window.close')
-    // it is still here, something else kept it open
-    waiting = setTimeout(() => { if (!lifted) home() }, 1600)
+    comeBack()
   }
+  // from the taskbar or w/ the keys while a page is open
+  onPage('window.asked', shut)
 
   // ---- staying close for a second it nudges each way and opens up to say what that does
   const HINTS = [['big', -1], ['off', 1]]

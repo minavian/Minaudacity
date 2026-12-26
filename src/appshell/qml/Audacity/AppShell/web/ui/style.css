@@ -587,6 +587,23 @@ input.typing::selection { background: transparent; color: transparent }
 .ask.mid { position: static; pointer-events: auto; width: min(520px, 100% - 32px); grid-template-columns: minmax(0, 1fr); row-gap: 34px; padding: 34px 30px 28px 36px; border-radius: 32px }
 .ask.mid h2 { font-size: clamp(34px, 3.6vw, 46px); max-width: none }
 
+/* closing w/ the project and the settings unsaved, a tap is the answer. the rows are as round as the card w/o the gap */
+.sheets.middle::before { content: ''; position: absolute; inset: 0 var(--ox) var(--oy) 0; border-radius: var(--round); background: color-mix(in srgb, var(--ground) 72%, transparent); opacity: 0; transition: opacity var(--slow) }
+.sheets.middle.over::before { opacity: 1 }
+.ask.mid.keep { position: relative; width: min(480px, 100% - 32px); row-gap: 24px; padding: 34px 12px 12px }
+.keep .words { padding: 0 24px }
+.ask.mid.keep h2 { font-size: clamp(32px, 3.4vw, 42px); margin-right: 32px }
+.keep .shut { position: absolute; right: 16px; top: 16px }
+.choose { position: relative; display: grid; gap: 4px }
+.choose .glide { border-radius: 20px }
+.answer { position: relative; display: grid; align-content: center; height: 62px; padding: 0 24px; border-radius: 20px; text-align: left; cursor: pointer }
+.answer span { font-size: 16px; line-height: 22px }
+.answer small { font-size: 12.5px; line-height: 18px; color: var(--ink2) }
+.answer.main { background: var(--ink); color: var(--stage); transition: background var(--fast) }
+.answer.main small { color: color-mix(in srgb, var(--stage) 70%, var(--ink)) }
+.answer.main:hover { background: color-mix(in srgb, var(--ink) 88%, var(--stage)) }
+.answer:focus-visible { outline-offset: -2px }
+
 /* the few questions of advanced mode, one after the other in the same place */
 .ask.mid.hello { position: relative; width: min(600px, 100% - 32px); row-gap: 26px; padding-bottom: 26px }
 .hello .room { display: grid }

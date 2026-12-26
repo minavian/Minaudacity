@@ -236,6 +236,9 @@ bool ApplicationActionController::eventFilter(QObject* watched, QEvent* event)
         // a question is open in the page, it needs its answer first
         if (watched->property("asking").toBool()) {
             event->ignore();
+            if (watched->property("left").isValid()) {
+                QMetaObject::invokeMethod(watched, "closeAsked");
+            }
             return true;
         }
         // it fades out before it really closes, and what has to be asked comes before that.

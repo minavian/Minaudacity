@@ -1,6 +1,6 @@
 import { h, effect, scope, engine, signal, untracked, animate, motion, emitPage, onCleanup, still } from './core.js'
 import { dispatch } from './actions.js'
-import { icon, button, slider, timeText, readTime, menu, levelOf, closePopups, clamp, roll, bloom, fold, movesWindow, stir, goes, whole, FAINT, snug } from './kit.js'
+import { icon, button, glide, slider, timeText, readTime, menu, levelOf, closePopups, clamp, roll, bloom, fold, movesWindow, stir, goes, whole, FAINT, snug } from './kit.js'
 import { row, switchRow, number, text, choices, cards, picture, pick, part, path, segments, leaving } from './form.js'
 import { preferences, CLIPS, FFMPEG, site } from './prefs.js'
 import { VERSION } from './update.js'
@@ -79,6 +79,29 @@ function message({ params: p, answer }) {
 }
 
 function progress({ params: p, model, reject }) {
+// closing from inside of a page. the project, the new settings or both, whatever is there, and one tap is the answer
+function keeping({ params: { project, settings }, answer, reject }) {
+  const say = (p, s) => () => answer({ project: p, settings: s })
+  const head = (title, about) => h('div.words', h('h2', title), h('div.rich', about))
+  let el
+  if (project && settings) {
+    const one = (title, note, p, s, main = false) => h('button.answer' + (main ? '.main' : ''), { onclick: say(p, s), 'data-main': main || null }, h('span', title), h('small', note))
+    const list = h('div.choose', one('Save both', 'The project and the settings', true, true, true),
+      one('Only the project', 'The settings go back to how they were', true, false),
+      one('Only the settings', 'What’s new in the project is gone for good', false, true),
+      one('Save nothing', 'What’s new in both is gone for good', false, false))
+    glide(list, '.answer:not(.main)')
+    el = h('section.ask.mid.keep', { role: 'alertdialog', 'aria-modal': 'true', 'aria-label': 'Save before closing?', tabindex: -1 },
+      head('Save before closing?', 'Your project and your new settings aren’t saved yet.'), list, button('close', 'Don’t close', reject, { cls: '.quiet.shut', size: 18 }))
+  } else {
+    el = ask({ title: project ? 'Save before closing?' : 'Save your settings?', role: 'alertdialog', about: plain(project ? 'What isn’t saved is gone for good.' : 'You changed something and didn’t save it yet.'),
+      actions: [act('Don’t save', say(false, false)), act('Cancel', reject), act('Save', say(project, settings), { main: true })] })
+    el.classList.add('mid')
+  }
+  el.$cancel = reject
+  return el
+}
+
   const m = () => model.progress
   const part = () => { const to = m()?.to || 0; return to ? clamp((m().value - m().from) / (to - m().from), 0, 1) : 0 }
   const el = ask({
@@ -90,6 +113,7 @@ function progress({ params: p, model, reject }) {
   el.append(h('div.run', { style: () => ({ '--p': part() }) }))
   el.$cancel = () => {}
   return el
+  el.$busy = true
 }
 
 const units = () => engine('selectionStatus')?.$p ?? { sampleRate: 44100, tempo: 120, upperTimeSignature: 4, lowerTimeSignature: 4 }
@@ -576,13 +600,47 @@ const KINDS = {
   'audacity://effects/missing_plugins': missing, 'audacity://project/asklocationtype': where,
   'audacity://projectscene/addnewlabeltrack': newLabels, 'audacity://projectscene/editpitchandspeed': pitch,
   'audacity://project/export': exporting, 'audacity://project/export/metadata': tags, 'audacity://project/export/labels': exportingLabels,
-  'audacity://about/audacity': about, 'audacity://preferences': preferences, 'muse://workspace/create': newWorkspace
+  'keeping': keeping, 'audacity://about/audacity': about, 'audacity://preferences': preferences, 'muse://workspace/create': newWorkspace
 }
 
 // ---- the stack
 const live = new Map()
 export const sheetOpen = () => live.size > 0
 const focusable = 'button:not(:disabled):not([tabindex="-1"]),input:not(:disabled),[tabindex="0"]'
+
+// ---- closing the app while a page is open. what would be lost gets asked about at once, then the pages go and the window after them
+const own = signal(null)      // a question of ours, on top of what the engine has open
+let closing = false, kept = 0 // the answer for the engine's own question about the project, nobody is asked twice
+const next = () => new Promise(ok => setTimeout(ok, 16))
+export async function closeAll({ asks, goes }) {
+  if (closing) return false
+  closing = true
+  try {
+    const p = untracked(() => engine('api'))?.$p, prefs = [...live.values()].find(s => s.el.$changed)
+    const project = !!(p?.needSave && p?.hasProject), settings = !!await prefs?.el.$changed()
+    let say = { project: false, settings: false }
+    // still at work, or it needs its own answer
+    if ([...live.values()].some(s => s.el.$cancel === null || s.el.$busy)) return false
+    if (project || settings) {
+      asks()
+      // it is on its way to the middle first
+      await new Promise(ok => setTimeout(ok, still.peek() ? 0 : 70))
+      say = await new Promise(done => own({ $id: 'own' + performance.now(), uri: 'keeping', params: { project, settings }, $do: (name, v) => { own(null); done(name === 'answer' ? v : null) } }))
+      if (!say) return false
+    } else goes()
+    const told = new Set()
+    if (say.settings) { if (!await prefs.el.$save()) return false; told.add(prefs) }
+    for (let i = 0; live.size; ++i) {
+      if (i > 180) return false
+      const top = [...live.values()].at(-1)
+      if (!told.has(top)) { told.add(top); top.el.$cancel?.() }
+      await next()
+    }
+    if (project) { kept = say.project ? 20 : 18; setTimeout(() => { kept = 0 }, 2000) }
+    emitPage('window.close')
+    return true
+  } finally { closing = false }
+}
 
 // keys that reach the page while something is open
 export function sheetKey(e) {
@@ -631,7 +689,7 @@ export function sheets(behind, knob) {
       snug(el)
       ;[...el.children].forEach(snug)
       el.$bloom = bloom(el, knob.lift())
-      ;[...el.children].forEach((x, i) => animate(x, [{ opacity: FAINT, transform: `translateY(${whole(16)}px)` }, { opacity: getComputedStyle(x).opacity, transform: 'none' }], 420, { delay: 130 + i * 55, fill: 'backwards' }))
+      ;[...el.children].flatMap(x => x.matches('.choose') ? [...x.querySelectorAll('.answer')] : [x]).forEach((x, i) => animate(x, [{ opacity: FAINT, transform: `translateY(${whole(16)}px)` }, { opacity: getComputedStyle(x).opacity, transform: 'none' }], 420, { delay: 130 + i * 55, fill: 'backwards' }))
     } else animate(el, [{ opacity: long ? 0 : 1, transform: long ? 'translateX(56px)' : 'translateY(calc(100% + 12px))' }, { opacity: 1, transform: 'none' }], motion.slow)
     if (long) [...el.querySelectorAll('.aside > *, .body > .part')].slice(0, 14).forEach((x, i) => animate(x, [{ opacity: 0, transform: 'translateX(26px)' }, { opacity: 1, transform: 'none' }], motion.slow, { delay: 30 + i * 24, fill: 'backwards' }))
     ;(el.$focus?.() ?? (long ? null : el.querySelector('input.text, input.num')) ?? el.querySelector('[data-main]:not(:disabled)') ?? el).focus({ preventScroll: true })
@@ -657,10 +715,12 @@ export function sheets(behind, knob) {
       if (settled.has(o.$id)) return false
       const settle = untracked(() => engine('api')?.simple) && SETTLED[untracked(() => o.uri)]
       if (settle) { settled.add(o.$id); untracked(() => settle(o)) }
+      if (kept && untracked(() => o.uri) === 'muse://interactive/standard' && parting(untracked(() => o.params) ?? {})) { const buttonId = kept; kept = 0; settled.add(o.$id); untracked(() => o.$do('answer', { buttonId, showAgain: true })); return false }
       return !settle
     })
     untracked(() => {
       const before = live.size
+    if (own()) list.push(own())
       for (const [id, s] of live) if (!list.some(o => o.$id === id)) { live.delete(id); leave(s) }
       if (list.length && !before) closePopups()
       behind(list.length > 0)
@@ -668,6 +728,8 @@ export function sheets(behind, knob) {
       host.classList.toggle('busy', live.size > 0)
       const all = [...live.values()]
       all.forEach((s, i) => { s.el.inert = i < all.length - 1 })
+      // what is under a question steps back
+      middle.classList.toggle('over', live.size > 1 && [...live.values()].at(-1).el.classList.contains('mid'))
     })
   })
   return [host, middle]

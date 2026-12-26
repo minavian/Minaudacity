@@ -68,6 +68,11 @@ AppWindow {
     // closing waits for the answer
     readonly property bool asking: webShell.asking
 
+    // from the taskbar or w/ alt and f4 while a page is open, it asks there what to keep, see closeAll in sheets.js
+    function closeAsked() {
+        webShell.fade("window.asked")
+    }
+
     // windows fades out what closes, but not a window that's see-through, it was just gone. so the page fades all of it
     // and the window closes when nothing is left to see, applicationactioncontroller asks for it
     property bool leaving: false

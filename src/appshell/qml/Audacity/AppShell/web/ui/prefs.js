@@ -47,12 +47,16 @@ export function preferences({ params, model, reject, close }) {
     document.activeElement?.blur()
     const ok = [await model.audio.$call('apply'), await model.shortcuts.$call('apply')].every(v => v !== false)
     if (ok) { model.main.$do('apply'); close() }
+    return ok
   }
   const reset = () => { model.audio.$do('reset'); model.shortcuts.$do('reset'); model.main.$do('resetFactorySettings') }
   const el = h('section.sheet.prefs', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Preferences', tabindex: -1 },
     h('div.aside', h('h1', 'Preferences'), nav, h('div.acts',
       h('button.btn.solid', { onclick: save, 'data-main': true }, 'Save'), h('button.btn.line', { onclick: stop }, 'Cancel'), h('button.btn.quiet', { onclick: reset, 'data-tip': 'Everything back to how it was at first' }, 'Reset'))), body)
   el.$cancel = stop
+  // for when the app gets closed from in here
+  el.$save = save
+  el.$changed = async () => { document.activeElement?.blur(); return (await Promise.all(['main', 'audio', 'shortcuts'].map(m => model[m].$call('changed')))).some(Boolean) }
   el.$focus = () => tabs[PAGES.findIndex(p => p[0] === at.peek())]
   return el
 }

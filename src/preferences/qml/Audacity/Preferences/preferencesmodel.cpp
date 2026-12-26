@@ -24,6 +24,7 @@
 #include "preferencesmodel.h"
 
 #include "log.h"
+#include "settings.h"
 #include "translation.h"
 #include "ui/view/iconcodes.h"
 
@@ -280,6 +281,11 @@ void PreferencesModel::apply()
     configuration()->setPreferencesDialogLastOpenedPageId(m_currentPageId);
     configuration()->applySettings();
     m_editing = false;
+}
+
+bool PreferencesModel::changed() const
+{
+    return m_editing && muse::settings()->hasUncommittedChanges();
 }
 
 void PreferencesModel::cancel()

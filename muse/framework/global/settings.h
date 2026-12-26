@@ -105,6 +105,8 @@ public:
     void beginTransaction(bool notifyToOtherInstances = true);
     void commitTransaction(bool notifyToOtherInstances = true);
     void rollbackTransaction(bool notifyToOtherInstances = true);
+    //! NOTE something was changed since beginTransaction and is still different
+    bool hasUncommittedChanges() const;
 
     async::Channel<Val> valueChanged(const Key& key) const;
 

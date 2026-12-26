@@ -340,6 +340,22 @@ void Settings::commitTransaction(bool notifyToOtherInstances)
 #endif
 }
 
+bool Settings::hasUncommittedChanges() const
+{
+    if (!m_isTransactionStarted) {
+        return false;
+    }
+
+    for (const auto& [key, item] : m_localSettings) {
+        const auto it = m_items.find(key);
+        if (it == m_items.end() ? !(item.value == item.defaultValue) : !(it->second.value == item.value)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 void Settings::rollbackTransaction(bool notifyToOtherInstances)
 {
     m_isTransactionStarted = false;

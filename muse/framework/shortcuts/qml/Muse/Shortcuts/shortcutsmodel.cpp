@@ -147,6 +147,13 @@ bool ShortcutsModel::apply()
     return ret;
 }
 
+bool ShortcutsModel::changed() const
+{
+    return std::any_of(m_shortcuts.cbegin(), m_shortcuts.cend(), [this](const Shortcut& s) {
+        return s.sequences != shortcutsRegister()->shortcut(s.action).sequences;
+    });
+}
+
 void ShortcutsModel::reset()
 {
     shortcutsRegister()->resetShortcuts();

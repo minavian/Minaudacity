@@ -64,6 +64,7 @@ public:
 
     Q_INVOKABLE void load();
     Q_INVOKABLE bool apply();
+    Q_INVOKABLE bool changed() const;
     Q_INVOKABLE void reset();
 
     Q_INVOKABLE void importShortcutsFromFile();

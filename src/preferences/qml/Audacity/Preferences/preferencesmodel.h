@@ -66,6 +66,7 @@ public:
     Q_INVOKABLE void resetFactorySettings();
     Q_INVOKABLE void apply();
     Q_INVOKABLE void cancel();
+    Q_INVOKABLE bool changed() const;
     Q_INVOKABLE void selectRow(const QModelIndex& rowIndex);
 
     Q_INVOKABLE QVariantList availablePages() const;
