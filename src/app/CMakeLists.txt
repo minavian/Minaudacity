@@ -26,7 +26,7 @@ if (OS_IS_WIN)
 
     if (CC_IS_MSVC)
         # MSVC recognizes a *.rc file and will invoke the resource compiler to link it
-        set(WINDOWS_ICONS_RC ${PROJECT_SOURCE_DIR}/share/icons/windows_icons.rc)
+        # the icons go into the starter's exe, see there
     elseif(CC_IS_MINGW)
         set(WINDOWS_ICONS_RC ${PROJECT_BINARY_DIR}/windows_icons_rc.o)
         add_custom_command(
@@ -283,7 +283,10 @@ if (CC_IS_MINGW)
 endif(CC_IS_MINGW)
 
 if (CC_IS_MSVC)
-    target_link_options(${EXECUTABLE_NAME} PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup
+    # the app is a dll, so the exe can be tiny and show the loading screen before windows reads all of this.
+    # for cmake and qt it stays an executable, they do more for those
+    set_target_properties(${EXECUTABLE_NAME} PROPERTIES SUFFIX .dll)
+    target_link_options(${EXECUTABLE_NAME} PRIVATE /DLL /DYNAMICBASE /ENTRY:_DllMainCRTStartup
         "/ILK:${CMAKE_BINARY_DIR}/${APP_OUTPUT_NAME}-$<CONFIG>.ilk"
     )
 
@@ -295,6 +298,38 @@ if (CC_IS_MSVC)
         )
     endif()
 endif(CC_IS_MSVC)
+
+###########################################
+# Starter, the exe on windows
+###########################################
+if (CC_IS_MSVC)
+    set(STARTER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/internal/platform/win)
+    configure_file(${STARTER_DIR}/starter.rc.in ${CMAKE_CURRENT_BINARY_DIR}/starter.rc @ONLY)
+
+    add_executable(starter WIN32
+        ${STARTER_DIR}/starter.cpp
+        ${STARTER_DIR}/starter.manifest
+        starter.h
+        ${CMAKE_CURRENT_BINARY_DIR}/starter.rc
+        ${WINDOWS_VERSION_RC}
+    )
+    set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/starter.rc PROPERTIES
+        OBJECT_DEPENDS ${PROJECT_SOURCE_DIR}/src/appshell/resources/LoadingScreen.svg
+    )
+    set_target_properties(starter PROPERTIES
+        OUTPUT_NAME ${APP_OUTPUT_NAME}
+        PDB_NAME starter
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_INSTALL_PREFIX}/bin
+        PDB_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+    )
+    target_include_directories(starter PRIVATE ${PROJECT_BINARY_DIR})
+    target_compile_definitions(starter PRIVATE APP_FILE="${APP_OUTPUT_NAME}.dll")
+    target_link_options(starter PRIVATE /INCREMENTAL:NO)
+    target_link_libraries(starter PRIVATE d2d1 dwrite)
+
+    add_dependencies(${EXECUTABLE_NAME} starter)
+    install(TARGETS starter RUNTIME DESTINATION bin)
+endif()
 
 ###########################################
 # Link
