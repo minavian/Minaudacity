@@ -68,7 +68,7 @@ Minaudacity is a simpler version of Audacity for Windows 11. It opens with one r
 
 It comes in light and dark, in four colors.
 
-New to it? [Is there a simpler version of Audacity?](https://minaudacity.minavian.com/audacity-alternative) puts it next to Audacity, Ocenaudio and Sound Recorder, and [this](https://minaudacity.minavian.com/record-and-cut-audio) shows how to record and cut audio on Windows 11.
+New to it? [Is there a simpler version of Audacity?](https://minaudacity.minavian.com/audacity-alternative) puts it next to Audacity, Ocenaudio and Sound Recorder, and [this](https://minaudacity.minavian.com/record-audio) shows how to record audio on Windows 11.
 
 ## Advanced mode
 
