@@ -471,7 +471,8 @@ input.typing::selection { background: transparent; color: transparent }
 .simple .side header { height: 56px; margin-bottom: 4px; padding-right: 38px }
 .rain { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3 }
 
-.start { position: absolute; inset: 0; z-index: 2; pointer-events: none }
+/* only the one in here, the buttons on the projects page have the same name and couldn't be clicked */
+.simple > .start { position: absolute; inset: 0; z-index: 2; pointer-events: none }
 .say { position: absolute; left: clamp(28px, 6.4vw, 170px); top: 47%; translate: 0 -50%; font: 300 clamp(58px, 11.6vw, 290px)/1.04 var(--display); letter-spacing: calc(-.055em * var(--snug)); white-space: nowrap; margin-left: -.06em }
 .say .row { display: block }
 .say .word { display: inline-block }
