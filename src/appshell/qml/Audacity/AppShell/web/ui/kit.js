@@ -803,26 +803,40 @@ export const popupOpen = () => open.length > 0
 // a list opened from inside a popup goes on top of it
 export const levelOf = el => open.findLastIndex(p => p.el.contains(el)) + 1
 
+// what a menu at the pointer was for, the same thing pressed again only closes it
+let again = null, quiet = false
 document.addEventListener('pointerdown', e => {
+  again = swallow = null
+  quiet = false
   if (!open.length) return
+  const { anchor, spot } = open[0]
   const at = open.findLastIndex(p => p.el.contains(e.target))
+  // the second right click on the menu itself, it goes and nothing under it answers
+  if (at >= 0 && spot && e.button === 2) { quiet = true; return closePopups() }
+  // it grows out of its button and still lies on it for a moment, a fast second press meant the button
+  const { from, born } = open[at] ?? {}, r = e.timeStamp - born < 400 && from?.getBoundingClientRect()
+  if (r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) { closePopups(at); e.stopPropagation(); e.preventDefault(); swallow = document; return }
   if (at >= 0) {
-    const next = open[at + 1]?.anchor
+    const next = open[at + 1]?.anchor, own = next?.contains?.(e.target)
+    // an entry opens and closes its list by itself, see choose()
+    if (own && next.matches('.item')) return
     closePopups(at + 1)
-    // the list of a field in here, or what a button in here asks, itself it only closes it
-    if (next?.matches?.('[aria-haspopup=listbox], [data-asks]') && next.contains(e.target)) { e.stopPropagation(); e.preventDefault(); swallow = next }
+    // what a button in here opened, itself it only closes it
+    if (own) { e.stopPropagation(); e.preventDefault(); swallow = next }
     return
   }
-  const anchor = open[0].anchor
   // the one next to it takes this one over, see popup()
   const other = e.button ? null : e.target.closest?.('[aria-haspopup]')
   if (other && other !== anchor && other.parentElement === anchor?.parentElement && other.parentElement.matches('.ends')) return closePopups(1)
   closePopups()
+  if (spot) again = spot.of ?? null
   // same button again only closes it
   if (anchor && anchor.contains?.(e.target)) { e.stopPropagation(); e.preventDefault(); swallow = anchor }
 }, true)
 // menus do this themselves, the other boxes had no way out by key
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && open.length) { e.preventDefault(); e.stopPropagation(); closePopups(open.length - 1) } })
+document.addEventListener('keydown', () => { again = null; quiet = false }, true)
+document.addEventListener('contextmenu', e => { if (quiet) { e.preventDefault(); e.stopPropagation() } }, true)
 let swallow = null
 document.addEventListener('click', e => { if (swallow?.contains(e.target)) { e.stopPropagation(); e.preventDefault() } swallow = null }, true)
 // one that opens windows of its own stays when they take over
@@ -949,7 +963,7 @@ export function popup(el, at, { side = 'start', onclose, dispose, level = 0, ent
   }
   for (const m of covered) { m.classList.add('under'); m.classList.toggle('hushed', asks) }
   const p = {
-    el, anchor, keep,
+    el, anchor, keep, spot: anchor ? null : at, from: over || side === 'beside' ? null : anchor, born: performance.now(),
     close(swept) {
       // a field still being typed in hands its value over first
       const inside = el.contains(document.activeElement)
@@ -1006,6 +1020,7 @@ export const tapped = { time: -1e9 }
 // items: engine menu items, or plain { title, run, checked, enabled, subitems }, '-' is a line
 // asks: a question, tab goes through its answers too and one of them closes all there is
 export function menu(items, at, { side, pick, level = 0, base = level, onclose, focusFirst = false, arrows, cls = '', enter, leave, keep, asks = false } = {}) {
+  if (again !== null && at.of === again) return
   let child = null
   let timer = 0
   const born = performance.now()
@@ -1020,7 +1035,7 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
       clearTimeout(timer)
       if (child?.row === row) { if (focus) child.menu.first(); return }
       closePopups(level + 1)
-      child = { row }
+      child = { row, since: performance.now() }
       row.el.setAttribute('aria-expanded', 'true')
       child.menu = menu(row.item.subitems, row.el, {
         side: 'beside', pick, level: level + 1, base, focusFirst: focus, arrows,
@@ -1057,7 +1072,13 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
       if (untracked(parent)) row.el.append(icon('right', 14))
       const choose = () => {
         if (item.enabled === false) return
-        if (untracked(parent)) return openChild(row, false)
+        if (untracked(parent)) {
+          // the pointer opened it on its way here, a press right after that meant the same
+          if (child?.row === row && (child.pressed || performance.now() - child.since > 450)) { clearTimeout(timer); return closePopups(level + 1) }
+          openChild(row, false)
+          child.pressed = true
+          return
+        }
         // it answers right there
         if (item.stay) return item.run()
         el.$chosen = row.el
@@ -1121,12 +1142,25 @@ export function menu(items, at, { side, pick, level = 0, base = level, onclose, 
   return { ...p, first: s.value.first }
 }
 
+// pressed again while it still loads, that takes it back
+let coming = null
+export async function loads(key, load) {
+  if (coming === key) { coming = null; return false }
+  // or it got there while the button was still held down
+  const there = open.findIndex(p => p.anchor === key || p.spot?.of === key)
+  if (there >= 0) { closePopups(there); return false }
+  coming = key
+  let wanted
+  try { await load() } finally { wanted = coming === key; if (wanted) coming = null }
+  return wanted
+}
+
 // menus the engine builds, loaded right before they show
 export async function engineMenu(name, at, prepare, options = {}) {
   const model = engine(name)
   if (!model) return
   prepare?.(model)
-  await model.$call('load')
+  if (!await loads(at.of ?? at, () => model.$call('load'))) return
   const items = model.items ?? []
   if (items.length) menu(items, at, { pick: item => model.$do('handleMenuItem', item.id), ...options })
 }

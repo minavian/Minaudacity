@@ -253,7 +253,7 @@ function shortcuts(model, params) {
         h('button.cap.num', {
           'aria-label': `Shortcut for ${title}, ${say(r.sequence)}`, class: () => (listening() === i ? 'on' : '') + (r.sequence ? '' : ' none'), style: () => ({ display: clash()?.i === i ? 'none' : '' }),
           onclick(e) { listening(i); e.currentTarget.focus() }, onblur: () => listening.peek() === i && listening(null), onkeydown: e => { if (listening.peek() === i) press(e, i) },
-          oncontextmenu(e) { e.preventDefault(); menu([{ title: 'Clear', enabled: !!r.sequence, run: one('clearSelectedShortcuts') }, { title: 'Back to default', enabled: true, run: one('resetToDefaultSelectedShortcuts') }], { x: e.clientX, y: e.clientY }) }
+          oncontextmenu(e) { e.preventDefault(); menu([{ title: 'Clear', enabled: !!r.sequence, run: one('clearSelectedShortcuts') }, { title: 'Back to default', enabled: true, run: one('resetToDefaultSelectedShortcuts') }], { x: e.clientX, y: e.clientY, of: e.currentTarget }) }
         }, () => listening() === i ? 'Press the keys' : say(r.sequence)))
     }))
   })

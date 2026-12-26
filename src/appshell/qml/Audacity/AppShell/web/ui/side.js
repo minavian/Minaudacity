@@ -14,7 +14,7 @@ function effectRow(e, index, list, model) {
     role: 'button', tabindex: 0, class: () => e.isActive ? '' : 'off', 'aria-label': () => name(),
     onclick: x => { if (!x.target.closest('button') && !row.$moved) e.$do('showEffectDialog') },
     onkeydown: x => { if (x.key === 'Enter' && x.target === row) e.$do('showEffectDialog') },
-    oncontextmenu: x => { x.preventDefault(); options({ x: x.clientX, y: x.clientY }) },
+    oncontextmenu: x => { x.preventDefault(); options({ x: x.clientX, y: x.clientY, of: row }) },
     onpointerdown(x) { row.$moved = false; if (x.button || x.target.closest('button')) return; from = x.clientY; row.setPointerCapture(x.pointerId) },
     onpointermove(x) {
       if (from === null) return

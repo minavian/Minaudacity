@@ -1,5 +1,5 @@
 import { h, effect, each, engine, signal, untracked, animate, motion, emitPage } from './core.js'
-import { icon, engineMenu, menu } from './kit.js'
+import { icon, engineMenu, menu, loads } from './kit.js'
 
 export function home() {
   const projects = () => engine('projects')
@@ -13,8 +13,8 @@ export function home() {
     onclick: () => openIt(r), title: '',
     oncontextmenu(e) {
       e.preventDefault()
-      const m = r.contextMenuModel
-      if (m) m.$call('load').then(() => menu(m.items ?? [], { x: e.clientX, y: e.clientY }, { pick: i => m.$do('handleMenuItem', i.id) }))
+      const m = r.contextMenuModel, of = e.currentTarget
+      if (m) loads(of, () => m.$call('load')).then(is => is && menu(m.items ?? [], { x: e.clientX, y: e.clientY, of }, { pick: i => m.$do('handleMenuItem', i.id) }))
     }
   }, h('i.num', () => String(index() + 1).padStart(2, '0')), h('strong', r.name), h('small', [r.timeSinceModified, r.fileSize].filter(Boolean).join('  ·  '))), { y: 14 })
 

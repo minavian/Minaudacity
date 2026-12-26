@@ -1,5 +1,5 @@
 import { h, effect, scope, engine, signal, untracked, animate, motion, still } from './core.js'
-import { button, icon, menu, popup, popupOpen, closePopups, clamp, textField, words, tapped, movesWindow, levelOf, SPRING, face, playGlyph } from './kit.js'
+import { button, icon, menu, popup, popupOpen, closePopups, clamp, textField, words, tapped, movesWindow, levelOf, SPRING, face, playGlyph, loads } from './kit.js'
 import { dispatch } from './actions.js'
 import { live } from './stage.js'
 import { row, switchRow, number, pick } from './form.js'
@@ -713,7 +713,9 @@ const FINER = {
 }
 function presetRows(m, change) {
   const b = button('more', 'Preset options', async () => {
-    const extra = await m.$call('presetContextMenu'), rest = (extra?.items ?? []).filter(i => i?.id)
+    let extra = null
+    if (!await loads(b, async () => { extra = await m.$call('presetContextMenu') })) return
+    const rest = (extra?.items ?? []).filter(i => i?.id)
     menu([
       { title: 'Save as preset', enabled: true, run: () => m.$do('savePresetAs') },
       { title: 'Reset', enabled: !!m.$p.canResetPreset, run: () => change('preset', () => m.$do('resetPreset')) },

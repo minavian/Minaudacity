@@ -1,5 +1,5 @@
 import { h, effect, engine, signal, untracked, animate, motion, still, onCleanup, emitPage, scope } from './core.js'
-import { icon, button, slider, menu, popup, closePopups, clamp, prettyKeys, popupOpen, turn, movesWindow } from './kit.js'
+import { icon, button, slider, menu, popup, closePopups, clamp, prettyKeys, popupOpen, turn, movesWindow, loads } from './kit.js'
 import { dispatch, does } from './actions.js'
 import { stage, live, addTrack } from './stage.js'
 import { side, effectItems } from './side.js'
@@ -105,7 +105,7 @@ function sound() {
   async function open() {
     const m = engine('audioSetupMenu'), r = untracked(level)
     if (!m) return
-    await m.$call('load')
+    if (!await loads(b, () => m.$call('load'))) return
     const lists = signal(m.items ?? [])
     const of = id => (lists().find(i => i?.id === id)?.subitems ?? []).filter(i => i?.id && (i.checked || !/\(loopback\)/i.test(i.title)))
     // 'Headphones (5- MOMENTUM 4)' is a kind and a name
@@ -194,7 +194,7 @@ export function simplePage() {
   // named after its start from the first picture on, 'let go' showed through for a moment before
   const page = h('main.simple.by-' + untracked(() => startOf(api()?.startAnimation)).value + (untracked(up) ? '.up.lies' : ''), floor, bars.canvas, start, dock, orb)
   // beside the tracks counts too
-  floor.addEventListener('contextmenu', e => { if (docked && !e.defaultPrevented && !e.target.closest('.side')) { e.preventDefault(); around({}, { x: e.clientX, y: e.clientY }) } })
+  floor.addEventListener('contextmenu', e => { if (docked && !e.defaultPrevented && !e.target.closest('.side')) { e.preventDefault(); around({}, { x: e.clientX, y: e.clientY, of: floor }) } })
   // no bar here, every empty place around the tracks moves the window
   const top = e => e.clientY < 56 && !st.area.contains(e.target)
   movesWindow(page, e => top(e) || !floor.contains(e.target), top)

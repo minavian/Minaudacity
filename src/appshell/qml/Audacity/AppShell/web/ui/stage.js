@@ -1511,7 +1511,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     else if (simple && !z.lane && e.clientY < TOP) drag = { zone: 'window', from: [e.clientX, e.clientY], add: e.ctrlKey || e.shiftKey }
     else if (z.zone === 'resize') { drag = { zone: 'resize', lane: z.lane, last: e.clientY }; resizing = z.lane.id }
     else if (z.zone === 'select') { const t = tl().$p; drag = { zone: 'select', anchor: z.edge === 'left' ? t.selectionEndTime : t.selectionStartTime } }
-    else if (z.zone === 'scale') { drag = { zone: 'none' }; scaleMenu(z.lane, { x: e.clientX, y: e.clientY }) }
+    else if (z.zone === 'scale') { drag = { zone: 'none' }; scaleMenu(z.lane, spot(e, z)) }
     else if (z.zone === 'band') { drag = { zone: 'band' }; G.$do('frequencyStart', spectralBox(z.lane, y), z.side === 'top') }
     else if (z.zone === 'channels') drag = { zone: 'channels', from: z }
     else if (z.zone === 'gain') {
@@ -1633,12 +1633,15 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     if (z.zone === 'clip' || z.zone === 'lane') engine('gestures')?.$do('doubleClick', gx(x), gy(y), z.clip?.key ?? null)
   })
 
+  // where a menu opens and what it is for
+  const spot = (e, z) => ({ x: e.clientX, y: e.clientY, of: [z.zone === 'scale' || z.zone === 'gain' ? z.zone : '', z.lane?.id, z.clip?.id].join() })
+
   canvas.addEventListener('contextmenu', e => {
     e.preventDefault()
     const [x, y] = at(e)
     const z = hit(x, y)
-    const p = { x: e.clientX, y: e.clientY }
-    if (y < RULER) return engineMenu('timelineMenu', p)
+    const p = spot(e, z)
+    if (y < RULER) return engineMenu('timelineMenu', { ...p, of: 'ruler' })
     if (onmenu && !z.lane?.labels) return onmenu(z, p, Math.max(0, T(x)), about(z.on ?? z))
     const t = tl().$p
     const inside = z.lane?.selected && t.selectionEndTime > t.selectionStartTime && T(x) >= t.selectionStartTime && T(x) <= t.selectionEndTime
@@ -1651,7 +1654,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
   })
 
   function clipMenu(z, e) {
-    const p = e.clientX === undefined ? e : { x: e.clientX, y: e.clientY }
+    const p = e.clientX === undefined ? e : spot(e, z)
     if (z.lane.labels) return engineMenu('labelMenu', p, m => { z.lane.host.items.$do('selectLabel', z.clip.key); m.$put('labelKey', z.clip.key) }, about(z))
     const many = z.clip.selected && scene.reduce((n, l) => n + l.clips.filter(c => c.selected).length, 0) > 1
     if (onmenu) return onmenu({ lane: z.lane, clip: z.clip, title: true }, p, z.clip.start, about(z))
@@ -1905,7 +1908,7 @@ function headPanel({ simple, onmenu, heads, headList, tracks, resize, request, s
     const el = h('div.head', {
       role: 'group', 'aria-label': () => simple ? 'Track ' + (index() + 1) : t.title, class: () => t.isSelected ? 'chosen' : '',
       onpointerdown(e) { if (e.button === 0 && !e.target.closest('button,input,.slider,.grip')) grab(e) },
-      oncontextmenu(e) { e.preventDefault(); if (!untracked(() => t.isSelected)) model().$do('selectRow', index.peek(), true); if (onmenu) return onmenu({ track: id }, { x: e.clientX, y: e.clientY }); options({ x: e.clientX, y: e.clientY }) },
+      oncontextmenu(e) { e.preventDefault(); if (!untracked(() => t.isSelected)) model().$do('selectRow', index.peek(), true); const at = { x: e.clientX, y: e.clientY, of: el }; if (onmenu) return onmenu({ track: id }, at); options(at) },
       ondblclick(e) { if (!e.target.closest('button,input,.slider')) model().$do('selectAudioData', index.peek()) }
     },
     simple ? wave && h('div.flags',
