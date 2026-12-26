@@ -1,6 +1,6 @@
 import { h, effect, engine, untracked, animate, motion, still, spring, emitPage } from './core.js'
 import { icon, button, menu, bloom, clamp, popupOpen, whole, FAINT, face } from './kit.js'
-import { mina } from './mina.js'
+import { mina, logo } from './mina.js'
 import { action, dispatch, does } from './actions.js'
 import { tints } from './form.js'
 import { quickExport, sheetOpen } from './sheets.js'
@@ -245,7 +245,7 @@ export function knob(pickMenu) {
       { title: plain ? 'Advanced mode' : 'Simple mode', enabled: true, run: () => api().$put('simple', !plain) }, '-',
       updates(), report(),
       { node: h('div.colors', tints(), light) },
-      { node: h('p.by', 'Made simple by ', mina()) }
+      { node: h('p.by', h('span', 'Made simple by ', mina()), logo()) }
     ], ball, {
       cls: '.hub', pick: pickMenu, keep: true,
       enter(box) {

@@ -276,7 +276,8 @@ input.typing::selection { background: transparent; color: transparent }
 .news > span:nth-child(2)::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 9px; border-radius: 50%; background: var(--pastel); scale: 0; transition: scale var(--slow) cubic-bezier(.3, 1.5, .5, 1) }
 .news.new > span:nth-child(2)::after { scale: 1 }
 /* who made it, in line w/ the words above */
-.hub .by { padding: 12px 12px 6px; color: var(--ink3); line-height: 1.4; white-space: nowrap }
+.about .acts .logo { --tall: 36px; margin-left: auto; align-self: center }
+.hub .by { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 6px; color: var(--ink3); line-height: 1.4; white-space: nowrap }
 .hub .items > .item:first-of-type { margin-right: 0 }
 .hub:not(:has(.quick)) { padding-top: 46px }
 .quick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 0 10px 0 12px }

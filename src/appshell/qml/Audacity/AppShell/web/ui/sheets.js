@@ -4,7 +4,7 @@ import { icon, button, slider, timeText, readTime, menu, levelOf, closePopups, c
 import { row, switchRow, number, text, choices, cards, picture, pick, part, path, segments, leaving } from './form.js'
 import { preferences, CLIPS, FFMPEG, site } from './prefs.js'
 import { VERSION } from './update.js'
-import { mina } from './mina.js'
+import { mina, logo } from './mina.js'
 
 // short questions take the place of the deck, long forms come in as a page
 
@@ -516,7 +516,7 @@ function about({ model, close }) {
   return page({
     title: 'Minaudacity', cls: '.about',
     side: h('div.summary', h('strong', 'Version ' + VERSION), h('span', 'A modified version of Audacity 4.0.2, the free, open source software for recording and editing sounds. It is not made, reviewed or endorsed by the Audacity team.'), h('span.by', 'Made simple by ', mina())),
-    actions: [act('Close', close, { main: true })], body
+    actions: [act('Close', close, { main: true }), logo()], body
   })
 }
 
