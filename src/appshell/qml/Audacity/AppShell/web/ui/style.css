@@ -8,6 +8,7 @@
 @property --signal { syntax: '<color>'; inherits: true; initial-value: #ffa9c6 }
 @property --pastel { syntax: '<color>'; inherits: true; initial-value: #ffa9c6 }
 @property --deep { syntax: '<color>'; inherits: true; initial-value: #e26a95 }
+@property --fat { syntax: '<length>'; inherits: true; initial-value: 0px }
 
 :root {
   --ground: #121211; --stage: #1c1c1a; --raise: #272724; --ink: #f4f3f0; --ink2: #aba9a2; --ink3: #85837c;
@@ -22,7 +23,7 @@
   --gap: 10px;
   --r1: 8px; --r2: 14px; --r3: 26px; --pill: 999px;
   --fast: 140ms; --base: 220ms; --slow: 380ms;
-  --ease: cubic-bezier(.2, .8, .2, 1);
+  --ease: cubic-bezier(.2, .8, .2, 1); --heavy: .022em;
   --snug: 1;
   --text: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
@@ -106,7 +107,7 @@ input.typing::selection { background: transparent; color: transparent }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 34px; padding: 0 14px;
   border-radius: var(--pill); white-space: nowrap; color: var(--ink); position: relative;
-  transition: background var(--fast), color var(--fast), opacity var(--fast), transform var(--base) var(--ease);
+  transition: background var(--fast), color var(--fast), opacity var(--fast), transform var(--base) var(--ease), --fat var(--base) var(--ease);
 }
 .btn:hover { background: var(--hover) }
 .btn:active { background: var(--press); transform: scale(.96) }
@@ -122,6 +123,12 @@ input.typing::selection { background: transparent; color: transparent }
 .btn.quiet:not(.on) { color: var(--ink2) }
 .btn.quiet:not(.on):hover { color: var(--ink) }
 .btn .icon { transition: transform var(--base) var(--ease) }
+/* letters get heavier under the pointer and on what is open or picked. it's a line in their own colour, a real weight jumps
+   in steps here, w/ this every font glides and no word changes its width. --fat is there because the browser can't blend the line itself */
+:is(.btn, .pick, .segments button, .switcher button, .index button, .bar .menus button):is(:hover, .on, .here, .open, [aria-expanded=true], [aria-checked=true], [aria-current]),
+.menu .item:is(:hover, :focus-visible, [aria-expanded=true]):not([aria-disabled=true]) > span:nth-child(2), .recent:is(:hover, :focus-visible) strong { --fat: var(--heavy) }
+:is(.btn, .pick, .segments button, .switcher button, .index button, .bar .menus button), .menu .item > span:nth-child(2), .recent strong, .say .low { -webkit-text-stroke-width: var(--fat) }
+:is(.pick small, .index button i) { -webkit-text-stroke-width: 0 }
 
 .slider { position: relative; height: 22px; width: 100%; touch-action: none; border-radius: var(--pill); cursor: pointer; --v: 0; --z: 0 }
 .slider .rail, .slider .fill { position: absolute; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; transition: height var(--base) var(--ease), margin var(--base) var(--ease) }
@@ -159,7 +166,7 @@ input.typing::selection { background: transparent; color: transparent }
 .menu .items { position: relative }
 /* all on whole pixels of the screen, see whole() */
 .menu .item { position: relative; display: flex; align-items: center; gap: round(10px, var(--dp)); width: 100%; height: var(--row); padding: 0 round(10px, var(--dp)); border-radius: 12px; text-align: left; transition: color var(--fast) }
-.menu .item > span:nth-child(2) { flex: 1; line-height: var(--row); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.menu .item > span:nth-child(2) { flex: 1; transition: --fat var(--base) var(--ease); line-height: var(--row); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .menu .item .mark { width: round(14px, var(--dp)); flex: none }
 .menu:not(.marks) .item .mark { display: none }
 .menu hr:last-child { display: none }
@@ -213,14 +220,14 @@ input.typing::selection { background: transparent; color: transparent }
 .bar .left { display: flex; align-items: center; gap: 12px; min-width: 0 }
 .bar .mark { width: 22px; height: 22px; color: var(--ink); flex: none }
 .bar .menus { position: relative; display: flex; min-width: 0 }
-.bar .menus button { position: relative; height: 28px; padding: 0 9px; border-radius: 10px; color: var(--ink2); transition: color var(--fast); white-space: nowrap }
+.bar .menus button { position: relative; height: 28px; padding: 0 9px; border-radius: 10px; color: var(--ink2); transition: color var(--fast), --fat var(--base) var(--ease); white-space: nowrap }
 .bar .menus button:hover, .bar .menus button.open { color: var(--ink) }
 .bar .menus u { text-decoration: none }
 .bar .menus.keys u { text-decoration: underline; text-underline-offset: 3px }
 .bar .right { display: flex; justify-content: flex-end; align-items: center; gap: 2px }
 .bar .seat { width: 54px; height: 1px }
 .switcher { position: relative; display: flex; flex: none; padding: 3px; border-radius: var(--pill); background: var(--hover) }
-.switcher button { position: relative; height: 26px; padding: 0 14px; border-radius: var(--pill); color: var(--ink2); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color var(--base) }
+.switcher button { position: relative; height: 26px; padding: 0 14px; border-radius: var(--pill); color: var(--ink2); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color var(--base), --fat var(--base) var(--ease) }
 .switcher button.here { color: var(--stage) }
 .switcher .glide { background: var(--ink); border-radius: var(--pill); top: 0 }
 .switcher button:disabled { opacity: .45 }
@@ -300,7 +307,7 @@ input.typing::selection { background: transparent; color: transparent }
 .home .recents { position: relative }
 .recent { position: relative; display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: baseline; width: 100%; padding: 15px 14px 16px 0; text-align: left; border-bottom: 1px solid var(--line); transition: padding var(--slow) var(--ease), opacity var(--base) }
 .recent > i { font: 300 13px var(--display); color: var(--ink3) }
-.recent strong { font: 400 21px/1.2 var(--display); letter-spacing: -.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.recent strong { font: 400 21px/1.2 var(--display); letter-spacing: -.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: --fat var(--base) var(--ease) }
 .recent small { color: var(--ink3); font-size: 12.5px }
 .recent:hover, .recent:focus-visible { padding-left: 14px }
 .recents:hover .recent:not(:hover) { opacity: .45 }
@@ -468,6 +475,10 @@ input.typing::selection { background: transparent; color: transparent }
 .say { position: absolute; left: clamp(28px, 6.4vw, 170px); top: 47%; translate: 0 -50%; font: 300 clamp(58px, 11.6vw, 290px)/1.04 var(--display); letter-spacing: calc(-.055em * var(--snug)); white-space: nowrap; margin-left: -.06em }
 .say .row { display: block }
 .say .word { display: inline-block }
+/* the button hands its weight to the words next to it, thin again right when it's pressed, the start draws them thin */
+.say .low { transition: --fat calc(var(--slow) * 1.1) var(--ease) }
+.simple:not(.up):has(.disc:hover) .low { --fat: .019em }
+.simple:not(.up):has(.disc:hover:active) .low { --fat: 0px; transition: --fat 70ms linear }
 .say .slot { display: inline-block; width: .7em; height: .7em; margin-left: .2em; vertical-align: -.09em }
 /* never on top of the sentence, a wide window has big letters */
 .say.go { top: min(25%, 47% - 1.62em) }
@@ -648,7 +659,7 @@ input.typing::selection { background: transparent; color: transparent }
 .sheet .acts .btn.solid { padding: 0 28px }
 .sheet > .body { margin: 0 var(--gap) var(--gap) 0; padding: 8px clamp(24px, 4vw, 64px) 48px; border-radius: var(--r3); background: var(--stage); overflow: hidden auto; scrollbar-gutter: stable; --bg: var(--stage) }
 .index { position: relative; display: flex; flex-direction: column; min-height: 0; margin-left: -12px; overflow: hidden auto; scrollbar-width: none }
-.index button { position: relative; flex: none; display: flex; align-items: baseline; gap: 14px; height: 36px; padding: 0 12px; line-height: 36px; text-align: left; font-size: 15px; color: var(--ink2); transition: color var(--base) }
+.index button { position: relative; flex: none; display: flex; align-items: baseline; gap: 14px; height: 36px; padding: 0 12px; line-height: 36px; text-align: left; font-size: 15px; color: var(--ink2); transition: color var(--base), --fat var(--base) var(--ease) }
 .index button i { font-style: normal; font-size: 11px; color: var(--ink3); width: 16px; transition: color var(--base) }
 .index button span { transition: transform var(--slow) var(--ease) }
 .index button:hover, .index button[aria-current], .index button[aria-current] i { color: var(--ink) }
@@ -676,7 +687,7 @@ input.typing::selection { background: transparent; color: transparent }
 .inset { padding-left: 22px; margin-left: 2px; border-left: 1.5px solid var(--line) }
 .sample { color: var(--ink2); text-align: right; overflow-wrap: anywhere; user-select: text }
 
-.pick { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; height: 36px; max-width: 100%; min-width: 132px; padding: 0 12px 0 16px; border-radius: var(--pill); background: var(--hover); text-align: left; transition: background var(--fast), transform var(--base) var(--ease) }
+.pick { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; height: 36px; max-width: 100%; min-width: 132px; padding: 0 12px 0 16px; border-radius: var(--pill); background: var(--hover); text-align: left; transition: background var(--fast), transform var(--base) var(--ease), --fat var(--base) var(--ease) }
 .pick:hover { background: var(--press) }
 .pick:active { transform: scale(.98) }
 /* words that roll over, one lies on the other for a moment */
@@ -692,7 +703,7 @@ input.typing::selection { background: transparent; color: transparent }
 .pick .icon { color: var(--ink3); transition: transform var(--base) var(--ease) }
 .pick:hover .icon { transform: translateY(1.5px) }
 .segments { position: relative; display: flex; flex-wrap: wrap; padding: 3px; border-radius: 18px; background: var(--hover) }
-.segments button { position: relative; height: 30px; padding: 0 15px; border-radius: var(--pill); color: var(--ink2); white-space: nowrap; transition: color var(--base), opacity var(--base) }
+.segments button { position: relative; height: 30px; padding: 0 15px; border-radius: var(--pill); color: var(--ink2); white-space: nowrap; transition: color var(--base), opacity var(--base), --fat var(--base) var(--ease) }
 .segments button:hover { color: var(--ink) }
 .segments button[aria-checked=true] { color: var(--stage) }
 .segments button:disabled { opacity: .38; pointer-events: none }
