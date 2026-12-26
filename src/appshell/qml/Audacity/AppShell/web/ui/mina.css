@@ -11,10 +11,8 @@
 :root.still .m-faces i { transition: none }
 @media (prefers-reduced-motion: reduce) { .m-faces i { transition: none } }
 
-@property --logo { syntax: '<color>'; inherits: true; initial-value: #ffa9c6 }
-/* the logo, see mina.js, as wide as its height says. always pink, whatever the accent is. it blinks at whoever points at it */
-.logo { --tall: 16px; --logo: #ffa9c6; position: relative; flex: none; display: block; width: calc(var(--tall) * 208 / 70); height: var(--tall); padding: 0; border: 0; border-radius: 6px; background: none; color: var(--logo); cursor: pointer; outline-offset: 6px; transition: transform 220ms var(--ease), --logo var(--slow); -webkit-tap-highlight-color: transparent }
-:root.light .logo { --logo: #e26a95 }
+/* the logo, see mina.js, as wide as its height says. always the light pink of the icon, whatever the accent is. it blinks at whoever points at it */
+.logo { --tall: 16px; position: relative; flex: none; display: block; width: calc(var(--tall) * 208 / 70); height: var(--tall); padding: 0; border: 0; border-radius: 6px; background: none; color: #ffa9c6; cursor: pointer; outline-offset: 6px; transition: transform 220ms var(--ease); -webkit-tap-highlight-color: transparent }
 .logo::before { content: ''; position: absolute; inset: -11px }
 .logo svg { position: relative; display: block; width: 100%; height: 100%; overflow: visible; fill: currentColor }
 .logo path { fill: none; stroke: currentColor; stroke-width: 19; stroke-linecap: round }
