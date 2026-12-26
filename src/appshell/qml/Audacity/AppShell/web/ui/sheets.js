@@ -487,7 +487,7 @@ function tags({ model, reject, accept }) {
 }
 
 // goes up w/ every release
-const VERSION = 5
+const VERSION = 6
 
 function about({ model, close }) {
   const m = () => model.about
