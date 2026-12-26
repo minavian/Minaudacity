@@ -36,7 +36,16 @@
 :root.still { --fast: 0ms; --base: 0ms; --slow: 0ms }
 
 * { box-sizing: border-box; margin: 0 }
-html, body { height: 100%; overflow: hidden; background: var(--ground) }
+html, body { height: 100%; overflow: hidden }
+/* the window is see-through, this is its shape. what fills all of it is round too, else it would stick out. all of it comes from app.js, --ox and --oy are the part of a pixel the page is too big */
+:root { --round: 36px; --ox: 0px; --oy: 0px }
+html::before { content: ''; position: fixed; inset: 0 var(--ox) var(--oy) 0; z-index: -1; background: var(--ground); border: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); border-radius: var(--round) }
+/* the page goes to the edge of the window, so it's resized from in here */
+.pull { position: fixed; width: 16px; height: 16px; z-index: 200 }
+.pull:is(.t, .b) { left: 0; width: 100%; height: 5px; cursor: ns-resize } .pull:is(.l, .r) { top: 0; width: 5px; height: 100%; cursor: ew-resize }
+.pull.t { top: 0 } .pull.b { bottom: 0 } .pull.l { left: 0 } .pull.r { right: 0 }
+.pull.tl { left: 0; top: 0; cursor: nwse-resize } .pull.tr { right: 0; top: 0; cursor: nesw-resize }
+.pull.bl { left: 0; bottom: 0; cursor: nesw-resize } .pull.br { right: 0; bottom: 0; cursor: nwse-resize }
 body {
   font: 400 13px/1.4 var(--text); color: var(--ink); letter-spacing: .003em;
   -webkit-font-smoothing: antialiased; user-select: none; cursor: default;
@@ -140,7 +149,7 @@ input.typing::selection { background: transparent; color: transparent }
   background: var(--raise); --bg: var(--raise); scrollbar-width: none; outline: none; transition: background var(--base)
 }
 /* no outline, what is behind steps back a little instead */
-#layer::before { content: ''; position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity var(--slow) }
+#layer::before { content: ''; position: fixed; inset: 0 var(--ox) var(--oy) 0; border-radius: var(--round); background: #000; opacity: 0; pointer-events: none; transition: opacity var(--slow) }
 #layer:has(> :is(.menu, .pop):not([data-gone]))::before { opacity: .26 }
 :root.light #layer:has(> :is(.menu, .pop):not([data-gone]))::before { opacity: .055 }
 /* one that another lies on */
@@ -419,9 +428,9 @@ input.typing::selection { background: transparent; color: transparent }
 .dropping::after { content: ''; position: absolute; inset: 6px; border-radius: 17px; box-shadow: inset 0 0 0 2px var(--signal); pointer-events: none; z-index: 9 }
 
 /* ---- questions and forms */
-.sheets { position: fixed; inset: 46px 0 0; z-index: 50; overflow: hidden; pointer-events: none }
+.sheets { position: fixed; inset: 46px var(--ox) var(--oy) 0; z-index: 50; overflow: hidden; border-radius: 0 0 var(--round) var(--round); pointer-events: none }
 .sheets.busy { pointer-events: auto }
-:root:has(.bar.plain) .sheets { inset: 0 }
+:root:has(.bar.plain) .sheets { inset: 0 var(--ox) var(--oy) 0; border-radius: var(--round) }
 :root:has(.bar.plain) .sheet { padding-top: 10px }
 :root:has(.bar.plain) .sheet > .body { padding-right: max(50px, 4vw) }
 :root:has(.bar.plain) .sheet > .body::-webkit-scrollbar-track { margin-top: 50px }

@@ -67,6 +67,8 @@ if (OS_IS_WIN)
     target_sources(appshell PRIVATE
         internal/platform/win/winframelesswindowcontroller.cpp
         internal/platform/win/winframelesswindowcontroller.h
+        internal/platform/win/winwindowshadow.cpp
+        internal/platform/win/winwindowshadow.h
     )
 
     set(MODULE_LINK ${MODULE_LINK} dwmapi)

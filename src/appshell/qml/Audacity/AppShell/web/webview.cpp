@@ -126,27 +126,6 @@ void WebView::setWaves(QObject* waves)
     }
 }
 
-QColor WebView::background() const
-{
-    return m_background;
-}
-
-void WebView::setBackground(const QColor& color)
-{
-    if (m_background == color) {
-        return;
-    }
-
-    m_background = color;
-
-    ComPtr<ICoreWebView2Controller2> controller;
-    if (m_impl->controller && SUCCEEDED(m_impl->controller.As(&controller))) {
-        controller->put_DefaultBackgroundColor({ 255, BYTE(color.red()), BYTE(color.green()), BYTE(color.blue()) });
-    }
-
-    emit backgroundChanged();
-}
-
 QString WebView::error() const
 {
     return m_error;
@@ -244,6 +223,36 @@ void WebView::setZoom(double zoom)
     emit zoomChanged();
 }
 
+QSizeF WebView::frame() const
+{
+    return m_frame;
+}
+
+void WebView::setFrame(const QSizeF& frame)
+{
+    if (m_frame == frame) {
+        return;
+    }
+    m_frame = frame;
+    updateBounds();
+    emit frameChanged();
+}
+
+QString WebView::pixels() const
+{
+    return m_pixels;
+}
+
+double WebView::ratio() const
+{
+    return m_ratio;
+}
+
+bool WebView::shown() const
+{
+    return m_shown;
+}
+
 void WebView::updateBounds()
 {
     if (!m_impl->controller || !window()) {
@@ -253,12 +262,20 @@ void WebView::updateBounds()
     const qreal ratio = window()->effectiveDevicePixelRatio();
     const QRectF rect = mapRectToScene(QRectF(0, 0, width(), height()));
 
-    RECT bounds {
-        LONG(std::lround(rect.left() * ratio)), LONG(std::lround(rect.top() * ratio)),
-        LONG(std::lround(rect.right() * ratio)), LONG(std::lround(rect.bottom() * ratio))
-    };
+    // from the real edges of the window
+    const QSizeF frame = m_frame.isEmpty() ? QSizeF(window()->size()) : m_frame;
+    const long left = std::lround(rect.left() * ratio), top = std::lround(rect.top() * ratio);
+    const long right = std::lround((window()->width() - rect.right()) * ratio), bottom = std::lround((window()->height() - rect.bottom()) * ratio);
+    const RECT bounds { left, top, std::lround(frame.width() * ratio) - right, std::lround(frame.height() * ratio) - bottom };
     m_impl->controller->put_ZoomFactor(m_zoom);
     m_impl->controller->put_Bounds(bounds);
+
+    const QString pixels = QString("%1 %2").arg(bounds.right - bounds.left).arg(bounds.bottom - bounds.top);
+    if (m_pixels != pixels || m_ratio != ratio) {
+        m_pixels = pixels;
+        m_ratio = ratio;
+        emit pixelsChanged();
+    }
 }
 
 void WebView::createWhenReady()
@@ -353,10 +370,10 @@ void WebView::createWhenReady()
             if (SUCCEEDED(settings.As(&settings8))) {
                 settings8->put_IsReputationCheckingRequired(FALSE); // only our own page, no url checks online
             }
-            const QColor color = self->m_background;
+            // the page has round corners, what is behind them is the window
             ComPtr<ICoreWebView2Controller2> controller2;
             if (SUCCEEDED(impl.controller.As(&controller2))) {
-                controller2->put_DefaultBackgroundColor({ 255, BYTE(color.red()), BYTE(color.green()), BYTE(color.blue()) });
+                controller2->put_DefaultBackgroundColor({ 0, 0, 0, 0 });
             }
 
             // only our page can be opened in here
@@ -457,9 +474,21 @@ void WebView::createWhenReady()
                 return S_OK;
             }).Get(), nullptr);
 
+            // see-through until it has something to show, so it stays out of the way till then
+            impl.page->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>(
+                                                   [self](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs*) -> HRESULT {
+                if (!self->m_shown) {
+                    self->m_impl->controller->put_IsVisible(TRUE);
+                    self->focusPage();
+                    self->m_shown = true;
+                    emit self->shownChanged();
+                }
+                return S_OK;
+            }).Get(), nullptr);
+            impl.controller->put_IsVisible(FALSE);
+
             self->updateBounds();
             impl.page->Navigate(wide(ORIGIN + "/index.html"));
-            self->focusPage();
             return S_OK;
         }).Get());
         return S_OK;

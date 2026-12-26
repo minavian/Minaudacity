@@ -25,8 +25,12 @@ class WebView : public QQuickItem
 
     Q_PROPERTY(au::appshell::WebBridge * bridge READ bridge WRITE setBridge NOTIFY bridgeChanged)
     Q_PROPERTY(QObject * waves READ waves WRITE setWaves NOTIFY wavesChanged)
-    Q_PROPERTY(QColor background READ background WRITE setBackground NOTIFY backgroundChanged)
     Q_PROPERTY(double zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
+    //! size of the window to the pixel, and the size the page got in pixels of the screen, "width height"
+    Q_PROPERTY(QSizeF frame READ frame WRITE setFrame NOTIFY frameChanged)
+    Q_PROPERTY(QString pixels READ pixels NOTIFY pixelsChanged)
+    Q_PROPERTY(double ratio READ ratio NOTIFY pixelsChanged)
+    Q_PROPERTY(bool shown READ shown NOTIFY shownChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
 
     muse::GlobalInject<muse::IGlobalConfiguration> globalConfiguration;
@@ -41,11 +45,15 @@ public:
     QObject* waves() const;
     void setWaves(QObject* waves);
 
-    QColor background() const;
-    void setBackground(const QColor& color);
-
     double zoom() const;
     void setZoom(double zoom);
+
+    QSizeF frame() const;
+    void setFrame(const QSizeF& frame);
+
+    QString pixels() const;
+    double ratio() const;
+    bool shown() const;
 
     QString error() const;
 
@@ -56,8 +64,10 @@ public:
 signals:
     void bridgeChanged();
     void wavesChanged();
-    void backgroundChanged();
     void zoomChanged();
+    void frameChanged();
+    void pixelsChanged();
+    void shownChanged();
     void errorChanged();
 
 protected:
@@ -79,8 +89,11 @@ private:
     QPointer<WebBridge> m_bridge;
     QPointer<QObject> m_waves;
     QPointer<QQuickWindow> m_watchedWindow;
-    QColor m_background = Qt::black;
     double m_zoom = 1.0;
+    QSizeF m_frame;
+    QString m_pixels;
+    bool m_shown = false;
+    double m_ratio = 1.0;
     QString m_error;
     bool m_started = false;
 };

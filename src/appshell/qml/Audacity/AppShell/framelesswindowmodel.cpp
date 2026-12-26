@@ -40,6 +40,8 @@ FramelessWindowModel::FramelessWindowModel(QObject* parent)
 #else
     m_controller = new FramelessWindowController();
 #endif
+    m_controller->onExactSizeChanged([this]() { emit exactSizeChanged(); });
+    m_controller->onSnappedChanged([this]() { emit snappedChanged(); });
 }
 
 FramelessWindowModel::~FramelessWindowModel()
@@ -65,4 +67,30 @@ void FramelessWindowModel::setTitleBarMoveArea(const QRect& area)
 
     m_controller->setWindowTitleBarMoveArea(area);
     emit titleBarMoveAreaChanged(area);
+}
+
+double FramelessWindowModel::radius() const
+{
+    return m_radius;
+}
+
+void FramelessWindowModel::setRadius(double radius)
+{
+    if (m_radius == radius) {
+        return;
+    }
+
+    m_radius = radius;
+    m_controller->setRadius(radius);
+    emit radiusChanged();
+}
+
+QSizeF FramelessWindowModel::exactSize() const
+{
+    return m_controller->exactSize();
+}
+
+bool FramelessWindowModel::snapped() const
+{
+    return m_controller->isSnapped();
 }

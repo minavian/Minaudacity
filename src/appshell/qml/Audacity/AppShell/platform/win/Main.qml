@@ -22,6 +22,7 @@
 import QtQuick
 import QtQuick.Window
 
+import Muse.Ui
 import Muse.UiComponents
 import Audacity.AppShell
 
@@ -36,8 +37,28 @@ AppWindow {
         }
     }
 
+    // windows can't round by more than 8, so the window itself is see-through and the page draws its shape.
+    // filling the screen or snapped to its side it's square, like all the others
+    readonly property bool square: root.visibility === Window.Maximized || root.visibility === Window.FullScreen || framelessWindowModel.snapped
+    readonly property real round: root.square ? 0 : 36
+    readonly property size exactSize: framelessWindowModel.exactSize
+
+    color: "transparent"
+
     FramelessWindowModel {
         id: framelessWindowModel
+        radius: root.round
+    }
+
+    // only until the page is there
+    Rectangle {
+        visible: !webShell.drawn
+
+        width: root.exactSize.width || parent.width
+        height: root.exactSize.height || parent.height
+
+        radius: root.round
+        color: ui.theme.backgroundPrimaryColor
     }
 
     Component.onCompleted: {

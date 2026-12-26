@@ -33,6 +33,8 @@
 
 #include "windows.h"
 
+#include "winwindowshadow.h"
+
 namespace au::appshell {
 class WinFramelessWindowController : public QObject, public FramelessWindowController, public muse::Contextable
 {
@@ -43,6 +45,9 @@ public:
     explicit WinFramelessWindowController(QObject* parent = nullptr);
 
     void init() override;
+    void setRadius(double radius) override;
+    QSizeF exactSize() const override;
+    bool isSnapped() const override;
 
 private:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -75,11 +80,18 @@ private:
     int borderWidth() const;
 
     void updateWindowPosition();
+    void updateSnapped();
+    void updateExactSize();
 
     QScreen* m_screen = nullptr;
 
     HWND m_hwnd = 0;
     MONITORINFO m_monitorInfo;
+
+    WinWindowShadow m_shadow;
+    double m_radius = 0.0;
+    QSizeF m_exactSize;
+    bool m_snapped = false;
 };
 }
 

@@ -132,6 +132,8 @@ Item {
         readonly property bool maximized: root.appWindow.visibility === Window.Maximized
         readonly property bool fullScreen: root.appWindow.visibility === Window.FullScreen
         readonly property bool active: root.appWindow.active
+        // corners, width and height in pixels of the screen, the page draws the window's shape from it
+        readonly property string shape: root.appWindow.round * webView.ratio + " " + webView.pixels
     }
 
     WebBridge {
@@ -141,6 +143,10 @@ Item {
             switch (name) {
             case "window.drag":
                 root.appWindow.startSystemMove()
+                break
+            case "window.resize":
+                root.appWindow.startSystemResize((data.includes("t") ? Qt.TopEdge : 0) | (data.includes("b") ? Qt.BottomEdge : 0)
+                                                 | (data.includes("l") ? Qt.LeftEdge : 0) | (data.includes("r") ? Qt.RightEdge : 0))
                 break
             case "window.minimize":
                 root.minimize()
@@ -205,17 +211,17 @@ Item {
         }
     }
 
+    readonly property bool drawn: webView.shown && webView.error === ""
+
     WebView {
         id: webView
 
         anchors.fill: parent
-        // thin rim stays with the window, that's where it is resized from
-        anchors.margins: shell.maximized || shell.fullScreen ? 0 : 5
 
         bridge: webBridge
         waves: wavePeaks
-        background: ui.theme.backgroundPrimaryColor
         zoom: webApi.textScale
+        frame: root.appWindow.exactSize
     }
 
     StyledTextLabel {

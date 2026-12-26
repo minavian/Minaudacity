@@ -17,6 +17,23 @@ const shell = () => engine('shell')
 const api = () => engine('api')
 const simple = () => !!api()?.simple
 
+// ---- shape of the window, square when it fills the screen
+const pulls = ['t', 'b', 'l', 'r', 'tl', 'tr', 'bl', 'br'].map(c => h('div.pull.' + c, { onpointerdown: e => { if (!e.button) { e.preventDefault(); emitPage('window.resize', c) } } }))
+document.body.append(...pulls)
+function shape() {
+  const s = shell(), [round, wide, high] = (s?.shape ?? '').split(' ').map(Number), px = devicePixelRatio
+  if (!high) return
+  // at odd sizes the engine makes the page up to a pixel bigger than the place it has, while the window gets another size the two don't fit at all
+  const own = document.documentElement.getBoundingClientRect(), st = document.documentElement.style
+  const over = (is, has) => Math.abs(is * px - has) < 2 ? is - has / px + 'px' : '0px'
+  st.setProperty('--round', round / px + 'px')
+  st.setProperty('--ox', over(own.width, wide))
+  st.setProperty('--oy', over(own.height, high))
+  for (const p of pulls) p.hidden = s.maximized || s.fullScreen
+}
+effect(shape)
+addEventListener('resize', shape)
+
 // ---- title bar
 const menus = h('nav.menus', { role: 'menubar', 'aria-label': 'Menu' })
 const glideMenus = glide(menus, 'button')

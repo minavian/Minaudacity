@@ -36,6 +36,9 @@ class FramelessWindowModel : public QObject
     QML_ELEMENT
 
     Q_PROPERTY(QRect titleBarMoveArea READ titleBarMoveArea WRITE setTitleBarMoveArea NOTIFY titleBarMoveAreaChanged)
+    Q_PROPERTY(double radius READ radius WRITE setRadius NOTIFY radiusChanged)
+    Q_PROPERTY(QSizeF exactSize READ exactSize NOTIFY exactSizeChanged)
+    Q_PROPERTY(bool snapped READ snapped NOTIFY snappedChanged)
 
 public:
     explicit FramelessWindowModel(QObject* parent = nullptr);
@@ -45,14 +48,24 @@ public:
 
     QRect titleBarMoveArea() const;
 
+    double radius() const;
+    void setRadius(double radius);
+
+    QSizeF exactSize() const;
+    bool snapped() const;
+
 public slots:
     void setTitleBarMoveArea(const QRect& area);
 
 signals:
     void titleBarMoveAreaChanged(QRect titleBarMoveArea);
+    void radiusChanged();
+    void exactSizeChanged();
+    void snappedChanged();
 
 private:
     FramelessWindowController* m_controller = nullptr;
+    double m_radius = 0.0;
 };
 }
 

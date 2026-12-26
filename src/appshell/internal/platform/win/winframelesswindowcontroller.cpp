@@ -33,6 +33,7 @@
 
 #include <QScreen>
 #include <QApplication>
+#include <QTimer>
 
 #include "log.h"
 
@@ -66,10 +67,72 @@ void WinFramelessWindowController::init()
                      static_cast<LONG>(WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME
                                        | WS_CLIPCHILDREN));
 
-    const MARGINS shadow_on = { 1, 1, 1, 1 };
-    DwmExtendFrameIntoClientArea(m_hwnd, &shadow_on);
+    //! NOTE windows rounds by 8 pixels and not more, so it does nothing here, the page draws the shape on a window that's see-through
+    const MARGINS no_frame = { 0, 0, 0, 0 };
+    DwmExtendFrameIntoClientArea(m_hwnd, &no_frame);
+    const int square = 1; // DWMWCP_DONOTROUND
+    DwmSetWindowAttribute(m_hwnd, 33 /*DWMWA_WINDOW_CORNER_PREFERENCE*/, &square, sizeof(square));
+    const COLORREF no_line = 0xFFFFFFFE; // DWMWA_COLOR_NONE
+    DwmSetWindowAttribute(m_hwnd, 34 /*DWMWA_BORDER_COLOR*/, &no_line, sizeof(no_line));
+
+    // an empty place to blur, that's how windows is told to look at the alpha of a window
+    const HRGN nowhere = CreateRectRgn(0, 0, -1, -1);
+    DWM_BLURBEHIND blur = { DWM_BB_ENABLE | DWM_BB_BLURREGION, TRUE, nowhere, FALSE };
+    DwmEnableBlurBehindWindow(m_hwnd, &blur);
+    DeleteObject(nowhere);
+
+    m_shadow.init(window);
+    m_shadow.setRadius(m_radius);
+    updateExactSize();
 
     updateWindowPosition();
+}
+
+void WinFramelessWindowController::setRadius(double radius)
+{
+    m_radius = radius;
+    m_shadow.setRadius(radius);
+}
+
+QSizeF WinFramelessWindowController::exactSize() const
+{
+    return m_exactSize;
+}
+
+void WinFramelessWindowController::updateExactSize()
+{
+    RECT inside;
+    if (IsIconic(m_hwnd) || !GetClientRect(m_hwnd, &inside)) {
+        return;
+    }
+    const QWindow* window = mainWindow()->qWindow();
+    const double ratio = window ? window->devicePixelRatio() : 1.0;
+    const QSizeF size(inside.right / ratio, inside.bottom / ratio);
+    if (m_exactSize != size) {
+        m_exactSize = size;
+        if (m_exactSizeChanged) {
+            m_exactSizeChanged();
+        }
+    }
+}
+
+bool WinFramelessWindowController::isSnapped() const
+{
+    return m_snapped;
+}
+
+void WinFramelessWindowController::updateSnapped()
+{
+    // not in every version of windows 10
+    using Arranged = BOOL(WINAPI*)(HWND);
+    static const Arranged isArranged = reinterpret_cast<Arranged>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "IsWindowArranged"));
+    const bool snapped = isArranged && isArranged(m_hwnd);
+    if (m_snapped != snapped) {
+        m_snapped = snapped;
+        if (m_snappedChanged) {
+            m_snappedChanged();
+        }
+    }
 }
 
 bool WinFramelessWindowController::eventFilter(QObject* watched, QEvent* event)
@@ -128,6 +191,28 @@ bool WinFramelessWindowController::nativeEventFilter(const QByteArray& eventType
     }
     case WM_NCRBUTTONDOWN: {
         return processMouseRightClick(msg);
+    }
+    case WM_ERASEBKGND: {
+        // windows paints it white, and white shows through where the window has none of its own, black w/o alpha is nothing at all
+        // the place under the page too, so not w/ the dc that leaves it out
+        RECT all;
+        GetClientRect(m_hwnd, &all);
+        HDC dc = GetDCEx(m_hwnd, nullptr, DCX_CACHE);
+        FillRect(dc, &all, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+        ReleaseDC(m_hwnd, dc);
+        *result = 1;
+        return true;
+    }
+    case WM_WINDOWPOSCHANGED: {
+        m_shadow.follow();
+        updateExactSize();
+        // windows only knows a moment later, the scale of another screen comes late too
+        QTimer::singleShot(0, this, [this]() { updateSnapped(); updateExactSize(); });
+        return false;
+    }
+    case WM_ACTIVATE: {
+        m_shadow.setActive(LOWORD(msg->wParam) != WA_INACTIVE);
+        return false;
     }
     default:
         break;
