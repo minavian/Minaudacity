@@ -754,7 +754,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
     std::wstring app(path);
     app = app.substr(0, app.find_last_of(L'\\') + 1) + WIDE(APP_FILE);
 
-    const HMODULE module = LoadLibraryW(app.c_str());
+    HMODULE module = LoadLibraryW(app.c_str());
+    // an update is still writing it, so it waits up to a minute instead of saying it's broken
+    for (int i = 0; !module && GetLastError() == ERROR_SHARING_VIOLATION && i < 300; ++i) {
+        Sleep(200);
+        module = LoadLibraryW(app.c_str());
+    }
     const auto start = module ? reinterpret_cast<int (*)(const au::appshell::StartWindow*)>(GetProcAddress(module, "minaudacity")) : nullptr;
     if (!start) {
         const std::wstring text = L"Minaudacity can't start, " + app + L" is missing or broken (" + std::to_wstring(GetLastError()) + L").";
