@@ -405,7 +405,8 @@ static QByteArray letters(HWND window, const QByteArray& colors, const QList<QBy
     return result;
 }
 
-// words is empty in advanced mode, and null when they don't stand there right now, then the ones from before stay
+// words is null when they don't stand there right now, in advanced mode too, then the ones from before stay. they were
+// thrown away there once, and after that the start animation was missing
 void WebView::keepFirst(const QString& colors, const QVariant& words) const
 {
     const QString path = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/" START_FILE;
@@ -421,16 +422,12 @@ void WebView::keepFirst(const QString& colors, const QVariant& words) const
 
     const QByteArray look = colors.toLatin1(), at = words.toString().toLatin1(), head = look + " " + at + "\n";
     if (words.isNull()) {
-        if (!before.isEmpty() && !before.startsWith(look)) {
-            save(look + before.mid(look.size()));
+        if (!before.startsWith(look)) {
+            save(look + (before.size() > look.size() ? before.mid(look.size()) : QByteArray(" \n")));
         }
         return;
     }
     if (before.startsWith(head)) {
-        return;
-    }
-    if (at.isEmpty()) {
-        save(head);
         return;
     }
     // looked at twice, when they aren't the same something was moving

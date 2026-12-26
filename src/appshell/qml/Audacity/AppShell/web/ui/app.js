@@ -238,7 +238,7 @@ setTimeout(() => document.documentElement.classList.remove('blank'), 2500)
 // the exe has its window up before the page and plays the first look there, w/ what it gets from here
 function keepColors() {
   const look = getComputedStyle(document.documentElement), g = document.createElement('canvas').getContext('2d')
-  emitPage('page.first', { colors: ['--ground', '--ink', '--pastel'].map(n => (g.fillStyle = look.getPropertyValue(n), g.fillStyle)).join(' '), words: api()?.simple ? firstWords() : '' })
+  emitPage('page.first', { colors: ['--ground', '--ink', '--pastel'].map(n => (g.fillStyle = look.getPropertyValue(n), g.fillStyle)).join(' '), words: firstWords() })
 }
 effect(() => {
   const a = api()

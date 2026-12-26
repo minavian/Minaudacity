@@ -71,10 +71,8 @@ static float runs(float time)
 FirstLook::FirstLook(UINT32* pixels, SIZE size, float scale, bool plain)
     : m_pixels(pixels), m_size(size), m_scale(scale)
 {
-    read();
-    if (plain) {
-        m_words = {};
-    }
+    // the advanced mode has no words
+    read(!plain && setting(L"application", L"simpleMode", L"true") != L"false");
     window();
     if (plays()) {
         cut();
@@ -83,7 +81,7 @@ FirstLook::FirstLook(UINT32* pixels, SIZE size, float scale, bool plain)
 
 // ---- what it needs, the app leaves the colours, the places and the letters as they stand on its page
 
-void FirstLook::read()
+void FirstLook::read(bool words)
 {
     const HANDLE file = CreateFileW((dataFolder() + WIDE(START_FILE)).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                                     OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
@@ -94,7 +92,9 @@ void FirstLook::read()
             m_ground = { 18, 18, 17 };
             m_ink = { 244, 243, 240 };
         }
-        guess();
+        if (words) {
+            guess();
+        }
         return;
     }
     std::string all(GetFileSize(file, nullptr), 0);
@@ -112,7 +112,11 @@ void FirstLook::read()
         *color = { float(c >> 16 & 255), float(c >> 8 & 255), float(c & 255) };
         code += 8;
     }
-    if (end < 25) { // no words in advanced mode
+    if (!words) {
+        return;
+    }
+    if (end < 25) { // only the colours so far
+        guess();
         return;
     }
 
@@ -134,9 +138,6 @@ void FirstLook::read()
 void FirstLook::guess()
 {
     using Microsoft::WRL::ComPtr;
-    if (setting(L"application", L"simpleMode", L"true") == L"false") {
-        return;
-    }
     NONCLIENTMETRICSW metrics { sizeof(NONCLIENTMETRICSW) };
     SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0);
     const std::wstring font = setting(L"ui", L"application\\fontFamily", metrics.lfMessageFont.lfFaceName);

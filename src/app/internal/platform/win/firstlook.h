@@ -57,7 +57,7 @@ private:
         float x, y, radius;
     };
 
-    void read();
+    void read(bool words);
     void guess();
     void cut();
     Button button(float time) const;
