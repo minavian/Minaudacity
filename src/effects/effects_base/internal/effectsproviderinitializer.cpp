@@ -13,4 +13,14 @@ void EffectsProviderInitializer::callAfterSplashScreen()
     effectsProvider()->initOnce(iocContext(), *interactive(), *registerAudioPluginsScenario());
     effectsProviderInitialized = true;
 }
+
+void EffectsProviderInitializer::askAboutNewPlugins()
+{
+    static bool asked = false;
+    if (asked) {
+        return;
+    }
+    asked = true;
+    effectsProvider()->validateNewPlugins(iocContext(), *interactive(), *registerAudioPluginsScenario());
+}
 } // namespace au::effects

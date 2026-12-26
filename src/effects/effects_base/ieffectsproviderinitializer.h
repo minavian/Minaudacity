@@ -14,5 +14,7 @@ public:
     virtual ~IEffectsProviderInitializer() = default;
 
     virtual void callAfterSplashScreen() = 0;
+    //! NOTE the start asks nothing, advanced mode does when somebody goes there, once
+    virtual void askAboutNewPlugins() = 0;
 };
 }

@@ -27,29 +27,9 @@ using namespace au::effects;
 void EffectsProvider::initOnce(const muse::modularity::ContextPtr& ctx, muse::IInteractive& interactive,
                                muse::audioplugins::IRegisterAudioPluginsScenario& registerAudioPluginsScenario)
 {
-    const auto doScanThirdPartyPlugins = [&interactive]() {
-        // simple mode asks nothing at the start, it can wait for a start in advanced mode
-        if (muse::settings()->value(muse::Settings::Key("appshell", "application/simpleMode")).toBool()) {
-            return false;
-        }
-        auto ret = interactive.questionSync(muse::trc("appshell", "Validate audio plugins"),
-                                            muse::trc(
-                                                "appshell",
-                                                "Minaudacity has found plugins that need to be validated before use. Would you like to validate them now or skip?"),
-                                            { muse::IInteractive::ButtonData(
-                                                  muse::IInteractive::Button::Cancel,
-                                                  muse::trc("appshell", "Skip this time"),
-                                                  false),
-                                              muse::IInteractive::ButtonData(
-                                                  muse::IInteractive::Button::Apply, muse::trc("appshell", "Validate"),
-                                                  true) },
-                                            int(muse::IInteractive::Button::NoButton),
-                                            {},
-                                            muse::trc("appshell", "Audio plugin validation"));
-        return ret.standardButton() == muse::IInteractive::Button::Apply;
-    };
-
-    doScanPlugins(ctx, registerAudioPluginsScenario, doScanThirdPartyPlugins);
+    // simple mode doesn't even show that it looks for them
+    const bool simple = muse::settings()->value(muse::Settings::Key("appshell", "application/simpleMode")).toBool();
+    doScanPlugins(ctx, registerAudioPluginsScenario, false /*validate*/, simple);
 
     // Providers must be available in ModuleManager for on-demand plugin loading.
     ModuleManager::Get().DiscoverProviders();
@@ -58,6 +38,35 @@ void EffectsProvider::initOnce(const muse::modularity::ContextPtr& ctx, muse::II
     knownPluginsRegister()->pluginInfoListChanged().onNotify(this, [this]() {
         reloadEffects();
     });
+}
+
+void EffectsProvider::validateNewPlugins(const muse::modularity::ContextPtr& ctx, muse::IInteractive& interactive,
+                                         muse::audioplugins::IRegisterAudioPluginsScenario& registerAudioPluginsScenario)
+{
+    const auto known = knownPluginsRegister()->pluginInfoList();
+    if (std::none_of(known.begin(), known.end(), [](const auto& plugin) {
+        return plugin.state == muse::audioplugins::AudioPluginState::Discovered;
+    })) {
+        return;
+    }
+
+    auto ret = interactive.questionSync(muse::trc("appshell", "Validate audio plugins"),
+                                        muse::trc(
+                                            "appshell",
+                                            "Minaudacity has found plugins that need to be validated before use. Would you like to validate them now or skip?"),
+                                        { muse::IInteractive::ButtonData(
+                                              muse::IInteractive::Button::Cancel,
+                                              muse::trc("appshell", "Skip this time"),
+                                              false),
+                                          muse::IInteractive::ButtonData(
+                                              muse::IInteractive::Button::Apply, muse::trc("appshell", "Validate"),
+                                              true) },
+                                        int(muse::IInteractive::Button::NoButton),
+                                        {},
+                                        muse::trc("appshell", "Audio plugin validation"));
+    if (ret.standardButton() == muse::IInteractive::Button::Apply) {
+        doScanPlugins(ctx, registerAudioPluginsScenario);
+    }
 }
 
 void EffectsProvider::forgetPlugins(const EffectFilter& forget)
@@ -78,7 +87,7 @@ void EffectsProvider::rescanPlugins(const muse::modularity::ContextPtr& ctx, mus
 EffectsProvider::NewPluginsRegistered EffectsProvider::doScanPlugins(
     const muse::modularity::ContextPtr& ctx,
     muse::audioplugins::IRegisterAudioPluginsScenario& registerAudioPluginsScenario,
-    const std::function<bool()>& doScanThirdPartyPlugins)
+    bool validate, bool quiet)
 {
     muse::audioplugins::PluginScanResult scanResult;
     {
@@ -86,8 +95,10 @@ EffectsProvider::NewPluginsRegistered EffectsProvider::doScanPlugins(
         // Scanners publish through `muse::Progress` directly (not via
         // Poll), so the QML dialog wouldn't mount on its own. Open it
         // explicitly before exposing the channel.
-        progressDialog.start();
-        scanResult = registerAudioPluginsScenario.scanPlugins(&progressDialog.museProgress());
+        if (!quiet) {
+            progressDialog.start();
+        }
+        scanResult = registerAudioPluginsScenario.scanPlugins(quiet ? nullptr : &progressDialog.museProgress());
     }
 
     muse::io::paths_t& thirdPartyPluginPaths = scanResult.newPluginPaths;
@@ -132,7 +143,6 @@ EffectsProvider::NewPluginsRegistered EffectsProvider::doScanPlugins(
     }
 
     if (!thirdPartyPluginPaths.empty()) {
-        const bool validate = (doScanThirdPartyPlugins == nullptr || doScanThirdPartyPlugins());
         const muse::Ret ret = registerAudioPluginsScenario.registerNewPlugins(thirdPartyPluginPaths, validate);
         if (!ret) {
             LOGE() << "Failed to register new plugins: " << ret.toString();

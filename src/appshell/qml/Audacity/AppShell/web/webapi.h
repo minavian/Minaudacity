@@ -19,6 +19,7 @@
 #include "appshell/iapplicationactioncontroller.h"
 #include "context/iglobalcontext.h"
 #include "effects/effects_base/ieffectinstancesregister.h"
+#include "effects/effects_base/ieffectsproviderinitializer.h"
 #include "effects/effects_base/igainpreview.h"
 #include "project/ithumbnailcreator.h"
 #include "projectscene/iprojectsceneconfiguration.h"
@@ -76,6 +77,7 @@ class WebApi : public QObject, public muse::Contextable, public muse::async::Asy
     muse::ContextInject<project::IThumbnailCreator> thumbnailCreator { this };
     muse::ContextInject<IApplicationActionController> applicationActionController { this };
     muse::ContextInject<record::IRecordController> recordController { this };
+    muse::ContextInject<effects::IEffectsProviderInitializer> effectsProviderInitializer { this };
 
 public:
     explicit WebApi(QObject* parent = nullptr);
@@ -128,6 +130,7 @@ public:
     Q_INVOKABLE void init();
 
     Q_INVOKABLE void dispatch(const QString& action);
+    Q_INVOKABLE void askAboutNewPlugins();
     Q_INVOKABLE bool actionEnabled(const QString& action) const;
     Q_INVOKABLE void setTempo(double tempo);
     Q_INVOKABLE void setTimeSignature(int upper, int lower);

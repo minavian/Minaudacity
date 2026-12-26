@@ -53,6 +53,8 @@ public:
 
     bool hasEffectFamily(EffectFamily family) const override;
 
+    void validateNewPlugins(const muse::modularity::ContextPtr& ctx, muse::IInteractive& interactive,
+                            muse::audioplugins::IRegisterAudioPluginsScenario& registerAudioPluginsScenario) override;
     void rescanPlugins(const muse::modularity::ContextPtr& ctx, muse::IInteractive& interactive,
                        muse::audioplugins::IRegisterAudioPluginsScenario& registerAudioPluginsScenario) override;
     void forgetPlugins(const EffectFilter& forget = nullptr) override;
@@ -69,7 +71,7 @@ private:
 
     NewPluginsRegistered doScanPlugins(const muse::modularity::ContextPtr& ctx,
                                        muse::audioplugins::IRegisterAudioPluginsScenario& registerAudioPluginsScenario,
-                                       const std::function<bool()>& doScanThirdPartyPlugins = nullptr);
+                                       bool validate = true, bool quiet = false);
     void doSave(EffectFilter removeFromConfig = nullptr);
 
     EffectMetaList m_effects;

@@ -283,6 +283,11 @@ void WebApi::setSimple(bool simple)
     muse::settings()->setSharedValue(SIMPLE_KEY, muse::Val(simple));
 }
 
+void WebApi::askAboutNewPlugins()
+{
+    effectsProviderInitializer()->askAboutNewPlugins();
+}
+
 bool WebApi::greeted() const
 {
     return muse::settings()->value(GREETED_KEY).toBool();

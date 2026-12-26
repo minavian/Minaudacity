@@ -213,13 +213,15 @@ effect(() => {
   untracked(() => show(plain ? 'simple' : p === PROJECT ? 'project' : 'home'))
 })
 
-// ---- advanced mode asks its few questions the first time it's there, once it stands still
+// ---- advanced mode asks its few questions the first time it's there, once it stands still, then about plugins if there are new ones.
+// simple mode asks nothing
 let greets = 0
 effect(() => {
   const a = api()
   clearTimeout(greets)
-  if (!connected() || !shell() || !a || a.simple || a.greeted !== false) return
-  const ask = () => { greets = 0; if (sheetOpen() || tuning.peek()) greets = setTimeout(ask, 600); else emitPage('page.open', 'audacity://firstLaunchSetup') }
+  if (!connected() || !shell() || !a || a.simple) return
+  const next = a.greeted === false ? () => emitPage('page.open', 'audacity://firstLaunchSetup') : () => a.$do('askAboutNewPlugins')
+  const ask = () => { greets = 0; if (sheetOpen() || tuning.peek()) greets = setTimeout(ask, 600); else next() }
   greets = setTimeout(ask, still.peek() ? 0 : 700)
 })
 

@@ -147,9 +147,6 @@ void StartupScenario::runAfterSplashScreen()
     if (canOverrideStartupMode && sessionsManager()->hasProjectsForRestore()) {
         modeType = StartupModeType::Recovery;
     }
-    if (canOverrideStartupMode && !configuration()->hasCompletedFirstLaunchSetup()) {
-        modeType = StartupModeType::FirstLaunch;
-    }
 
     const muse::Uri startupUri = startupPageUri(modeType);
 
@@ -235,9 +232,6 @@ void StartupScenario::onStartupPageOpened(StartupModeType modeType)
                            : ProjectFile(configuration()->startupProjectPath());
         openProject(file);
     } break;
-    case StartupModeType::FirstLaunch: {
-        dispatcher()->dispatch("file-new");
-    } break;
     }
 }
 
@@ -298,7 +292,6 @@ muse::Uri StartupScenario::startupPageUri(StartupModeType modeType) const
         return HOME_URI;
     case StartupModeType::StartWithProject:
     case StartupModeType::ContinueLastSession:
-    case StartupModeType::FirstLaunch:
         return PROJECT_URI;
     }
 
