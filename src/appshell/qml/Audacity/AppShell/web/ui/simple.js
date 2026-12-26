@@ -253,12 +253,11 @@ export function simplePage() {
     landed(false)
     style.go(is, { morphed, files, pressed: going.peek() })
   }
-  // the exe wrote the words while the app was loading and everything is where it ends, only the ring goes on from there
+  // the exe wrote the words while the app was loading and everything is where it ends
   function begin(first) {
-    const landed = first && !played && untracked(() => api()?.landedAt)
+    const written = first && !played && untracked(() => api()?.wordsWritten)
     played = true
-    if (!landed) return style.enter()
-    for (const a of halo.getAnimations()) a.startTime = landed - performance.timeOrigin
+    if (!written) return style.enter()
     setTimeout(() => style.ready?.(), 600) // so the first press costs nothing
   }
   // where everything stands, for the exe to write it at the next start

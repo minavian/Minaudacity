@@ -411,7 +411,7 @@ FirstLook::Area FirstLook::moving(float before, float time) const
     };
     for (float t : { before, time }) {
         const Button b = button(t);
-        const int reach = int(b.radius * 1.14f) + 3;
+        const int reach = int(b.radius) + 3;
         add(int(b.x) - reach, int(b.y) - reach, int(b.x) + reach, int(b.y) + reach);
     }
     // the strokes that are on their way, one that lies in its letter stays there
@@ -484,9 +484,8 @@ void FirstLook::paint(float time, float full, const Area& area)
         }
     }
 
-    // the button, pale till the app is there and pink from the middle on as far as it is
+    // the button, pale till the app is there and pink from the middle on as far as it is. its ring only breathes on the page
     const auto [x, y, radius] = button(time);
-    const float turn = w.still || time < w.landed ? 0 : std::fmod(time - w.landed, 2.6f) / 1.3f;
-    disc(x, y, radius * (1 + 0.13f * soft(turn < 1 ? turn : 2 - turn)), 0.34f, area);
+    disc(x, y, radius, 0.34f, area);
     disc(x, y, std::max(radius * full, std::min(radius, TIP * w.scale)), 1, area);
 }

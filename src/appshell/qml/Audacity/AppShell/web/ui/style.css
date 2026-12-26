@@ -500,8 +500,8 @@ input.typing::selection { background: transparent; color: transparent }
 .simple:not(.up) .halo { animation: breathe 2.6s ease-in-out infinite }
 .simple:not(.up) .flies .halo { animation: none }
 @keyframes breathe { 50% { transform: scale(1.13) } }
-/* nobody sees the page while it loads, it begins when it's shown */
-:root.waits .round { animation-play-state: paused }
+/* nobody sees the page while it loads, these two begin when it's shown */
+:root.waits :is(.halo, .round) { animation-play-state: paused }
 
 .dock { position: absolute; left: 0; right: 0; bottom: 0; height: var(--dock); padding: 0 26px 0 30px; display: flex; align-items: center; justify-content: space-between }
 .simple:not(.up) .dock > * { opacity: 0 }

@@ -23,8 +23,7 @@ public:
     FirstLook(UINT32* pixels, SIZE size, float scale, bool plain);
 
     bool plays() const { return !m_words.mask.empty(); }
-    float landed() const { return m_words.landed; }     // the button is there, from here on its ring breathes
-    float done() const { return m_words.done; }         // all of it is written, everything in seconds
+    float done() const { return m_words.done; }         // all of it is written and the button is there, in seconds
 
     // what is different at these two moments
     Area moving(float before, float time) const;

@@ -20,7 +20,7 @@
 
 // same as in AppWindow.qml and platform/win/Main.qml
 static constexpr int WIDTH = 1150, HEIGHT = 800;
-static constexpr float COMES_FOR = 0.12f, FILLS_FOR = 0.08f;
+static constexpr float COMES_FOR = 0.12f, FILLS_FOR = 0.16f;
 
 static HWND s_window = nullptr;
 static HDC s_dc = nullptr;
@@ -29,7 +29,6 @@ static SIZE s_size {};
 static std::unique_ptr<FirstLook> s_look;
 
 static HANDLE s_up = nullptr;
-static double s_landed = 0;
 static std::atomic<bool> s_closes = false;
 static std::atomic<float> s_loaded = 0;
 
@@ -135,27 +134,28 @@ private:
     float m_length = 0, m_last = 0, m_time = 0;
 };
 
-// how much of the button is pink, so far as the app is loaded. it goes on a bit by itself between two steps and is
-// full when the page takes over, that's when it can be pressed
+// how much of the button is pink, so far as the app is loaded. it goes on a bit by itself between two steps, once the app
+// is there it gets full while the words are still being written
 class Filling
 {
 public:
     float next(float time)
     {
-        const bool ready = s_loaded >= 1 && time > s_look->done() - FILLS_FOR;
-        const float loaded = ready ? 1 : std::min(float(s_loaded), 0.97f);
-        if (loaded != m_reached) {
-            m_reached = loaded;
+        const float loaded = s_loaded;
+        if (loaded != m_loaded) {
+            m_loaded = loaded;
             m_since = time;
         }
-        const float goal = ready ? 1 : std::min(loaded + 0.2f * (1 - std::exp((m_since - time) / 0.5f)), 0.97f);
-        m_full = goal - (goal - m_full) * std::exp((m_before - time) / (ready ? 0.018f : 0.1f));
+        const bool ready = loaded >= 1;
+        const float goal = ready ? 1 : std::min(loaded + 0.2f * (1 - std::exp((m_since - time) / 0.5f)), 0.9f);
+        const float takes = ready ? std::clamp((s_look->done() - time) / 5, FILLS_FOR / 5, 0.1f) : 0.1f;
+        m_full = goal - (goal - m_full) * std::exp((m_before - time) / takes);
         m_before = time;
-        return m_full = ready && m_full > 0.995f ? 1 : m_full;
+        return m_full;
     }
 
 private:
-    float m_full = 0, m_before = 0, m_reached = 0, m_since = 0;
+    float m_full = 0, m_before = 0, m_loaded = 0, m_since = 0;
 };
 
 static DWORD WINAPI run(void*)
@@ -166,11 +166,6 @@ static DWORD WINAPI run(void*)
         return 0;
     }
     now();
-    if (s_look->plays()) {
-        FILETIME file;
-        GetSystemTimePreciseAsFileTime(&file);
-        s_landed = double((ULONGLONG(file.dwHighDateTime) << 32 | file.dwLowDateTime) - 116444736000000000ULL) / 10000 + s_look->landed() * 1000;
-    }
     SetEvent(s_up);
 
     Clock clock;
@@ -259,6 +254,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
         MessageBoxW(nullptr, text.c_str(), L"Minaudacity", MB_ICONERROR);
         return 1;
     }
-    const au::appshell::StartWindow window { s_window, s_landed, loaded, rest, close };
+    const au::appshell::StartWindow window { s_window, s_window && s_look->plays(), loaded, rest, close };
     return start(s_window ? &window : nullptr);
 }
