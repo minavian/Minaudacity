@@ -8,13 +8,17 @@
 #include <QPainter>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <mutex>
 #include <vector>
 
 #include "au3wrap/internal/domaccessor.h"
 #include "au3-mixer/Envelope.h"
+#include "au3-project-history/UndoManager.h"
+#include "au3-track/UndoTracks.h"
 #include "au3-wave-track/Sequence.h"
 
 #include "WaveformPainter.h"
@@ -203,6 +207,93 @@ QByteArray WavePeaks::spectrogram(qlonglong trackId, qlonglong itemId, int chann
     buffer.open(QIODevice::WriteOnly);
     image.save(&buffer, "BMP");
     return data;
+}
+
+static void visitStep(const std::shared_ptr<au::project::IAudacityProject>& project, int step,
+                      const std::function<void(const UndoStackElem&, const TrackList&)>& visit)
+{
+    auto* au3Project = project ? reinterpret_cast<au::au3::Au3Project*>(project->au3ProjectPtr()) : nullptr;
+    if (!au3Project) {
+        return;
+    }
+
+    UndoManager& steps = UndoManager::Get(*au3Project);
+    const size_t count = steps.GetNumStates();
+    if (step >= int(count)) {
+        return;
+    }
+
+    steps.VisitStates([&](const UndoStackElem& state) {
+        if (const TrackList* tracks = UndoTracks::Find(state)) {
+            visit(state, *tracks);
+        }
+    }, step < 0 ? 0 : size_t(step), step < 0 ? count : size_t(step) + 1);
+}
+
+QVariantList WavePeaks::steps() const
+{
+    QVariantList result;
+    visitStep(globalContext()->currentProject(), -1, [&](const UndoStackElem& state, const TrackList& tracks) {
+        double end = 0.0;
+        int count = 0;
+        for (const WaveTrack* track : tracks.Any<const WaveTrack>()) {
+            end = std::max(end, track->GetEndTime());
+            ++count;
+        }
+        const auto time = std::chrono::duration_cast<std::chrono::milliseconds>(state.time.time_since_epoch()).count();
+        result << QVariant(QVariantMap { { "end", end }, { "tracks", count }, { "time", double(time) } });
+    });
+    return result;
+}
+
+QVariantList WavePeaks::past(int step, double seconds, int columns) const
+{
+    if (step < 0 || !(seconds > 0.0) || columns < 1 || columns > 4096) {
+        return {};
+    }
+
+    QVariantList result;
+    visitStep(globalContext()->currentProject(), step, [&](const UndoStackElem&, const TrackList& tracks) {
+        for (const WaveTrack* track : tracks.Any<const WaveTrack>()) {
+            std::vector<float> loud(size_t(columns), 0.0f);
+            for (const auto& clip : track->Intervals()) {
+                const double start = clip->GetPlayStartTime(), end = clip->GetPlayEndTime(), from = start - clip->GetTrimLeft();
+                const double rate = clip->GetRate() / clip->GetStretchRatio();
+                const int level = std::clamp(int(std::floor(std::log2(std::max(1.0, seconds / columns * rate)))), 0, MAX_LEVEL);
+                const double perColumn = double(int64_t(1) << level), perTile = perColumn * WaveDataCache::CacheElementWidth;
+                const auto first = int64_t((start - from) * rate / perTile), last = int64_t((end - from) * rate / perTile);
+                const Envelope& envelope = clip->GetEnvelope();
+
+                for (size_t channel = 0; channel < clip->NChannels(); ++channel) {
+                    WaveDataCache cache(*clip, int(channel));
+                    for (int64_t tile = first; tile <= last; ++tile) {
+                        const WaveCacheElement* element = cache.PerformLookup({ rate / perColumn, int64_t(double(tile) * perTile) });
+                        if (!element) {
+                            break;
+                        }
+                        for (size_t i = 0; i < element->AvailableColumns; ++i) {
+                            const double time = from + (double(tile) * perTile + (double(i) + 0.5) * perColumn) / rate;
+                            const auto column = int64_t(time / seconds * columns);
+                            if (time < start || time > end || column < 0 || column >= columns) {
+                                continue;
+                            }
+                            const WaveDisplayColumn& peak = element->Data[i];
+                            const float value = std::max(std::abs(peak.min), std::abs(peak.max)) * float(envelope.GetValue(time));
+                            loud[size_t(column)] = std::max(loud[size_t(column)], value);
+                        }
+                    }
+                }
+            }
+
+            QVariantList peaks;
+            peaks.reserve(columns);
+            for (const float value : loud) {
+                peaks << std::round(std::min(value, 2.0f) * 1000.0) / 1000.0;
+            }
+            result << QVariant(QVariantMap { { "id", int(TrackId(track->GetId())) }, { "peaks", peaks } });
+        }
+    });
+    return result;
 }
 
 double WavePeaks::frequencyToY(int trackId, double frequency, double height) const

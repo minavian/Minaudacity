@@ -235,6 +235,7 @@ export function knob(pickMenu) {
     })
     const light = button(untracked(() => api().dark) ? 'sun' : 'moon', 'Light or dark', () => { api().$put('dark', !api().$p.dark); light.replaceChildren(icon(api().$p.dark ? 'sun' : 'moon', 18)) }, { cls: '.small.quiet', size: 18 })
     const can = id => action(id)?.$p.enabled !== false
+    const past = untracked(() => engine('shell')?.page === PROJECT && engine('history')) && { title: 'History', enabled: !untracked(() => engine('playback')?.isRecording), run: () => emitPage('history.open') }
     shown = true
     ball.classList.add('open')
     ball.setAttribute('aria-expanded', 'true')
@@ -246,7 +247,9 @@ export function knob(pickMenu) {
       has && does('Save', 'file-save'),
       does('Open', 'file-open'),
       has && { title: 'Start over', enabled: true, run: () => dispatch('file-close') }, '-',
-      ...(plain ? [...(has ? [{ ...does('Undo', 'action://undo'), enabled: can('action://undo') }, { ...does('Redo', 'action://redo'), enabled: can('action://redo') }, '-'] : []),
+      // also when the last track is gone, that's when it is needed most
+      ...(!plain && past ? [past, '-'] : []),
+      ...(plain ? [...(has || past ? [{ ...does('Undo', 'action://undo'), enabled: can('action://undo') }, { ...does('Redo', 'action://redo'), enabled: can('action://redo') }, past, '-'] : []),
         { title: 'All tools', enabled: true, subitems: untracked(() => (engine('menu')?.items ?? []).filter(i => i?.id)) }] : []),
       does('Preferences', 'preference-dialog', { enabled: true }),
       { title: plain ? 'Advanced mode' : 'Simple mode', enabled: true, run: () => api().$put('simple', !plain) }, '-',

@@ -39,6 +39,11 @@ public:
     // bmp, 512 px wide, 2^zoomLevel px per second, tiles count from the untrimmed start of the clip
     Q_INVOKABLE QByteArray spectrogram(qlonglong trackId, qlonglong itemId, int channel, int zoomLevel, qlonglong index, int height) const;
 
+    //! NOTE for the history page: how long the sound was after every step and when that was, the first one is the project as it was opened
+    Q_INVOKABLE QVariantList steps() const;
+    // how loud every track was after a step, in as many columns as asked for over that many seconds
+    Q_INVOKABLE QVariantList past(int step, double seconds, int columns) const;
+
     Q_INVOKABLE double frequencyToY(int trackId, double frequency, double height) const;
 
 signals:

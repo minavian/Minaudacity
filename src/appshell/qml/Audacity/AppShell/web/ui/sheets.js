@@ -5,6 +5,7 @@ import { row, switchRow, number, text, choices, cards, picture, pick, part, path
 import { preferences, CLIPS, FFMPEG, site } from './prefs.js'
 import { VERSION } from './update.js'
 import { mina, logo } from './mina.js'
+import { history } from './history.js'
 
 // short questions take the place of the deck, long forms come in as a page
 
@@ -78,7 +79,6 @@ function message({ params: p, answer }) {
   return el
 }
 
-function progress({ params: p, model, reject }) {
 // closing from inside of a page. the project, the new settings or both, whatever is there, and one tap is the answer
 function keeping({ params: { project, settings }, answer, reject }) {
   const say = (p, s) => () => answer({ project: p, settings: s })
@@ -102,6 +102,7 @@ function keeping({ params: { project, settings }, answer, reject }) {
   return el
 }
 
+function progress({ params: p, model, reject }) {
   const m = () => model.progress
   const part = () => { const to = m()?.to || 0; return to ? clamp((m().value - m().from) / (to - m().from), 0, 1) : 0 }
   const el = ask({
@@ -112,8 +113,8 @@ function keeping({ params: { project, settings }, answer, reject }) {
   })
   el.append(h('div.run', { style: () => ({ '--p': part() }) }))
   el.$cancel = () => {}
-  return el
   el.$busy = true
+  return el
 }
 
 const units = () => engine('selectionStatus')?.$p ?? { sampleRate: 44100, tempo: 120, upperTimeSignature: 4, lowerTimeSignature: 4 }
@@ -600,13 +601,12 @@ const KINDS = {
   'audacity://effects/missing_plugins': missing, 'audacity://project/asklocationtype': where,
   'audacity://projectscene/addnewlabeltrack': newLabels, 'audacity://projectscene/editpitchandspeed': pitch,
   'audacity://project/export': exporting, 'audacity://project/export/metadata': tags, 'audacity://project/export/labels': exportingLabels,
-  'keeping': keeping, 'audacity://about/audacity': about, 'audacity://preferences': preferences, 'muse://workspace/create': newWorkspace
+  'keeping': keeping, 'audacity://history': history, 'audacity://about/audacity': about, 'audacity://preferences': preferences, 'muse://workspace/create': newWorkspace
 }
 
 // ---- the stack
 const live = new Map()
 export const sheetOpen = () => live.size > 0
-const focusable = 'button:not(:disabled):not([tabindex="-1"]),input:not(:disabled),[tabindex="0"]'
 
 // ---- closing the app while a page is open. what would be lost gets asked about at once, then the pages go and the window after them
 const own = signal(null)      // a question of ours, on top of what the engine has open
@@ -641,11 +641,13 @@ export async function closeAll({ asks, goes }) {
     return true
   } finally { closing = false }
 }
+const focusable = 'button:not(:disabled):not([tabindex="-1"]),input:not(:disabled),[tabindex="0"]'
 
 // keys that reach the page while something is open
 export function sheetKey(e) {
   const el = [...live.values()].at(-1).el
   const on = document.activeElement
+  if (el.$key?.(e)) return
   if (e.key === 'Escape') {
     e.preventDefault()
     if (on?.matches('input') && el.classList.contains('sheet')) el.focus({ preventScroll: true })
@@ -713,23 +715,23 @@ export function sheets(behind, knob) {
     const list = (engine('sheets')?.open ?? []).filter(o => o && o.uri !== 'tune').filter(o => {
       if (early(o)) return false
       if (settled.has(o.$id)) return false
+      if (kept && untracked(() => o.uri) === 'muse://interactive/standard' && parting(untracked(() => o.params) ?? {})) { const buttonId = kept; kept = 0; settled.add(o.$id); untracked(() => o.$do('answer', { buttonId, showAgain: true })); return false }
       const settle = untracked(() => engine('api')?.simple) && SETTLED[untracked(() => o.uri)]
       if (settle) { settled.add(o.$id); untracked(() => settle(o)) }
-      if (kept && untracked(() => o.uri) === 'muse://interactive/standard' && parting(untracked(() => o.params) ?? {})) { const buttonId = kept; kept = 0; settled.add(o.$id); untracked(() => o.$do('answer', { buttonId, showAgain: true })); return false }
       return !settle
     })
+    if (own()) list.push(own())
     untracked(() => {
       const before = live.size
-    if (own()) list.push(own())
       for (const [id, s] of live) if (!list.some(o => o.$id === id)) { live.delete(id); leave(s) }
       if (list.length && !before) closePopups()
       behind(list.length > 0)
       for (const o of list) if (!live.has(o.$id)) live.set(o.$id, enter(o))
       host.classList.toggle('busy', live.size > 0)
-      const all = [...live.values()]
-      all.forEach((s, i) => { s.el.inert = i < all.length - 1 })
       // what is under a question steps back
       middle.classList.toggle('over', live.size > 1 && [...live.values()].at(-1).el.classList.contains('mid'))
+      const all = [...live.values()]
+      all.forEach((s, i) => { s.el.inert = i < all.length - 1 })
     })
   })
   return [host, middle]

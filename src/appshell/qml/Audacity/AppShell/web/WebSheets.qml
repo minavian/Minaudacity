@@ -60,6 +60,7 @@ Item {
             "audacity://about/audacity": about,
             "audacity://preferences": preferences,
             "audacity://firstLaunchSetup": firstLaunch,
+            "audacity://history": null,
             "muse://workspace/create": null
         })
 
@@ -106,6 +107,15 @@ Item {
             "instanceId": instanceId
         })
         return item
+    }
+
+    // a page nobody in the engine waits for
+    function open(uri) {
+        const item = root.make(uri, {})
+        if (item) {
+            item.closed.connect(() => Qt.callLater(() => item.destroy()))
+            item.show()
+        }
     }
 
     // the same models w/o a dialog, for the panel behind the round button

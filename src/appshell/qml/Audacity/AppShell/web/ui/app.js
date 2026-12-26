@@ -343,7 +343,7 @@ addEventListener('contextmenu', e => { if (!typing(e.target)) e.preventDefault()
 for (const n of ['dragover', 'drop']) addEventListener(n, e => e.preventDefault())
 document.addEventListener('dragstart', e => e.preventDefault())
 
-effect(() => { engine('api')?.$on('historyRequested', () => historyOpen(!historyOpen.peek())) })
+effect(() => { engine('api')?.$on('historyRequested', () => untracked(simple) ? emitPage('history.open') : historyOpen(!historyOpen.peek())) })
 
 // the project file keeps a small picture of the tracks
 effect(() => {

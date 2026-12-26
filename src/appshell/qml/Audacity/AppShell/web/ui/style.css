@@ -698,6 +698,24 @@ input.typing::selection { background: transparent; color: transparent }
 @keyframes pop { from { transform: scale(0) } }
 .index button:focus-visible { outline-offset: -2px; border-radius: 12px }
 .index .glide { border-radius: 12px }
+/* the history page, its steps next to the sound as it was then */
+.index.steps { margin-top: 20px; overscroll-behavior: contain }
+.steps > div:not(.glide) { position: relative }
+.index.steps button { width: 100%; height: 40px; line-height: 40px; overflow: clip; cursor: pointer; transition: color var(--base), opacity var(--slow) var(--late, 0ms) }
+.index.steps button span { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transform: none }
+.steps time { font-size: 11.5px; color: var(--ink3); transition: color var(--base) }
+.index.steps button::after { display: none }
+.steps .undone { opacity: .42 }
+.index.steps button[aria-current], .index.steps button[aria-current] :is(i, time) { color: var(--on-pastel) }
+.steps .glide { border-radius: 14px }
+.steps .mark { background: var(--pastel) }
+.sheet.then > .body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; row-gap: 12px; padding: 30px clamp(28px, 4vw, 56px) 26px; overflow: hidden; scrollbar-gutter: auto }
+.then .top p { font-size: 15px; color: var(--ink2) }
+.then .top h2 { font: 300 clamp(36px, 4.6vw, 64px)/1.25 var(--display); letter-spacing: calc(-.04em * var(--snug)); margin: 0 40px 0 -.04em }
+.then canvas { display: block; width: 100%; height: 100%; min-height: 0 }
+.facts { display: flex; align-items: baseline; gap: 18px; min-height: 56px }
+.facts strong { font: 300 44px/56px var(--display); letter-spacing: calc(-.035em * var(--snug)); font-variant-numeric: tabular-nums }
+.facts p { font-size: 15px; color: var(--ink2) }
 .summary { display: grid; gap: 6px; color: var(--ink2); line-height: 1.55; max-width: 34ch }
 .summary strong { font-weight: 400; font-size: 17px; color: var(--ink); overflow-wrap: anywhere }
 .summary .by { margin-top: 14px; color: var(--ink); white-space: nowrap }
@@ -840,6 +858,14 @@ input.text::placeholder { color: var(--ink3) }
   .index button i, .index button[aria-current]::after { display: none }
   .index button[aria-current] span { transform: none }
   .sheet .acts { padding-top: 8px }
+  .sheet.then { grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr) }
+  .then .summary { display: none }
+  .index.steps { flex-direction: column; overflow: hidden auto; margin-top: 4px }
+  .index.steps button i { display: block }
+  .sheet.then > .body { padding: 14px 24px 10px; row-gap: 4px }
+  .then .top h2 { font-size: 30px }
+  .facts { min-height: 36px }
+  .facts strong { font-size: 28px; line-height: 36px }
 }
 
 /* ---- one line at the bottom for amplify, eq, noise reduction and pitch, see tune.js */

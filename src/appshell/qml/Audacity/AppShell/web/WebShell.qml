@@ -191,6 +191,9 @@ Item {
             case "page.open":
                 api.launcher.open(data)
                 break
+            case "history.open":
+                sheets.open("audacity://history")
+                break
             case "page.drawn":
                 if (webView.shown) {
                     webBridge.emitToPage("page.shown")

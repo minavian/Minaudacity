@@ -44,6 +44,7 @@
 #ifndef __AUDACITY_UNDOMANAGER__
 #define __AUDACITY_UNDOMANAGER__
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <typeindex>
@@ -143,6 +144,8 @@ struct UndoStackElem {
     UndoState state;
     TranslatableString description;
     TranslatableString shortDescription;
+    //! when it was done, the history page shows it
+    std::chrono::system_clock::time_point time = std::chrono::system_clock::now();
 };
 
 using UndoStack = std::vector <std::unique_ptr<UndoStackElem> >;
