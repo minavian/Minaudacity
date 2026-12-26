@@ -195,6 +195,10 @@ function rows(m, fn) {
 
 export const connected = signal(false)
 
+// the exe plays the first look before the page is there, see starter.cpp. picture() is what it needs for that at the next start,
+// until is when it's done, for a start that can't go on in the middle of it
+export const opening = { picture: null, until: 0, went: false }
+
 webview?.addEventListener('message', e => {
   for (const m of e.data) receive[m.t]?.(m)
   for (const fn of batchListeners) fn()

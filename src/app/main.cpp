@@ -61,11 +61,12 @@ extern "C" void __cdecl __scrt_dllmain_uninitialize_c();
 
 static int appMain(int argc, char** argv);
 
-// the app is a dll on windows, the exe only shows the empty window and calls this, see internal/platform/win/starter.cpp
+// the app is a dll on windows, the exe has the window up and plays the first look there, then it calls this, see internal/platform/win/starter.cpp
 extern "C" __declspec(dllexport) int minaudacity(const au::appshell::StartWindow* window)
 {
     if (window) {
         au::appshell::startWindow = *window;
+        window->loaded(0.2f);
     }
     const int code = appMain(__argc, __argv);
     __scrt_dllmain_uninitialize_c(); // now, like an exe does, windows does it only after the other dlls are gone

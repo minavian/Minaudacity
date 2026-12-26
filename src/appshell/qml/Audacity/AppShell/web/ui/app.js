@@ -1,4 +1,4 @@
-import { h, effect, engine, scope, signal, untracked, connect, connected, emitPage, animate, motion, still, onPage } from './core.js'
+import { h, effect, engine, scope, signal, untracked, connect, connected, emitPage, animate, motion, still, onPage, opening } from './core.js'
 import { icon, button, menu, glide, closePopups, popupOpen, prettyKeys, movesWindow, whole } from './kit.js'
 import { action, dispatch } from './actions.js'
 import { stage, openEffects } from './stage.js'
@@ -222,10 +222,11 @@ function turned() {
   if (all.some(x => x.effect?.target === root)) requestAnimationFrame(turned)
 }
 let dyed = '', dressed = false, paints = 0
-// the empty window that is up before the page takes its colours from here at the next start
+// the exe has its window up before the page and plays the first look there, w/ what it gets from here
 function keepColors() {
   const look = getComputedStyle(document.documentElement), g = document.createElement('canvas').getContext('2d')
-  emitPage('page.colors', ['--ground', '--ink', '--pastel'].map(n => (g.fillStyle = look.getPropertyValue(n), g.fillStyle)).join(' '))
+  const words = api()?.simple ? opening.picture?.() : { words: '', mask: '' }
+  emitPage('page.first', { colors: ['--ground', '--ink', '--pastel'].map(n => (g.fillStyle = look.getPropertyValue(n), g.fillStyle)).join(' '), ...words })
 }
 effect(() => {
   const a = api()
@@ -245,7 +246,7 @@ effect(() => {
     dressed = true
     requestAnimationFrame(() => requestAnimationFrame(() => root.style.setProperty('--dye', 'var(--slow)')))
     // the picture w/ them is there after a few more, and it's shown anyway if they never come
-    const drawn = () => emitPage('page.drawn'), after = n => requestAnimationFrame(() => n ? after(n - 1) : drawn())
+    const drawn = () => { const wait = opening.until - Date.now(); wait > 0 ? setTimeout(drawn, wait) : emitPage('page.drawn') }, after = n => requestAnimationFrame(() => n ? after(n - 1) : drawn())
     after(2)
     setTimeout(drawn, 1500)
   }
@@ -254,7 +255,7 @@ effect(() => {
   document.documentElement.style.setProperty('--snug', own ? .6 : 1)
   for (const cut of ['Text', 'Display']) document.documentElement.style.setProperty('--' + cut.toLowerCase(), `${own}"Segoe UI Variable ${cut}", "Segoe UI", system-ui, sans-serif`)
   clearTimeout(paints)
-  paints = setTimeout(keepColors, 1500)
+  paints = setTimeout(keepColors, 2500)
   const quiet = !!a.reducedMotion || calm()
   c.toggle('still', quiet)
   still(quiet)

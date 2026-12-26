@@ -55,8 +55,8 @@ public:
     double ratio() const;
     bool shown() const;
     Q_INVOKABLE void reveal();
-    //! what the exe's empty window looks like at the next start
-    Q_INVOKABLE void keepColors(const QString& colors) const;
+    //! what the exe plays at the next start before the page is there. words undefined leaves those from last time
+    Q_INVOKABLE void keepFirst(const QString& colors, const QVariant& words, const QString& mask) const;
 
     QString error() const;
 

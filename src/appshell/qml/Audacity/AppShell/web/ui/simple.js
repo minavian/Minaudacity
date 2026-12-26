@@ -1,4 +1,4 @@
-import { h, effect, engine, signal, untracked, animate, motion, still, onCleanup, emitPage, scope } from './core.js'
+import { h, effect, engine, signal, untracked, animate, motion, still, onCleanup, emitPage, scope, opening } from './core.js'
 import { icon, button, slider, menu, popup, closePopups, clamp, prettyKeys, popupOpen, turn, movesWindow } from './kit.js'
 import { dispatch, does } from './actions.js'
 import { stage, live, addTrack } from './stage.js'
@@ -9,6 +9,7 @@ import { rain } from './drop.js'
 import { drip } from './drip.js'
 import { STARTS, startOf } from './starts.js'
 import { whole } from './letters.js'
+import { stands } from './hush.js'
 import { sheetOpen } from './sheets.js'
 
 // only a record button, then only the tracks, everything else waits behind the round button
@@ -16,6 +17,7 @@ import { sheetOpen } from './sheets.js'
 const PROJECT = 'audacity://project'
 const RECORD = 'action://record/start', STOP = 'action://record/stop'
 const BASE = 200      // the record button is drawn this big and scaled down, so it stays sharp
+const LAND = 1674, LOOK = 1900      // ms till the button is there in the exe's first look, and till all of it is
 const DOCKED = 72
 
 const api = () => engine('api')
@@ -240,7 +242,7 @@ export function simplePage() {
     page.classList.toggle('up', is)
     floor.inert = dock.inert = !is
     start.inert = is
-    if (first || calm) { put(); if (!is && !calm) style.enter(); return }
+    if (first || calm) { put(); if (!is && !calm) begin(first); return }
     // the ring breathes at rest, it calms down from where it is
     if (is && big > 1) halo.animate([{ scale: big }, { scale: 1 }], { duration: 360, easing: motion.ease })
     // the files took the words along, they stay away until nobody can see them
@@ -248,8 +250,44 @@ export function simplePage() {
     landed(false)
     style.go(is, { morphed, files, pressed: going.peek() })
   }
+  // the exe is in the middle of it already, or done
+  function begin(first) {
+    const began = first && !opening.went && untracked(() => api()?.startedAt)
+    opening.went = true
+    if (!began) return style.enter()
+    const since = performance.timeOrigin + performance.now() - began
+    if (page.classList.contains('by-hush')) style.enter(since)
+    else opening.until = began + LOOK
+    // the ring breathes on
+    const breathes = () => {
+      if (fall.classList.contains('flies')) return
+      halo.removeEventListener('animationstart', breathes)
+      for (const a of halo.getAnimations()) a.currentTime = Math.max(0, performance.timeOrigin + performance.now() - began - LAND)
+    }
+    halo.addEventListener('animationstart', breathes)
+  }
+  // everything the exe needs to play the first look before the page is there. null when it doesn't stand there right now
+  const box = [innerWidth, innerHeight].join()
+  opening.picture = () => {
+    if (docked !== false || box !== [innerWidth, innerHeight].join()) return null
+    const y = floor.offsetTop + st.hooks.middle(), { dpr, size, spots, rows, top, W, H, pen } = stands(page, say, y), at = centre(slot), look = getComputedStyle(document.documentElement)
+    const g = Object.assign(document.createElement('canvas'), { width: W, height: H }).getContext('2d')
+    // in its own colours, light letters come out a bit thinner than dark ones
+    const pure = c => { g.fillStyle = c; g.fillRect(0, 0, 1, 1); return g.getImageData(0, 0, 1, 1).data }
+    const ink = pure(getComputedStyle(say).color), ground = pure(look.getPropertyValue('--ground')), c = [0, 1, 2].sort((a, b) => Math.abs(ink[b] - ground[b]) - Math.abs(ink[a] - ground[a]))[0]
+    g.fillRect(0, 0, W, H)
+    g.fillStyle = getComputedStyle(say).color
+    pen(g)
+    const { data } = g.getImageData(0, 0, W, H), bytes = new Uint8Array(W * H)
+    for (let i = 0; i < bytes.length; ++i) bytes[i] = clamp(Math.round((data[i * 4 + c] - ground[c]) / (ink[c] - ground[c]) * 255), 0, 255)
+    let mask = ''
+    for (let i = 0; i < bytes.length; i += 32768) mask += String.fromCharCode(...bytes.subarray(i, i + 32768))
+    const x0 = Math.round((floor.offsetLeft + st.head.offsetWidth + st.hooks.zero) * dpr), x1 = Math.round((floor.offsetLeft + floor.offsetWidth) * dpr)
+    return { words: [W, H, top, dpr, size * dpr, y * dpr - top, x0, x1, Math.min(...spots.map(s => s.x)) * dpr, at.x * dpr, at.y * dpr - top, at.w * dpr / 2,
+      ...rows.flatMap(r => [r.y * dpr - top, r.end * dpr]), +still.peek()].map(v => +v.toFixed(3)).join(' '), mask: btoa(mask) }
+  }
   const ends = []
-  onCleanup(() => { for (const f of ends) f(); style?.stop() })
+  onCleanup(() => { opening.picture = null; for (const f of ends) f(); style?.stop() })
   requestAnimationFrame(() => {
     if (!page.isConnected) return
     ends.push(

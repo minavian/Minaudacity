@@ -181,6 +181,22 @@ endif()
 ###########################################
 qt_add_resources(APP_RCC_SOURCES app.qrc)
 
+# qt's lists of what's in its modules go into the app, see uiengine.cpp
+if (WIN32)
+    set(QT_LISTS_DIR ${QT6_INSTALL_PREFIX}/${QT6_INSTALL_QML})
+    set(QT_LISTS "")
+    foreach (module QML Qt/labs/platform Qt/labs/qmlmodels Qt5Compat/GraphicalEffects Qt5Compat/GraphicalEffects/private
+             QtQml QtQml/Models QtQml/WorkerScript QtQuick QtQuick/Controls QtQuick/Controls/impl
+             QtQuick/Controls/Basic QtQuick/Controls/Basic/impl QtQuick/Controls/Fusion QtQuick/Controls/Fusion/impl
+             QtQuick/Effects QtQuick/Layouts QtQuick/Shapes QtQuick/Templates QtQuick/Window)
+        if (EXISTS ${QT_LISTS_DIR}/${module}/qmldir)
+            string(APPEND QT_LISTS "<file alias=\"${module}/qmldir\">${QT_LISTS_DIR}/${module}/qmldir</file>\n")
+        endif()
+    endforeach()
+    file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/qtlists.qrc CONTENT "<RCC><qresource prefix=\"/qml\">\n@QT_LISTS@</qresource></RCC>\n" @ONLY)
+    qt_add_resources(APP_RCC_SOURCES ${CMAKE_CURRENT_BINARY_DIR}/qtlists.qrc)
+endif()
+
 ###########################################
 # Executable declaration
 ###########################################
@@ -322,7 +338,7 @@ if (CC_IS_MSVC)
     target_include_directories(starter PRIVATE ${PROJECT_BINARY_DIR} ${PROJECT_SOURCE_DIR}/src)
     target_compile_definitions(starter PRIVATE APP_FILE="${APP_OUTPUT_NAME}.dll")
     target_link_options(starter PRIVATE /INCREMENTAL:NO)
-    target_link_libraries(starter PRIVATE dwmapi)
+    target_link_libraries(starter PRIVATE d2d1 dwrite dwmapi)
 
     add_dependencies(${EXECUTABLE_NAME} starter)
     install(TARGETS starter RUNTIME DESTINATION bin)

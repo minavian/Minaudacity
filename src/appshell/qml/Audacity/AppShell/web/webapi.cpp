@@ -15,6 +15,7 @@
 #include "framework/global/settings.h"
 #include "framework/shortcuts/shortcutcontext.h"
 #include "framework/ui/signalcolor.h"
+#include "startwindow.h"
 #include "trackedit/trackedittypes.h"
 
 using namespace au::appshell;
@@ -265,6 +266,11 @@ QVariantList WebApi::signalColors() const
         result << QVariantMap { { "name", color.name }, { "pastel", color.pastel }, { "deep", color.deep } };
     }
     return result;
+}
+
+double WebApi::startedAt() const
+{
+    return startWindow.started;
 }
 
 bool WebApi::simple() const

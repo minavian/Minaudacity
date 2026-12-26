@@ -5,14 +5,17 @@
 
 // between the app and its exe, see src/app/internal/platform/win/starter.cpp
 
-// in the app's data folder, the page's ground, ink and picked colour like "#121211 #f4f3f0 #ffa9c6"
-#define START_COLORS_FILE "start.txt"
+// in the app's data folder, what the first look needs. the page's ground, ink and picked colour like "#121211 #f4f3f0 #ffa9c6",
+// then where the words and the button stand and a line break, then the words as a picture, a byte each. only the colours when it isn't simple mode
+#define START_FILE "start.dat"
 
 namespace au::appshell {
-// the main window w/ nothing in it, the exe has it up before the app is even loaded. empty when there is none
+// the main window, the exe has it up and plays the first look in it before the app is even loaded. empty when there is none
 struct StartWindow {
     void* handle = nullptr;
-    int (* leave)() = nullptr;    // clears what moves in it, says how many ms that takes
+    double started = 0;              // when the first look began, ms since 1970. 0 when it plays none
+    void (* loaded)(float part) = nullptr;    // how far the app is, the record button fills up w/ it
+    int (* leave)() = nullptr;       // clears what the page doesn't have, says how many ms that takes
     void (* close)() = nullptr;
 };
 inline StartWindow startWindow;

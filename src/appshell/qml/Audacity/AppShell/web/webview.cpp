@@ -11,7 +11,9 @@
 
 #include "webview.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cstdlib>
 #include <thread>
 #include <utility>
 
@@ -183,6 +185,11 @@ void WebView::setBridge(WebBridge* bridge)
     m_bridge = bridge;
 
     if (m_bridge) {
+        connect(m_bridge, &WebBridge::readyChanged, this, [this]() {
+            if (startWindow.loaded && !m_shown) {
+                startWindow.loaded(0.92f);
+            }
+        });
         connect(m_bridge, &WebBridge::outgoing, this, [this](const QString& json) {
             if (m_impl->page) {
                 m_impl->page->PostWebMessageAsJson(wide(json));
@@ -339,6 +346,9 @@ void WebView::reveal()
     if (m_shown || !m_impl->controller) {
         return;
     }
+    if (startWindow.loaded) {
+        startWindow.loaded(1);
+    }
     if (startWindow.leave) {
         const int takes = std::exchange(startWindow.leave, nullptr)();
         if (takes > 0) {
@@ -353,15 +363,88 @@ void WebView::reveal()
     closeStart();
 }
 
-void WebView::keepColors(const QString& colors) const
+// the page draws big letters up to half a pixel off from what a canvas makes of them, and they would jump when the page takes over.
+// so they are taken from the window itself. false when something is in front of them or they aren't at rest
+static bool takeWords(HWND window, const QByteArray& colors, const QList<QByteArray>& at, QByteArray& mask)
 {
-    QFile file(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/" START_COLORS_FILE);
-    if (file.open(QIODevice::ReadOnly) && file.readAll() == colors.toLatin1()) {
-        return;
+    const int width = at.value(0).toInt(), height = at.value(1).toInt(), top = at.value(2).toInt();
+    RECT place {};
+    if (!window || !GetWindowRect(window, &place) || mask.size() != qsizetype(width) * height) {
+        return false;
     }
+    const int wide = place.right - place.left, high = place.bottom - place.top;
+    if (std::abs(wide - width) > 4 || top < 0 || top + height > high) {
+        return false;
+    }
+
+    BITMAPINFO info { { sizeof(BITMAPINFOHEADER), wide, -high, 1, 32, BI_RGB } };
+    void* bits = nullptr;
+    const HDC dc = CreateCompatibleDC(nullptr);
+    const HBITMAP bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+    const HGDIOBJ old = SelectObject(dc, bitmap);
+    const bool drawn = bits && PrintWindow(window, dc, PW_RENDERFULLCONTENT);
+    GdiFlush();
+
+    QByteArray exact(mask.size(), 0);
+    qint64 off = 0, all = 0;
+    if (drawn) {
+        // the channel w/ the most between the two colours
+        const quint32 ground = colors.mid(1, 6).toUInt(nullptr, 16), ink = colors.mid(9, 6).toUInt(nullptr, 16);
+        const auto part = [](quint32 color, int shift) { return int(color >> shift & 255); };
+        int shift = 0;
+        for (int s : { 8, 16 }) {
+            shift = std::abs(part(ink, s) - part(ground, s)) > std::abs(part(ink, shift) - part(ground, shift)) ? s : shift;
+        }
+        const int from = part(ground, shift), way = part(ink, shift) - from;
+        const int half = int(at.value(12).toDouble() + at.value(14).toDouble()) / 2;
+        for (int y = 0; way && y < height; ++y) {
+            const int end = std::min({ int(at.value(y < half ? 13 : 15).toDouble()) + 3, width, wide });
+            const quint32* row = static_cast<const quint32*>(bits) + size_t(y + top) * wide;
+            for (int x = 0; x < end; ++x) {
+                const int was = uchar(mask.at(qsizetype(y) * width + x)), is = std::clamp((part(row[x], shift) - from) * 255 / way, 0, 255);
+                exact[qsizetype(y) * width + x] = char(is);
+                off += std::abs(is - was);
+                all += was;
+            }
+        }
+    }
+    SelectObject(dc, old);
+    DeleteObject(bitmap);
+    DeleteDC(dc);
+    if (!all || off * 100 > all * 7) {
+        return false;
+    }
+    mask = exact;
+    return true;
+}
+
+void WebView::keepFirst(const QString& colors, const QVariant& words, const QString& mask) const
+{
+    QFile file(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/" START_FILE);
+    const QByteArray before = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
     file.close();
-    if (file.open(QIODevice::WriteOnly)) {
-        file.write(colors.toLatin1());
+
+    QByteArray now = colors.toLatin1();
+    if (words.isValid() && !words.isNull()) {
+        // the last number says which letters of the page these were, so they are only taken again when something is different
+        QByteArray letters = QByteArray::fromBase64(mask.toLatin1());
+        if (letters.isEmpty()) {
+            now += " \n";
+        } else {
+            now += " " + words.toString().toLatin1() + " ";
+            const QByteArray which = QByteArray::number(qHash(letters, 1));
+            if (before.startsWith(now + which + "\n")) {
+                return;
+            }
+            const HWND window = m_watchedWindow ? reinterpret_cast<HWND>(m_watchedWindow->winId()) : nullptr;
+            const bool exact = takeWords(window, colors.toLatin1(), words.toString().toLatin1().split(' '), letters);
+            now += (exact ? which : QByteArray("0")) + "\n" + letters;
+        }
+    } else {
+        now += before.mid(now.size());
+    }
+    if (now != before && file.open(QIODevice::WriteOnly)) {
+        file.write(now);
     }
 }
 
@@ -440,6 +523,9 @@ void WebView::createWhenReady()
 
             Impl& impl = *self->m_impl;
             impl.controller = controller;
+            if (startWindow.loaded) {
+                startWindow.loaded(0.72f);
+            }
             controller->get_CoreWebView2(&impl.page);
 
             ComPtr<ICoreWebView2Settings> settings;

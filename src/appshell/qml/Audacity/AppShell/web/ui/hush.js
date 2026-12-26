@@ -21,6 +21,24 @@ const calms = (t, time) => { if (t <= 0) return 0; if (t >= time) return 1; cons
 const soft = v => v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v)
 const mix = (a, b, t) => a + (b - a) * t
 
+// where the words stand, an empty box stands on the baseline. and the strip of the screen around them, in whole pixels, so nothing gets softer on the way
+export function stands(page, say, y) {
+  const box = page.getBoundingClientRect(), k = box.width / page.offsetWidth || 1, dpr = devicePixelRatio || 1, style = getComputedStyle(say), size = parseFloat(style.fontSize)
+  const foot = document.createElement('i')
+  foot.style.cssText = 'display:inline-block;width:0;height:0'
+  const spots = [...say.querySelectorAll('.word')].map(w => { w.append(foot); const r = w.getBoundingClientRect(), f = foot.getBoundingClientRect(); return { text: w.textContent, x: (r.left - box.left) / k, y: (f.bottom - box.top) / k, row: w.parentNode, right: (r.right - box.left) / k } })
+  foot.remove()
+  const rows = [...new Set(spots.map(s => s.row))].map(r => ({ y: spots.find(s => s.row === r).y, end: Math.max(...spots.filter(s => s.row === r).map(s => s.right)) }))
+  const top = Math.floor(Math.min(rows[0].y - size, y - size * .8) * dpr), low = Math.ceil(Math.max(rows.at(-1).y + size * .4, y + size * .8) * dpr)
+  // in pixels of the screen, scaled up the edges come out a bit different than on the page
+  const pen = g => {
+    g.font = `${style.fontWeight} ${size * dpr}px ${style.fontFamily}`
+    g.letterSpacing = (parseFloat(style.letterSpacing) || 0) * dpr + 'px'
+    for (const s of spots) g.fillText(s.text, s.x * dpr, s.y * dpr - top)
+  }
+  return { dpr, size, spots, rows, top, W: Math.round(page.offsetWidth * dpr), H: low - top, pen }
+}
+
 // from() is the middle of the button, line() where the track will be, show(t) moves everything else along
 function zip({ page, say, from, line, show }) {
   const canvas = document.createElement('canvas'), g = canvas.getContext('2d')
@@ -35,27 +53,15 @@ function zip({ page, say, from, line, show }) {
 
   // ---- the letters as they stand on the page, and every upright stroke they are made of
   function take() {
-    const box = page.getBoundingClientRect(), k = box.width / page.offsetWidth || 1, dpr = devicePixelRatio || 1
-    const style = getComputedStyle(say), { color, ground } = colors(), words = [...say.querySelectorAll('.word')], size = parseFloat(style.fontSize)
-    const L = line(), at = from(), key = [page.offsetWidth, page.offsetHeight, say.offsetWidth, dpr, L.y, L.x0, style.font, style.letterSpacing].join()
+    const style = getComputedStyle(say), { color, ground } = colors()
+    const L = line(), at = from(), key = [page.offsetWidth, page.offsetHeight, say.offsetWidth, devicePixelRatio, L.y, L.x0, style.font, style.letterSpacing].join()
     if (kept?.key === key) return Object.assign(kept, { color, ground })
-    // an empty box stands on the baseline
-    const foot = document.createElement('i')
-    foot.style.cssText = 'display:inline-block;width:0;height:0'
-    const spots = words.map(w => { w.append(foot); const r = w.getBoundingClientRect(), f = foot.getBoundingClientRect(); return { text: w.firstChild.data, x: (r.left - box.left) / k, y: (f.bottom - box.top) / k, row: w.parentNode, right: (r.right - box.left) / k } })
-    foot.remove()
+    const { dpr, size, spots, rows, top, W, H, pen: write } = stands(page, say, L.y)
     const P = Math.max(4, Math.round(size * dpr / 37)), S = P - 2 * Math.max(1, Math.round(P * .17))
-    const rows = [...new Set(spots.map(s => s.row))].map(r => ({ y: spots.find(s => s.row === r).y }))
-    // whole pixels of the screen, so nothing gets softer on the way
-    const top = Math.floor(Math.min(rows[0].y - size, L.y - size * .8) * dpr), low = Math.ceil(Math.max(rows.at(-1).y + size * .4, L.y + size * .8) * dpr)
-    const W = Math.round(page.offsetWidth * dpr), H = low - top
     canvas.width = pen.canvas.width = W
     canvas.height = pen.canvas.height = H
     Object.assign(canvas.style, { top: top / dpr + 'px', width: W / dpr + 'px', height: H / dpr + 'px' })
-    // in pixels of the screen, scaled up the edges come out a bit different than on the page
-    pen.font = `${style.fontWeight} ${size * dpr}px ${style.fontFamily}`
-    pen.letterSpacing = (parseFloat(style.letterSpacing) || 0) * dpr + 'px'
-    for (const s of spots) pen.fillText(s.text, s.x * dpr, s.y * dpr - top)
+    write(pen)
 
     const x0 = Math.round(L.x0 * dpr), x1 = Math.round(L.x1 * dpr), left = Math.min(...spots.map(s => s.x)) * dpr
     const before = Math.max(0, Math.ceil((x0 - left) / P)), start = x0 - before * P, n = Math.ceil((x1 - start) / P)
@@ -94,7 +100,7 @@ function zip({ page, say, from, line, show }) {
       // from where to where there is ink, w/ the soft edges of the neighbours
       row.from = row.runs.map((_, i) => { const all = [i - 1, i, i + 1].flatMap(j => row.runs[j] ?? []); return [Math.floor(Math.min(...all.map(p => p.a))) - 3, Math.ceil(Math.max(...all.map(p => p.b))) + 3] })
       // the first row goes on as the line, it slopes down to it behind the last letter
-      const end = Math.max(...spots.filter(s => s.row === say.children[r]).map(s => s.right)) * dpr
+      const end = row.end * dpr
       row.down = row.ink.map((_, i) => r ? 0 : soft((start + i * P - end) / (size * dpr * 1.6)))
       // the other one just ends there
       row.line = row.ink.map((_, i) => i < before ? 0 : r ? LINE * dpr * clamp(1 - (start + i * P - end) / (P * 7), 0, 1) : LINE * dpr)
@@ -188,19 +194,20 @@ function zip({ page, say, from, line, show }) {
 
   // the first look, the button writes the words. tip(s) is how far it has come after s more seconds, the line comes out behind it
   // and swells into the letters, a ripple runs through them
-  function write(tip, then) {
+  // since is how many ms of it the exe has shown already
+  function write(tip, then, since = 0) {
     take()
     held = new Float32Array(kept.n).fill(Infinity)
     writing = { tip, then, edge: -1e9 }
+    for (let t = 0; t < since; t += 4) if (!on(Math.min(4, since - t))) return rest()
     page.classList.add('writes')
     canvas.style.display = 'block'
     last = performance.now()
     draw(0)
     frame = requestAnimationFrame(writes)
   }
-  function writes(time) {
-    const { P, n, start } = kept, dt = clamp(time - last, .5, 34), was = writing.edge, edge = Math.max(was, writing.tip(dt / 1000) * (devicePixelRatio || 1))
-    last = time
+  function on(dt) {
+    const { P, n, start } = kept, was = writing.edge, edge = Math.max(was, writing.tip(dt / 1000) * (devicePixelRatio || 1))
     let left = false
     for (let i = 0; i < n; ++i) {
       const x = start + i * P
@@ -210,6 +217,11 @@ function zip({ page, say, from, line, show }) {
       left ||= held[i] > 0
     }
     beat -= dt / 2
+    return left
+  }
+  function writes(time) {
+    const left = on(clamp(time - last, .5, 34))
+    last = time
     Object.assign(kept, colors())
     if (!left) { const { then } = writing; rest(); return then?.() }
     draw(0)
@@ -322,7 +334,8 @@ export function hush({ page, floor, dock, orb, fall, spin, disc, say, slot, othe
     // files are held over it, on its way home it writes to the end at once
     held() { if (words.writes) put(place(false)); words.set(false) },
     // the button runs in along the line the words come out of, writes them, and is their last one. same as on the website
-    enter() {
+    // the exe has the same in starter.cpp, it goes on from where that one is
+    enter(since = 0) {
       const end = place(false), y = line().y
       let t = 0, x = OUT, edge = OUT, top = 0, there = false
       put({ x, y, s: TIP })
@@ -344,7 +357,9 @@ export function hush({ page, floor, dock, orb, fall, spin, disc, say, slot, othe
         }
         // past the button the writing goes on by itself, as quick as it was
         return edge = Math.max(x, k > .4 ? edge + top * .92 * dt : OUT)
-      }, words.ready)
+      }, words.ready, since)
+      // the words were done sooner than the button
+      if (since && !words.writes && !there) put(end)
     },
     stop() {
       cancelAnimationFrame(wing)

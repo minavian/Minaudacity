@@ -23,7 +23,10 @@
 #include "uiengine.h"
 
 #include <QQmlApplicationEngine>
+#include <QCoreApplication>
 #include <QDir>
+#include <QDirIterator>
+#include <QFileInfo>
 #include <QQmlContext>
 #include <QEventLoop>
 #include <QFontDatabase>
@@ -75,6 +78,14 @@ void UiEngine::init()
 #endif
 
     m_engine->addImportPath(":/qml");
+
+    // qt's own lists of what's in a module are in there too, for each one on the disk it asks the windows shell about upper and lower case,
+    // that was a big part of the start. only the dlls are still outside
+    const QString outside = QDir::cleanPath(QCoreApplication::applicationDirPath() + "/../qml");
+    QDirIterator lists(":/qml", { "qmldir" }, QDir::Files, QDirIterator::Subdirectories);
+    while (lists.hasNext()) {
+        m_engine->addPluginPath(outside + QFileInfo(lists.next()).path().mid(int(qstrlen(":/qml"))));
+    }
 
 #ifdef MUSE_LOAD_QML_FROM_SOURCE
     for (const QString& path : m_sourceImportPaths) {
