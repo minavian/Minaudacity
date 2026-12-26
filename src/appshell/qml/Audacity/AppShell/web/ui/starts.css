@@ -2,7 +2,8 @@
 
 /* whole words make room for held files, letter by letter it's in the blocks below */
 :is(.by-hush, .by-aperture, .by-breath) .say .word { transition: transform 460ms cubic-bezier(.5, 0, .75, .2), opacity 340ms ease-in; transition-delay: calc(var(--i) * 28ms) }
-:is(.by-hush, .by-aperture, .by-breath) .say.go .word { transform: translateY(.7em); opacity: 0; transition: transform 420ms var(--ease), opacity 260ms }
+/* a short way, further down it would come up through the sentence */
+:is(.by-hush, .by-aperture, .by-breath) .say.go .word { transform: translateY(.28em); opacity: 0; transition: transform 420ms var(--ease), opacity 260ms }
 :is(.by-hush, .by-aperture, .by-breath):is(.held, .emptied) .say:not(.go) .word, :is(.by-hush, .by-aperture, .by-breath).taken .say .word { transform: translateY(-.7em); opacity: 0 }
 :is(.by-hush, .by-aperture, .by-breath).held .say.go .word { transform: none; opacity: 1 }
 
