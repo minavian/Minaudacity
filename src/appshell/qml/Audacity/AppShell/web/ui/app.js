@@ -1,5 +1,5 @@
 import { h, effect, engine, scope, signal, untracked, connect, connected, emitPage, animate, motion, still, onPage } from './core.js'
-import { icon, button, menu, glide, closePopups, popupOpen, prettyKeys, movesWindow } from './kit.js'
+import { icon, button, menu, glide, closePopups, popupOpen, prettyKeys, movesWindow, whole } from './kit.js'
 import { action, dispatch } from './actions.js'
 import { stage, openEffects } from './stage.js'
 import { deck } from './deck.js'
@@ -27,6 +27,8 @@ function shape() {
   const own = document.documentElement.getBoundingClientRect(), st = document.documentElement.style
   const over = (is, has) => Math.abs(is * px - has) < 2 ? is - has / px + 'px' : '0px'
   st.setProperty('--round', round / px + 'px')
+  st.setProperty('--gap', whole(10) + 'px')
+  st.setProperty('--r3', (round ? Math.max(8, round / px - whole(10)) : 26) + 'px')
   st.setProperty('--ox', over(own.width, wide))
   st.setProperty('--oy', over(own.height, high))
   for (const p of pulls) p.hidden = s.maximized || s.fullScreen

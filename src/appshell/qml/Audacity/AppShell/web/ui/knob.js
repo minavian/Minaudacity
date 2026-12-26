@@ -295,7 +295,7 @@ export function knob(pickMenu) {
   // the other mode has its place somewhere else, it glides over
   effect(() => {
     const to = api()?.simple ? STAGE : BAR, from = SPACE
-    el.style.right = to.x + 'px'
+    el.style.right = `calc(${to.x}px + var(--ox))`
     el.style.top = to.y + 'px'
     if (to === from) return
     SPACE = to

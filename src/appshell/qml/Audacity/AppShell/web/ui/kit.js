@@ -815,7 +815,9 @@ addEventListener('resize', () => closePopups())
 
 function place(el, at, side, from, word, anchor) {
   // the list lies around the box, else the boxes under it look out at the side
-  const rim = 12, room = innerWidth - 20
+  // to the pixel, the engine's own numbers are whole and up to one too big
+  const { width: wide, height: high } = layer().getBoundingClientRect()
+  const rim = 12, room = wide - 20
   if (side === 'over') el.style.minWidth = `min(${room}px, max(216px, ${at.width + rim * 2}px))`
   el.style.minWidth = Math.ceil(el.getBoundingClientRect().width * devicePixelRatio - .02) / devicePixelRatio + 'px'
   const { width: w, height: t } = el.getBoundingClientRect()
@@ -823,10 +825,10 @@ function place(el, at, side, from, word, anchor) {
   if (side === 'over') {
     // the chosen one lies right on the box, the others open up around it
     const card = el.getBoundingClientRect(), row = (word ?? el.querySelector('.item') ?? el).getBoundingClientRect(), mid = at.top + at.height / 2, down = row.top + row.height / 2 - card.top
-    const tall = Math.min(t, innerHeight - 20)
-    y = clamp(mid - down, 10, innerHeight - tall - 10)
+    const tall = Math.min(t, high - 20)
+    y = clamp(mid - down, 10, high - tall - 10)
     const over = word && !anchor.matches('.pick') && wordIn(anchor) ? wordIn(anchor).getBoundingClientRect().left - (word.children[1].getBoundingClientRect().left - card.left) : at.right - w + rim
-    x = clamp(over, 10, innerWidth - w - 10)
+    x = clamp(over, 10, wide - w - 10)
     el.style.left = whole(x) + 'px'
     el.style.top = whole(y) + 'px'
     el.scrollTop = down - (mid - y)
@@ -836,19 +838,19 @@ function place(el, at, side, from, word, anchor) {
     // a gap keeps the two apart, they have the same tone
     const card = from ? boxOf(from) : at, left = card.left - w - 5
     // goes on the way the one before went, so it doesn't land on the first
-    const right = card.right + w + 10 < innerWidth && !(from?.dataset.way === 'left' && left >= 10)
+    const right = card.right + w + 10 < wide && !(from?.dataset.way === 'left' && left >= 10)
     x = right ? card.right + 5 : Math.max(10, left)
     el.dataset.way = right ? 'right' : 'left'
-    y = clamp(at.top - 7, 10, innerHeight - t - 10)
+    y = clamp(at.top - 7, 10, high - t - 10)
   } else if (at.width === undefined) {
-    x = clamp(at.x, 10, innerWidth - w - 10)
-    y = at.y + t + 10 > innerHeight ? Math.max(10, at.y - t) : at.y
+    x = clamp(at.x, 10, wide - w - 10)
+    y = at.y + t + 10 > high ? Math.max(10, at.y - t) : at.y
   } else {
-    const below = at.bottom + t + 16 < innerHeight || at.top < innerHeight / 3
-    x = clamp(side === 'end' ? at.right - w : side === 'middle' ? at.left + at.width / 2 - w / 2 : at.left, 10, innerWidth - w - 10)
+    const below = at.bottom + t + 16 < high || at.top < high / 3
+    x = clamp(side === 'end' ? at.right - w : side === 'middle' ? at.left + at.width / 2 - w / 2 : at.left, 10, wide - w - 10)
     y = below ? at.bottom + 7 : Math.max(10, at.top - t - 9)
     // a long list ends inside the window and scrolls
-    if (below && y + t > innerHeight - 10) el.style.maxHeight = innerHeight - y - 10 + 'px'
+    if (below && y + t > high - 10) el.style.maxHeight = high - y - 10 + 'px'
   }
   el.style.left = whole(x) + 'px'
   el.style.top = whole(y) + 'px'
