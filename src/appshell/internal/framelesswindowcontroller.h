@@ -40,6 +40,9 @@ public:
     // round corners, in pixels at 100 %
     virtual void setRadius(double) {}
 
+    // the window fades out to close, or it stays after all
+    virtual void setLeaving(bool) {}
+
     // the size of the window to the pixel, in qt it's a whole number and off by a part of one w/ a scale like 125 %
     virtual QSizeF exactSize() const { return {}; }
     void onExactSizeChanged(const std::function<void()>& call) { m_exactSizeChanged = call; }

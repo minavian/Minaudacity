@@ -36,6 +36,14 @@ function shape() {
 effect(shape)
 addEventListener('resize', shape)
 
+// ---- closing, like windows does it w/ its own windows: a quick fade while it gets a bit smaller. the edge and the background belong to it, so it's the whole page
+let leaves = null
+onPage('window.leave', () => {
+  leaves = document.documentElement.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.95)' }], { duration: still.peek() ? 0 : 160, easing: 'cubic-bezier(.3,0,.6,1)', fill: 'forwards' })
+  leaves.finished.then(() => emitPage('window.left'), () => {})
+})
+onPage('window.back', () => { leaves?.cancel(); leaves = null })
+
 // ---- title bar
 const menus = h('nav.menus', { role: 'menubar', 'aria-label': 'Menu' })
 const glideMenus = glide(menus, 'button')

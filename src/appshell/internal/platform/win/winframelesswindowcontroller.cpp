@@ -102,6 +102,11 @@ void WinFramelessWindowController::setRadius(double radius)
     m_shadow.setRadius(radius);
 }
 
+void WinFramelessWindowController::setLeaving(bool leaving)
+{
+    m_shadow.setLeaving(leaving);
+}
+
 QSizeF WinFramelessWindowController::exactSize() const
 {
     return m_exactSize;

@@ -89,9 +89,25 @@ void WinWindowShadow::setActive(bool active)
 {
     if (m_active != active) {
         m_active = active;
-        if (m_shown) {
+        if (m_shown && !m_leaving) {
             fadeTo(active ? 1.0 : RESTS, 160);
         }
+    }
+}
+
+void WinWindowShadow::setLeaving(bool leaving)
+{
+    if (m_leaving == leaving) {
+        return;
+    }
+    m_leaving = leaving;
+    if (leaving) {
+        m_comes.stop();
+    }
+    if (m_shown) {
+        fadeTo(leaving ? 0.0 : m_active ? 1.0 : RESTS, 140);
+    } else {
+        follow();
     }
 }
 
@@ -128,7 +144,7 @@ void WinWindowShadow::follow()
         return;
     }
     if (!m_shown) {
-        if (!m_comes.isActive()) {
+        if (!m_comes.isActive() && !m_leaving) {
             m_comes.start(COMES_AFTER);
         }
         return;

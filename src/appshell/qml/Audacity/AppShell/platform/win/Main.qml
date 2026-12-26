@@ -68,6 +68,39 @@ AppWindow {
     // closing waits for the answer
     readonly property bool asking: webShell.asking
 
+    // windows fades out what closes, but not a window that's see-through, it was just gone. so the page fades all of it
+    // and the window closes when nothing is left to see, applicationactioncontroller asks for it
+    property bool leaving: false
+    property bool left: false
+
+    function leave() {
+        if (root.leaving) {
+            return
+        }
+        root.leaving = true
+        const seen = webShell.drawn && root.visible && root.visibility !== Window.Minimized
+        if (seen) {
+            framelessWindowModel.setLeaving(true)
+            webShell.fade("window.leave")
+        }
+        closes.interval = seen ? 500 : 0
+        closes.start()
+    }
+
+    // the page says when it's done, or it takes too long
+    Timer {
+        id: closes
+        onTriggered: {
+            root.left = true
+            if (!root.close()) {
+                // something kept it open
+                root.left = root.leaving = false
+                framelessWindowModel.setLeaving(false)
+                webShell.fade("window.back")
+            }
+        }
+    }
+
     // the whole interface, title bar included, is the web page
     WebShell {
         id: webShell
@@ -75,5 +108,12 @@ AppWindow {
         anchors.fill: parent
 
         appWindow: root
+
+        onFaded: {
+            if (closes.running) {
+                closes.interval = 0
+                closes.restart()
+            }
+        }
     }
 }

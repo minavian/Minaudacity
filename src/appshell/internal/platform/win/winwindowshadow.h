@@ -23,6 +23,8 @@ public:
     // corners of the window, in pixels at 100 %
     void setRadius(double radius);
     void setActive(bool active);
+    // it goes together w/ the window
+    void setLeaving(bool leaving);
 
     // the window moved, got another size or went away
     void follow();
@@ -42,6 +44,7 @@ private:
     double m_strength = 0.0;
     bool m_active = true;
     bool m_shown = false;
+    bool m_leaving = false;
 
     // what is drawn right now
     SIZE m_size {};

@@ -46,6 +46,7 @@ public:
 
     void init() override;
     void setRadius(double radius) override;
+    void setLeaving(bool leaving) override;
     QSizeF exactSize() const override;
     bool isSnapped() const override;
 

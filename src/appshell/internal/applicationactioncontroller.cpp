@@ -67,6 +67,12 @@ void ApplicationActionController::init()
 {
     dispatcher()->reg(this, "quit", [this](const muse::actions::ActionData& args) {
         muse::io::path_t installerPath = args.count() > 1 ? args.arg<muse::io::path_t>(1) : "";
+        // the same way as with the button, so it fades out too
+        QWindow* window = mainWindow() ? mainWindow()->qWindow() : nullptr;
+        if (installerPath.empty() && window && window->property("left").isValid() && multiwindowsProvider()->windowCount() == 1) {
+            window->close();
+            return;
+        }
         quit(installerPath);
     });
 
@@ -219,6 +225,18 @@ bool ApplicationActionController::eventFilter(QObject* watched, QEvent* event)
         // a question is open in the page, it needs its answer first
         if (watched->property("asking").toBool()) {
             event->ignore();
+            return true;
+        }
+        // it fades out before it really closes, and what has to be asked comes before that.
+        // not when windows shuts down, a window that doesn't close at once would stop it
+        const QVariant left = watched->property("left");
+        if (left.isValid() && !left.toBool() && !qApp->isSavingSession()) {
+            event->ignore();
+            const project::IAudacityProjectPtr project = globalContext()->currentProject();
+            const bool asks = project && (project->hasUnsavedChanges() || project->isCloudProject());
+            if (!watched->property("leaving").toBool() && (!asks || projectFilesController()->closeOpenedProject())) {
+                QMetaObject::invokeMethod(watched, "leave");
+            }
             return true;
         }
         if (multiwindowsProvider()->windowCount() > 1) {

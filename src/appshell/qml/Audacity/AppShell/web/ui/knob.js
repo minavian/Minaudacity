@@ -94,7 +94,7 @@ export function knob(pickMenu) {
     else home()
   }
 
-  // something unsaved: it flies to the middle and the question grows out of it, else the page goes and the window w/ it
+  // something unsaved: it flies to the middle and the question grows out of it, else the window goes, see window.leave in app.js
   let waiting = 0
   function shut() {
     // the control at the bottom goes first, the window can't close as long as it is there
@@ -102,18 +102,12 @@ export function knob(pickMenu) {
     const p = api()?.$p, ask = p?.needSave && p?.hasProject
     tell('off')
     clearTimeout(waiting)
-    if (ask) {
-      body.to({ x: SPACE.x - innerWidth / 2, y: innerHeight / 2 - SPACE.y, size: 118, tie: 0 }, { k: 95, c: 15 })
-      emitPage('window.close')
-    } else {
-      const app = document.getElementById('app')
-      body.to({ y: body.now.y + 90, size: 0, tie: 0 }, { k: 160, c: 20 })
-      app.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.965) translateY(10px)' }], { duration: still.peek() ? 0 : 170, easing: motion.out, fill: 'forwards' }).finished.then(() => emitPage('window.close'), () => {})
-    }
+    if (ask) body.to({ x: SPACE.x - innerWidth / 2, y: innerHeight / 2 - SPACE.y, size: 118, tie: 0 }, { k: 95, c: 15 })
+    else body.to({ y: body.now.y + 90, size: 0, tie: 0 }, { k: 160, c: 20 })
+    emitPage('window.close')
     // it is still here, something else kept it open
-    waiting = setTimeout(() => { reveal(); if (!lifted) home() }, 1600)
+    waiting = setTimeout(() => { if (!lifted) home() }, 1600)
   }
-  const reveal = () => { for (const a of document.getElementById('app').getAnimations()) if (a.playState === 'finished') a.cancel() }
 
   // ---- staying close for a second it nudges each way and opens up to say what that does
   const HINTS = [['big', -1], ['off', 1]]
@@ -272,7 +266,6 @@ export function knob(pickMenu) {
   let lifted = false
   function lift() {
     clearTimeout(waiting)
-    reveal()
     hush()
     lifted = true
     if (grab) grab = null

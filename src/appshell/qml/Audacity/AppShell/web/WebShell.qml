@@ -21,6 +21,11 @@ Item {
     readonly property bool asking: sheets.stack.open.length > 0
     required property var appWindow
 
+    signal faded
+    function fade(name) {
+        webBridge.emitToPage(name)
+    }
+
     readonly property string homeUri: "audacity://home"
     readonly property string projectUri: "audacity://project"
 
@@ -166,6 +171,9 @@ Item {
                 break
             case "window.close":
                 root.appWindow.close()
+                break
+            case "window.left":
+                root.faded()
                 break
             case "export.prepare":
                 root.openExporter()

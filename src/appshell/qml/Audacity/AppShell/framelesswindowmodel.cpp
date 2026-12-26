@@ -56,6 +56,11 @@ void FramelessWindowModel::init()
     m_controller->init();
 }
 
+void FramelessWindowModel::setLeaving(bool leaving)
+{
+    m_controller->setLeaving(leaving);
+}
+
 QRect FramelessWindowModel::titleBarMoveArea() const
 {
     return m_controller->windowTitleBarMoveArea();

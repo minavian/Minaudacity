@@ -47,6 +47,7 @@ public:
     ~FramelessWindowModel();
 
     Q_INVOKABLE void init();
+    Q_INVOKABLE void setLeaving(bool leaving);
 
     QRect titleBarMoveArea() const;
 
