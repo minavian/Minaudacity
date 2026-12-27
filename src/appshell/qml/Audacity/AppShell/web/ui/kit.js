@@ -265,6 +265,32 @@ export const SPRING = (() => {
   return `linear(${Array.from({ length: 41 }, (_, i) => i === 40 ? 1 : +at(i / 40 * TIME / 1000).toFixed(4)).join(',')})`
 })()
 
+// ---- round colours in a row, only the size says which one is on. the gaps stay the same, so the others make room for the big one.
+// every button has one i in it, that is the blob. pull is for a page w/ a spring of its own
+export function blobs(dots, pull = spring) {
+  const ON = 32, OFF = 18, NEAR = 24, GAP = 14, all = dots.map((d, i) => i), key = (n, v) => Object.fromEntries(all.map(i => [n + i, v(i)]))
+  let on = -1, over = -1, held = -1
+  const s = pull({ ...key('size', () => OFF), ...key('room', () => OFF) }, now => {
+    let x = 0
+    for (const i of all) {
+      dots[i].style.transform = `translateX(${(x + (now['room' + i] - ON) / 2).toFixed(2)}px)`
+      dots[i].firstChild.style.transform = `scale(${(now['size' + i] / ON).toFixed(4)})`
+      x += now['room' + i] + GAP
+    }
+  }, { k: 420, c: 25 })
+  // pointed at it only grows where it is, or it would slip away under the pointer
+  const goal = () => ({ ...key('size', i => (i === on ? ON : i === over ? NEAR : OFF) * (i === held ? .86 : 1)), ...key('room', i => i === on ? ON : OFF) })
+  dots.forEach((d, i) => {
+    const lose = () => { if (over === i) over = -1; if (held === i) held = -1; s.to(goal()) }
+    d.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') { over = i; s.to(goal()) } })
+    d.addEventListener('pointerleave', lose)
+    d.addEventListener('pointercancel', lose)
+    d.addEventListener('pointerdown', e => { if (!e.button) { held = i; s.to(goal()) } })
+    d.addEventListener('pointerup', () => { held = -1; s.to(goal()) })
+  })
+  return i => { const first = on < 0; on = i; first ? s.set(goal()) : s.to(goal()) }
+}
+
 // everything that changes at once goes the same way, up or down by what was just chosen
 let way = 1, chosen = -1e9
 export const headed = d => { if (d) { way = d < 0 ? -1 : 1; chosen = performance.now() } }

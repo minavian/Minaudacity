@@ -1,5 +1,5 @@
 import { h, effect, engine, untracked, onCleanup } from './core.js'
-import { icon, menu, glide, toggle, clamp, levelOf, words, headed, stir, goes, comes } from './kit.js'
+import { icon, menu, glide, toggle, clamp, levelOf, words, headed, stir, goes, comes, blobs } from './kit.js'
 import { softEnds } from './typing.js'
 
 // parts of the preferences, export and the small forms
@@ -90,7 +90,9 @@ export function tints() {
       api().$put('signalColor', list[n].name)
       host.children[n].focus()
     }
-  })))
+  }, h('i'))))
+  const show = blobs([...host.children])
+  effect(() => { const i = list.findIndex(c => c.name === api()?.signalColor); untracked(() => show(i)) })
   return host
 }
 
