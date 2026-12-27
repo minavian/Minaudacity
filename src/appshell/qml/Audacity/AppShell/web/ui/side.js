@@ -1,4 +1,4 @@
-import { h, effect, each, engine, signal, untracked, animate, motion } from './core.js'
+import { h, effect, each, engine, signal, untracked, animate, motion, still } from './core.js'
 import { icon, button, toggle, engineMenu, also } from './kit.js'
 import { dispatch } from './actions.js'
 import { tune } from './tune.js'
@@ -107,7 +107,7 @@ export function side(simple) {
     each(list, () => m()?.$rows.map((r, i) => ({ text: r.text, i })), r => r.i + r.text, (r, index) => h('button.past', {
       class: () => index() === m()?.currentIndex ? 'here' : index() > m()?.currentIndex ? 'undone' : '', onclick: () => m().$do('undoRedoToIndex', index.peek())
     }, h('i.num', () => index() + 1), h('span', r.text)), { y: 10 })
-    effect(() => { m()?.currentIndex; requestAnimationFrame(() => list.querySelector('.here')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })) })
+    effect(() => { m()?.currentIndex; requestAnimationFrame(() => list.querySelector('.here')?.scrollIntoView({ block: 'nearest', behavior: still.peek() ? 'instant' : 'smooth' })) })
     return h('div', h('header', h('h3', 'History'), button('close', 'Close', () => historyOpen(false), { cls: '.small', size: 16 })), list)
   }
   const box = h('aside.side', { class: () => open() ? 'open' : '', inert: () => !open() })

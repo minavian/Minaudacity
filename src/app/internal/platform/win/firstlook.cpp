@@ -120,7 +120,7 @@ void FirstLook::read(bool words)
     Words w;
     std::istringstream numbers(all.substr(23, end - 23));
     numbers >> w.width >> w.height >> w.top >> w.scale >> w.size >> w.y >> w.x0 >> w.x1 >> w.left >> w.bx >> w.by >> w.br
-    >> w.rows[0].base >> w.rows[0].end >> w.rows[1].base >> w.rows[1].end >> w.still;
+    >> w.rows[0].base >> w.rows[0].end >> w.rows[1].base >> w.rows[1].end;
     // another screen or another size of it, then it stands somewhere else
     if (!numbers || all.size() != end + 1 + size_t(w.width) * w.height || std::abs(w.width - m_size.cx) > 4 || std::abs(w.scale - m_scale) > 0.001f
         || w.top < 0 || w.top + w.height > m_size.cy || w.size < 20) {
@@ -332,7 +332,7 @@ void FirstLook::cut()
         }
     }
     w.done = std::max(w.passed.back() + WHOLE / WRITE / 1000, w.landed);
-    if (w.still) {
+    if (!animated()) {
         w.passed.assign(w.count, -WHOLE / WRITE / 1000);
         w.landed = w.done = 0;
     }

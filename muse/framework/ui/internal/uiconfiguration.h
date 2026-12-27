@@ -98,6 +98,7 @@ public:
 
     bool isGlobalMenuAvailable() const override;
     bool isReducedMotion() const override;
+    void setIsReducedMotion(bool reduced) override;
     bool isSystemDragSupported() const override;
 
     void applyPlatformStyle(QWindow* window) override;

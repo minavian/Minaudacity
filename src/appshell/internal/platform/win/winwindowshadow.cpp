@@ -240,6 +240,10 @@ void WinWindowShadow::draw(const RECT& window, double scale)
 void WinWindowShadow::fadeTo(double strength, int time)
 {
     m_fade.stop();
+    if (uiConfiguration()->isReducedMotion()) {
+        setStrength(strength);
+        return;
+    }
     m_fade.setStartValue(m_strength);
     m_fade.setEndValue(strength);
     m_fade.setDuration(time);

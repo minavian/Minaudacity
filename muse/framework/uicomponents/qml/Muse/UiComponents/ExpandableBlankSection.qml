@@ -99,7 +99,7 @@ FocusScope {
                 Behavior on rotation {
                     NumberAnimation {
                         easing.type: Easing.OutQuad
-                        duration: 50
+                        duration: ui.theme.motionFast > 0 ? 50 : 0
                     }
                 }
             }

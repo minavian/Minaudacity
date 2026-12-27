@@ -9,11 +9,16 @@
 
 #include "windows.h"
 
+#include "framework/global/modularity/ioc.h"
+#include "framework/ui/iuiconfiguration.h"
+
 namespace au::appshell {
 //! the soft shadow around the window, windows itself only has one for corners of its own size
 //! it's a window of its own w/ a hole in the middle, the main one owns it, so it goes w/ it to other desktops and never lies on top of other apps
 class WinWindowShadow
 {
+    muse::GlobalInject<muse::ui::IUiConfiguration> uiConfiguration;
+
 public:
     WinWindowShadow();
     ~WinWindowShadow();

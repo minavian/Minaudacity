@@ -46,7 +46,6 @@ private:
         int width = 0, height = 0, top = 0;
         float scale = 1, size = 0, y = 0, x0 = 0, x1 = 0, left = 0, bx = 0, by = 0, br = 0;
         Row rows[2];
-        bool still = false;             // less motion, all of it is there at once
         std::vector<unsigned char> mask;
 
         int pitch = 0, stroke = 0, start = 0, count = 0;

@@ -29,7 +29,7 @@ import Muse.UiComponents
 StyledListView {
     id: root
 
-    property int animationDuration: 600
+    property int animationDuration: ui.theme.motionSlow > 0 ? 600 : 0
 
     width: 360
     implicitHeight: contentHeight

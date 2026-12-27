@@ -47,7 +47,7 @@ class WebApi : public QObject, public muse::Contextable, public muse::async::Asy
     Q_PROPERTY(QVariantMap shortcuts READ shortcuts NOTIFY shortcutsChanged)
     Q_PROPERTY(bool dark READ dark WRITE setDark NOTIFY themeChanged)
     Q_PROPERTY(bool highContrast READ highContrast NOTIFY themeChanged)
-    Q_PROPERTY(bool reducedMotion READ reducedMotion NOTIFY themeChanged)
+    Q_PROPERTY(bool reducedMotion READ reducedMotion WRITE setReducedMotion NOTIFY themeChanged)
     Q_PROPERTY(QVariantList clipColors READ clipColors NOTIFY themeChanged)
     Q_PROPERTY(QString fontFamily READ fontFamily NOTIFY fontChanged)
     Q_PROPERTY(double textScale READ textScale NOTIFY fontChanged)
@@ -97,6 +97,7 @@ public:
     void setDark(bool dark);
     bool highContrast() const;
     bool reducedMotion() const;
+    void setReducedMotion(bool reduced);
     QVariantList clipColors() const;
     bool plainClips() const;
     QString fontFamily() const;

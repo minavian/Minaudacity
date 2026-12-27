@@ -37,7 +37,9 @@
 }
 :root.contrast { --ink2: var(--ink); --ink3: var(--ink2); --line: color-mix(in srgb, var(--ink) 45%, transparent) }
 :root.light.contrast { --signal: color-mix(in srgb, var(--deep) 62%, #000) }
+/* animations are off in the preferences. what moves by itself goes straight to its end, so nothing stays hidden */
 :root.still { --fast: 0ms; --base: 0ms; --slow: 0ms }
+:root.still, :root.still *, :root.still ::before, :root.still ::after, :root.still ::placeholder { transition: none !important; animation-duration: 0s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important }
 
 * { box-sizing: border-box; margin: 0 }
 html, body { height: 100%; overflow: hidden }
@@ -242,7 +244,6 @@ input.typing::selection { background: transparent; color: transparent }
 :root.light:has(.bar.plain):has(.simple.lies:not([inert]), .sheet) { --ball: color-mix(in srgb, var(--ink) 6%, var(--stage)); --ball-on: color-mix(in srgb, var(--ink) 11%, var(--stage)) }
 .round { position: fixed; right: 26px; top: 23px; width: 0; height: 0; z-index: 101; animation: pops 520ms cubic-bezier(.3, 1.5, .5, 1) 90ms backwards }
 @keyframes pops { from { scale: 0 } }
-:root.still .round { animation: none }
 .ball { position: absolute; left: -18px; top: -18px; width: 36px; height: 36px; border-radius: 18px; background: var(--ball); color: var(--ink); display: grid; place-items: center; touch-action: none; transition: background var(--fast), color var(--fast) }
 .ball:hover { background: var(--ball-on) }
 .ball svg { width: 20px; height: 20px; overflow: visible; transition: transform var(--slow) var(--ease) }
@@ -261,7 +262,6 @@ input.typing::selection { background: transparent; color: transparent }
 .hint span { position: absolute; right: 36px; top: 0; height: 36px; padding: 0 4px 0 18px; display: flex; align-items: center; white-space: nowrap }
 .told { position: absolute; right: 30px; top: -15px; height: 30px; pointer-events: none }
 .told span { position: absolute; right: 0; top: 0; height: 30px; padding: 0 13px; border-radius: 15px; display: flex; align-items: center; background: var(--ink); color: var(--stage); white-space: nowrap }
-:root.still .ball path { transition: none }
 
 /* what it opens, the ball stays in its corner */
 .menu.hub { right: calc(var(--gap) + var(--ox)); top: var(--gap); width: round(down, min(384px, 100vw - var(--ox) - 2 * var(--gap)), var(--dp)); max-width: none; max-height: calc(100vh - var(--oy) - 2 * var(--gap)); padding: round(18px, var(--dp)) round(12px, var(--dp)) round(12px, var(--dp)); --row: round(36px, var(--dp)) }
@@ -424,7 +424,6 @@ input.typing::selection { background: transparent; color: transparent }
 .rec.going { background: var(--pastel) !important }
 .rec.going .dot { border-radius: 4px; background: var(--on-pastel); animation: beat 1.1s ease-in-out infinite alternate }
 @keyframes beat { to { transform: scale(.78) } }
-:root.still .rec.going .dot { animation: none }
 .toolbox { display: flex; align-items: center; justify-content: center; min-width: 0; padding: 0 10px }
 .tools { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 4px 2px }
 .picks { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px }
@@ -580,7 +579,6 @@ input.typing::selection { background: transparent; color: transparent }
   .dock .ends .btn { padding: 0 12px }
   .dock .ends .btn .icon, .loud .meter { display: none }
 }
-:root.still .simple .halo { animation: none }
 
 /* leaving w/ something unsaved, in the middle */
 .sheets.middle { inset: 0; z-index: 102; pointer-events: none; display: grid; place-items: center }
@@ -722,7 +720,7 @@ input.typing::selection { background: transparent; color: transparent }
 .links { display: grid; justify-items: start; gap: 2px; margin-left: -14px }
 
 .part { position: relative; padding: 30px 0 6px; max-width: 860px }
-.part + .part, .leaf > div > .part { border-top: 1px solid var(--line) }
+.part + .part, .leaf > div > .part, .leaf > .reveal .part, .leaf > .reveal + .part { border-top: 1px solid var(--line) }
 .folds .part + .part { border-color: color-mix(in srgb, var(--line) calc(var(--in, 1) * 100%), transparent) }
 .part h2 { font: 400 20px/1.2 var(--display); letter-spacing: calc(-.02em * var(--snug)); margin-bottom: 14px }
 .part .also { margin: 14px 2px 12px; color: var(--ink3); font-size: 13px }
@@ -799,7 +797,6 @@ input.text::placeholder { color: var(--ink3) }
 .picture i.cut { background: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 26%, transparent) }
 .card:is(:hover, [aria-checked=true]) .close i.cut { opacity: 0 }
 .picture.colorful i { background: var(--tint, var(--ink3)) }
-:root.still .picture i { transition: none }
 .picture.film { height: auto; aspect-ratio: 16 / 9; background: var(--ground) }
 .film > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none }
 .film canvas { transition: opacity var(--base) }
@@ -875,7 +872,6 @@ input.text::placeholder { color: var(--ink3) }
 :is(.dock, .deck) > :nth-child(n+3) { transition-delay: 40ms }
 .tuned :is(.dock, .deck) > *, .tuned .simple > .orb { translate: 0 150px; transition: translate 230ms cubic-bezier(.5, 0, .85, .4) }
 .tuned .simple > .orb { transition-delay: 15ms }
-:root.still :is(.dock, .deck) > *, :root.still .simple > .orb { transition: none }
 
 .tunes { position: fixed; inset: 0; z-index: 40; pointer-events: none; overflow: clip }
 /* over the menu it comes out of */
@@ -1004,4 +1000,3 @@ input.text::placeholder { color: var(--ink3) }
   .home { grid-template-columns: 1fr; row-gap: 40px }
   .home .start { position: static }
 }
-@media (prefers-reduced-motion: reduce) { :root { --fast: 0ms; --base: 0ms; --slow: 0ms } }

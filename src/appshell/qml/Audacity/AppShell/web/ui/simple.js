@@ -267,7 +267,7 @@ export function simplePage() {
     const y = floor.offsetTop + st.hooks.middle(), { dpr, size, spots, rows, top, W, H } = stands(page, say, y), at = centre(slot)
     const x0 = Math.round((floor.offsetLeft + st.head.offsetWidth + st.hooks.zero) * dpr), x1 = Math.round((floor.offsetLeft + floor.offsetWidth) * dpr)
     return [W, H, top, dpr, size * dpr, y * dpr - top, x0, x1, Math.min(...spots.map(s => s.x)) * dpr, at.x * dpr, at.y * dpr - top, at.w * dpr / 2,
-      ...rows.flatMap(r => [r.y * dpr - top, r.end * dpr]), +still.peek()].map(v => +v.toFixed(3)).join(' ')
+      ...rows.flatMap(r => [r.y * dpr - top, r.end * dpr])].map(v => +v.toFixed(3)).join(' ')
   }
   const ends = []
   onCleanup(() => { layout = null; for (const f of ends) f(); style?.stop() })

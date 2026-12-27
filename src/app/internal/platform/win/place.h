@@ -36,3 +36,9 @@ inline std::wstring setting(const wchar_t* group, const wchar_t* name, const wch
     GetPrivateProfileStringW(group, name, usual, value, 128, (variable(L"APPDATA") + L"\\Minaudacity\\" APP L".ini").c_str());
     return value;
 }
+
+// animations are on unless they are turned off in the preferences, windows' own switch doesn't count
+inline bool animated()
+{
+    return setting(L"ui", L"application\\reducedMotion", L"false") != L"true";
+}

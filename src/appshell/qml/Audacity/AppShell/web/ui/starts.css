@@ -77,5 +77,3 @@
 .by-breath .say .row { line-height: round(1.04em, 1px) }
 .foot { display: inline-block; width: 0; height: 0 }
 .by-breath.up .say { visibility: hidden }
-
-:root.still .say :is(.word, .letter):is(.word, .letter):is(.word, .letter) { transition: none }

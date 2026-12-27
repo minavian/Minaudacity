@@ -705,7 +705,10 @@ DWORD WINAPI run(void* p)
     {
         auto it = std::make_unique<Screen>();
         it->setup = ask.setup; it->app = ask.app; it->update = ask.update != 0; it->now = ask.update == 2;
-        BOOL anim = TRUE; SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &anim, 0); it->still = !anim;
+        // only when they are off in the app, windows' own switch doesn't count
+        wchar_t ini[MAX_PATH] = L"", off[8] = L"";
+        ExpandEnvironmentStringsW(L"%APPDATA%\\Minaudacity\\Minaudacity.ini", ini, MAX_PATH);
+        GetPrivateProfileStringW(L"ui", L"application\\reducedMotion", L"", off, 8, ini); it->still = !wcscmp(off, L"true");
         it->colors();
         ask.out = it->open() && it->show() ? 0 : 1;
         if (!ask.out) { it->place_(it->app); it->tell(L"Record, cut and export sound."); it->said = it->want; ask.out = it->loop(); }

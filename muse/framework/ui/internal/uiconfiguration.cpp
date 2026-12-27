@@ -56,6 +56,7 @@ static const Settings::Key UI_THEMES_KEY("ui", "ui/application/themes");
 static const Settings::Key UI_CURRENT_THEME_CODE_KEY("ui", "ui/application/currentThemeCode");
 static const Settings::Key UI_CUSTOM_COLORS_KEY("ui", "ui/application/customColors");
 static const Settings::Key UI_FOLLOW_SYSTEM_THEME_KEY("ui", "ui/application/followSystemTheme");
+static const Settings::Key UI_REDUCED_MOTION_KEY("ui", "ui/application/reducedMotion"); // the exe reads it too, see place.h
 static const Settings::Key UI_FONT_FAMILY_KEY("ui", "ui/theme/fontFamily");
 static const Settings::Key UI_FONT_SIZE_KEY("ui", "ui/theme/fontSize");
 static const Settings::Key UI_ICONS_FONT_FAMILY_KEY("ui", "ui/theme/iconsFontFamily");
@@ -93,6 +94,7 @@ void UiConfiguration::init()
     settings()->setDefaultValue(UI_CURRENT_THEME_CODE_KEY, Val(LIGHT_THEME_CODE));
     settings()->setDefaultValue(UI_CUSTOM_COLORS_KEY, Val(readLegacyCustomColors()));
     settings()->setDefaultValue(UI_FOLLOW_SYSTEM_THEME_KEY, Val(false));
+    settings()->setDefaultValue(UI_REDUCED_MOTION_KEY, Val(false));
     settings()->setDefaultValue(UI_FONT_FAMILY_KEY, Val(defaultFontFamily()));
     settings()->setDefaultValue(UI_FONT_SIZE_KEY, Val(defaultFontSize()));
     settings()->setDefaultValue(UI_ICONS_FONT_FAMILY_KEY, Val("MusescoreIcon"));
@@ -114,6 +116,10 @@ void UiConfiguration::init()
     settings()->valueChanged(UI_FOLLOW_SYSTEM_THEME_KEY).onReceive(this, [this](const Val& val) {
         m_isFollowSystemTheme.set(val.toBool());
         updateSystemThemeListeningStatus();
+    });
+
+    settings()->valueChanged(UI_REDUCED_MOTION_KEY).onReceive(this, [this](const Val&) {
+        notifyAboutCurrentThemeChanged();
     });
 
     settings()->valueChanged(UI_FONT_FAMILY_KEY).onReceive(this, [this](const Val&) {
@@ -684,7 +690,12 @@ std::optional<double> UiConfiguration::customPhysicalDotsPerInch() const
 
 bool UiConfiguration::isReducedMotion() const
 {
-    return platformTheme()->isReducedMotion();
+    return settings()->value(UI_REDUCED_MOTION_KEY).toBool();
+}
+
+void UiConfiguration::setIsReducedMotion(bool reduced)
+{
+    settings()->setSharedValue(UI_REDUCED_MOTION_KEY, Val(reduced));
 }
 
 bool UiConfiguration::isGlobalMenuAvailable() const

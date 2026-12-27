@@ -43,6 +43,10 @@ static bool present(float seen, const RECT* part)
 // it's half there from the first moment on and comes up quickly
 static float comes(float time)
 {
+    static const bool whole = !animated();
+    if (whole) {
+        return 1;
+    }
     const float part = std::min(time / COMES_FOR, 1.0f);
     return 0.4f + 0.6f * part * (2 - part);
 }

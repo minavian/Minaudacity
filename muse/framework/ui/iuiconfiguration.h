@@ -97,7 +97,9 @@ public:
     virtual std::optional<double> customPhysicalDotsPerInch() const = 0;
 
     virtual bool isGlobalMenuAvailable() const = 0;
+    //! NOTE only what is picked in the preferences, windows' own switch is left out on purpose
     virtual bool isReducedMotion() const = 0;
+    virtual void setIsReducedMotion(bool reduced) = 0;
     virtual bool isSystemDragSupported() const = 0;
 
     virtual void applyPlatformStyle(QWindow* window) = 0;

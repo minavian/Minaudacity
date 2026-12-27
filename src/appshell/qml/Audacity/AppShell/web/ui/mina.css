@@ -8,8 +8,6 @@
 .m-faces i { display: inline-block; font-style: normal; transform: translateY(.75em); opacity: 0; transition: transform 200ms ease-in, opacity 150ms ease-in }
 .m-faces .on i { transform: none; opacity: 1; transition: transform 520ms var(--ease), opacity 260ms ease-out; transition-delay: calc(var(--i) * 55ms) }
 .m-faces .off i { transform: translateY(-.75em) }
-:root.still .m-faces i { transition: none }
-@media (prefers-reduced-motion: reduce) { .m-faces i { transition: none } }
 
 /* the logo, see mina.js, as wide as its height says. always the light pink of the icon, whatever the accent is. it blinks at whoever points at it */
 .logo { --tall: 16px; position: relative; flex: none; display: block; width: calc(var(--tall) * 208 / 70); height: var(--tall); padding: 0; border: 0; border-radius: 6px; background: none; color: #ffa9c6; cursor: pointer; outline-offset: 6px; transition: transform 220ms var(--ease); -webkit-tap-highlight-color: transparent }
@@ -20,5 +18,3 @@
 .logo:active { transform: scale(.9); transition-duration: 90ms }
 @media (hover: hover) { .logo:hover circle { animation: logo-blink 260ms ease-in-out 60ms } }
 @keyframes logo-blink { 45%, 55% { transform: scaleY(.12) } }
-:root.still .logo circle { animation: none }
-@media (prefers-reduced-motion: reduce) { .logo:hover circle { animation: none } }

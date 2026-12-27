@@ -222,6 +222,11 @@ bool WebApi::reducedMotion() const
     return uiConfiguration()->isReducedMotion();
 }
 
+void WebApi::setReducedMotion(bool reduced)
+{
+    uiConfiguration()->setIsReducedMotion(reduced);
+}
+
 QString WebApi::fontFamily() const
 {
     return QString::fromStdString(uiConfiguration()->fontFamily());

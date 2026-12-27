@@ -51,8 +51,9 @@ static ComPtr<CoreWebView2EnvironmentOptions> browserOptions()
         options3->put_IsCustomCrashReportingEnabled(TRUE);
     }
 
-    //! NOTE text with coloured edges turns grey while it moves and back when it stops, that looks like a nudge
-    options->put_AdditionalBrowserArguments(L"--disable-lcd-text");
+    //! NOTE text with coloured edges turns grey while it moves and back when it stops, that looks like a nudge.
+    //! scrolling glides also when windows has its animations off, only our own switch counts
+    options->put_AdditionalBrowserArguments(L"--disable-lcd-text --enable-smooth-scrolling");
     return options;
 }
 

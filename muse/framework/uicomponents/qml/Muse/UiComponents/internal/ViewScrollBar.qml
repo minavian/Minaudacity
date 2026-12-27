@@ -100,7 +100,7 @@ Item {
                 NumberAnimation {
                     target: handle
                     property: "opacity"
-                    duration: 100
+                    duration: ui.theme.motionFast > 0 ? 100 : 0
                     to: 0.0
                 }
 

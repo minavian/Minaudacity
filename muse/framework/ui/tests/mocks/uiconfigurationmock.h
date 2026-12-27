@@ -81,6 +81,7 @@ public:
 
     MOCK_METHOD(bool, isGlobalMenuAvailable, (), (const, override));
     MOCK_METHOD(bool, isReducedMotion, (), (const, override));
+    MOCK_METHOD(void, setIsReducedMotion, (bool), (override));
     MOCK_METHOD(bool, isSystemDragSupported, (), (const, override));
 
     MOCK_METHOD(void, applyPlatformStyle, (QWindow*), (override));

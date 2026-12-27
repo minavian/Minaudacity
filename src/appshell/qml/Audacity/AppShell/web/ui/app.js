@@ -231,8 +231,6 @@ let looks = 0
 effect(() => { if (connected() && api() && !looks) looks = setTimeout(look, 5000) })
 
 // ---- look
-const calmer = matchMedia('(prefers-reduced-motion: reduce)'), calm = signal(calmer.matches)
-calmer.addEventListener('change', () => calm(calmer.matches))
 // while the page fades between light and dark everything takes its colours from there, a fade of its own on top would come late
 function turned() {
   const root = document.documentElement, all = document.getAnimations()
@@ -276,7 +274,8 @@ effect(() => {
   const own = a.fontFamily && !/^Segoe UI( Variable.*)?$/.test(a.fontFamily) ? JSON.stringify(a.fontFamily) + ', ' : ''
   document.documentElement.style.setProperty('--snug', own ? .6 : 1)
   for (const cut of ['Text', 'Display']) document.documentElement.style.setProperty('--' + cut.toLowerCase(), `${own}"Segoe UI Variable ${cut}", "Segoe UI", system-ui, sans-serif`)
-  const quiet = !!a.reducedMotion || calm()
+  // only what is picked in the preferences, never what windows says
+  const quiet = !!a.reducedMotion
   c.toggle('still', quiet)
   // the colours at once, when the window was closed before that the next start came up in the old ones and flipped. the words once nothing moves
   if (paints) keepColors()
