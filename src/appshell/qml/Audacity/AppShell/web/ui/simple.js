@@ -316,10 +316,12 @@ export function simplePage() {
 
   // ---- all of it in view after a recording, and when something new ends outside
   let was = false, end = 0
+  // the next take may run already, that one has its own view
+  const fit = pace => untracked(isRecording) || going.peek() || st.fit(pace)
   effect(() => {
     const on = isRecording(), now = api()?.totalTime ?? 0, n = tracks()
-    if (was && !on) setTimeout(() => until(() => landed() || !docked, 1500).then(() => docked && st.fit(230)), 260)
-    else if (!on && n && now > end + .01 && !loading.peek()) requestAnimationFrame(() => st.end() || st.fit(200))
+    if (was && !on) setTimeout(() => until(() => landed() || !docked, 1500).then(() => docked && fit(230)), 260)
+    else if (!on && n && now > end + .01 && !loading.peek()) requestAnimationFrame(() => st.end() || fit(200))
     was = on; end = now
   })
 

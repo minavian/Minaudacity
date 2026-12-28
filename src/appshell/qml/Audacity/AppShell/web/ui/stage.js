@@ -133,6 +133,8 @@ export function stage({ simple = false, onmenu, opens } = {}) {
         linear: state?.isLinear !== false, selected: !!row.isDataSelected, chosen: simple && tracks().$rows.length > 1 && !!engine('trackHeaders')?.$rows[scene.length]?.itemData?.isSelected, audible: row.isTrackAudible !== false, ratio: state?.channelHeightRatio > .02 && state.channelHeightRatio < .98 ? state.channelHeightRatio : .5, clips: []
       }
       laneH.set(row.trackId, now)
+      // only the newest clip of a track can be the one that is recorded
+      const newest = ends ? (host?.items?.$rows ?? []).reduce((m, r) => Math.max(m, r.item?.$p.key.$k[1] ?? 0), 0) : 0
       for (const r of host?.items?.$rows ?? []) {
         const it = r.item
         if (!it) continue
@@ -143,10 +145,10 @@ export function stage({ simple = false, onmenu, opens } = {}) {
         const time = it.time ?? {}
         const own = row.trackId + ':' + it.$p.key.$k[1]
         // what was there before keeps its length, what gets longer is being recorded
-        if (!ends) grown.has(own) || lengths.set(own, time.end ?? 0)
-        else if (!grown.has(own) && !lane.labels && (!(lengths.get(own) > time.start + 1e-6) || time.end > lengths.get(own) + 1e-6)) grown.set(own, { have: time.start, edge: Math.max(time.start, Math.min(pos.shown, time.end)) })
+        if (!ends || grown.get(own)?.over) lengths.set(own, time.end ?? 0)
+        else if (!grown.has(own) && !lane.labels && +it.$p.key.$k[1] === newest && (!(lengths.get(own) > time.start + 1e-6) || time.end > lengths.get(own) + 1e-6)) grown.set(own, { over: false, have: time.start, edge: Math.max(time.start, Math.min(pos.shown, time.end)) })
         lane.clips.push({
-          grows: ends && grown.has(own), tip: grown.get(own)?.edge,
+          grows: ends && grown.get(own)?.over === false, tip: grown.get(own)?.edge,
           item: it, key: it.$p.key, id: it.$p.key.$k[1], start: time.start ?? 0, end: time.end ?? 0, title: it.title || '', color: it.color,
           selected: !!it.selected, focused: !!it.focused, ghost: !!it.isDragGhost, dragged: !!it.dragged, grouped: !!it.isGrouped,
           pitch: it.isPitchModified ? it.pitch : 0, speed: it.isSpeedModified ? it.speedPercentage : 0, point: !!it.isPoint, changes: changes.get(it)
@@ -156,6 +158,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
       scene.push(lane)
       y += now
     }
+    for (const own of grown.keys()) if (!scene.some(l => l.clips.some(c => own === l.id + ':' + c.id))) grown.delete(own)
     compare(old, ends)
     if (simple) even()
     if (iris) for (const l of scene) { l.goal = l.h = fair(scene.length); laneH.set(l.id, l.h) }
@@ -209,6 +212,13 @@ export function stage({ simple = false, onmenu, opens } = {}) {
   const HOP = 170, FLY = 320   // the line glides to a new place this long, w/ the view turning too
   const pos = { at: 0, base: null, shown: 0, x: 0, rec: false, held: false, lag: 0, waits: [], began: 0, glide: 0, last: 0, hop: 0, hopAt: 0, fly: null }
 
+  // a stopped take only glides to its end. it still counted as growing when the next one came right after, and the line waited for it
+  function takeEnds() {
+    for (const e of grown.values()) e.over = true
+    if (pos.rec) { pos.rec = false; pos.glide = performance.now() + 700 }
+  }
+  effect(() => { if (!engine('playback')?.isRecording) untracked(takeEnds) })
+
   function advance(now, dt) {
     const api = engine('api')?.$p, play = engine('playback')?.$p
     if (!api) return false
@@ -228,10 +238,11 @@ export function stage({ simple = false, onmenu, opens } = {}) {
         fitted = false
         if (simple) { want.zoom = clamp(want.zoom, 80, 150); quick = 170; scrollTo({ start: Math.max(0, ahead - W * .3 / want.zoom) }, 170) }
       }
-      let have = Infinity
+      // a take stopped before any sound came leaves an empty clip, nobody waits for that one
+      let have = Infinity, empty = Infinity
       for (const l of scene) for (const c of l.clips) {
         const e = c.grows && grown.get(l.id + ':' + c.id)
-        if (!e) continue
+        if (!e || e.over) continue
         const r = clipInfo(l.id, c, api.audioVersion ?? 0)
         if (r.ready) {
           listen(r, l.id, c.id)
@@ -240,8 +251,10 @@ export function stage({ simple = false, onmenu, opens } = {}) {
           const close = r.perSec / view.zoom / dpr < 2 ** FINE && l.waves && x > 0 && x < W && y < H - RULER && y + l.h > 0
           e.have = Math.max(e.have, close ? reach(r, l.stereo && r.channels > 1 ? 2 : 1, view, dpr, pos.shown) : heard(r) ?? e.have)
         }
-        have = Math.min(have, e.have)
+        if (e.have > c.start + 1e-6) have = Math.min(have, e.have)
+        else empty = Math.min(empty, e.have)
       }
+      if (have === Infinity) have = empty
       const t = now / 1000
       if (have === Infinity) { if (ahead - pos.began > 1.5) pos.shown = ahead }
       else if (paused || have <= pos.began) { pos.shown = Math.max(pos.shown, pos.shown + (have - pos.shown) * near(60)); pos.held = true }
@@ -258,7 +271,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
       }
       pos.last = ahead
     } else {
-      if (pos.rec) { pos.rec = false; pos.glide = now + 700 }
+      if (pos.rec) takeEnds()
       const d = ahead - pos.shown, jump = ahead - pos.last - (runs ? dt / 1000 : 0)
       pos.last = ahead
       if (now >= pos.glide && !still.peek() && (Math.abs(jump) > .06 || !runs && Math.abs(jump) * view.zoom > 3)) { pos.hop = pos.shown - ahead; pos.hopAt = now }
@@ -268,12 +281,12 @@ export function stage({ simple = false, onmenu, opens } = {}) {
       pos.shown = edge !== null ? edge : pos.hop ? ahead + pos.hop * left ** 3 : now < pos.glide ? pos.shown + d * near(80) : Math.abs(d) < .06 && Math.abs(d) * view.zoom > .05 ? pos.shown + d * (runs ? .5 : .35) : ahead
     }
     for (const l of scene) for (const c of l.clips) {
-      const e = grown.get(l.id + ':' + c.id)
+      const own = l.id + ':' + c.id, e = grown.get(own)
       if (!e) continue
-      const to = rec ? Math.max(c.start, Math.min(pos.shown, Math.max(c.end, e.have))) : c.end
-      e.edge = rec ? Math.max(e.edge, to) : e.edge + (to - e.edge) * near(80)
+      const grows = rec && !e.over, to = grows ? Math.max(c.start, Math.min(pos.shown, Math.max(c.end, e.have))) : c.end
+      e.edge = grows ? Math.max(e.edge, to) : e.edge + (to - e.edge) * near(80)
       c.tip = e.edge
-      if (!rec && Math.abs(to - e.edge) * view.zoom < .3) { grown.delete(l.id + ':' + c.id); c.tip = undefined }
+      if (!grows && Math.abs(to - e.edge) * view.zoom < .3) { grown.delete(own); lengths.set(own, c.end); c.tip = undefined }
     }
     live.time = pos.shown
     live.runs = rec || runs || pos.shown !== ahead
