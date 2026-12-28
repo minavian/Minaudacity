@@ -154,7 +154,7 @@ struct Screen {
 
     struct Color { float r, g, b; };
     static Color hex(unsigned c) { return { (c >> 16 & 255) / 255.f, (c >> 8 & 255) / 255.f, (c & 255) / 255.f }; }
-    Color ground, ink, ink2, ink3, ball, pastel = hex(0xffa9c6), onPastel = hex(0x161615);
+    Color ground, ink, ink2, ink3, ball, pastel = hex(0xffa9c6), onPastel = hex(0x161616);
     void paint(Color c, float a = 1) { brush->SetColor(D2D1::ColorF(c.r, c.g, c.b, a)); }
 
     // ---- what it's made with
@@ -163,7 +163,7 @@ struct Screen {
         DWORD light = 0, size = sizeof light;
         RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size);
         if (!film) dark = !light;
-        ground = hex(dark ? 0x121211 : 0xeeece7); ink = hex(dark ? 0xf4f3f0 : 0x161615); ink2 = hex(dark ? 0xaba9a2 : 0x5a5853); ink3 = hex(dark ? 0x85837c : 0x76746d);
+        ground = hex(dark ? 0x121211 : 0xfcfcfc); ink = hex(dark ? 0xf4f4f4 : 0x161616); ink2 = hex(dark ? 0xaaaaaa : 0x575757); ink3 = hex(dark ? 0x848484 : 0x6b6b6b);
         const float a = dark ? .1f : .06f;
         ball = { mix(ground.r, ink.r, a), mix(ground.g, ink.g, a), mix(ground.b, ink.b, a) };
     }

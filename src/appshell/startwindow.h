@@ -5,7 +5,7 @@
 
 // between the app and its exe, see src/app/internal/platform/win/starter.cpp
 
-// in the app's data folder, what the first look needs. the page's ground, ink and picked colour like "#121211 #f4f3f0 #ffa9c6",
+// in the app's data folder, what the first look needs. the page's ground, ink and picked colour like "#121211 #f4f4f4 #ffa9c6",
 // then where the words and the button stand and a line break, then the words as a picture, a byte each. only the colours when it isn't simple mode
 #define START_FILE "start.dat"
 

@@ -406,7 +406,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
   function colours() {
     const s = getComputedStyle(document.documentElement)
     const c = n => s.getPropertyValue(n).trim()
-    theme = { stage: c('--stage'), raise: c('--raise'), ink: c('--ink'), ink2: c('--ink2'), ink3: c('--ink3'), signal: c('--signal'), pastel: c('--pastel'), deep: c('--deep'), text: getComputedStyle(document.body).fontFamily, dark: !document.documentElement.classList.contains('light'), plain: !!untracked(() => engine('api')?.plainClips) }
+    theme = { stage: c('--stage'), raise: c('--raise'), ink: c('--ink'), ink2: c('--ink2'), ink3: c('--ink3'), signal: c('--signal'), pastel: c('--pastel'), deep: c('--deep'), text: getComputedStyle(document.body).fontFamily, dark: !document.documentElement.classList.contains('light'), contrast: document.documentElement.classList.contains('contrast'), plain: !!untracked(() => engine('api')?.plainClips) }
   }
 
   const ease = (now, to, k) => Math.abs(to - now) < .002 ? to : now + (to - now) * k
@@ -418,11 +418,12 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     const dt = clamp(time - (before || time - 16), 0, 50)
     before = time
     tick = dt
-    if (!theme || fading || time < themeUntil) {
+    if (!theme || fading || time < themeUntil || tinge !== +!theme.plain) {
       colours()
+      tinge = tinge === null || still.peek() ? +!theme.plain : ease(tinge, +!theme.plain, 1 - Math.exp(-dt / 90))
       // the fade ends later than planned when the page is busy, stay with it till it's done, however long one picture takes
       fading = document.documentElement.getAnimations().length > 0
-      if (fading || time < themeUntil) request()
+      if (fading || time < themeUntil || tinge !== +!theme.plain) request()
     }
     if (stale) build()
 
@@ -649,7 +650,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
   // the part of the line nothing was recorded on yet, the playhead draws it in
   function silence() {
     if (!rise.reach) return
-    const x = Math.max(PAD, X(pos.shown)), y = middle(), wave = theme.dark ? mix(theme.signal, theme.ink, .22) : mix(theme.signal, theme.ink, .7)
+    const x = Math.max(PAD, X(pos.shown)), y = middle(), wave = waveOf(toneOf(null, 1))
     g.fillStyle = mix(theme.ink, wave, rise.tint)
     g.fillRect(x, y - .4, (W + 1 - x) * rise.reach, .8)
     rise.drawn?.()
@@ -737,7 +738,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     else softMoving = true
     if (c || !iris) return
     g.globalAlpha = f.tone
-    g.fillStyle = mix(theme.stage, theme.signal, theme.plain ? .2 : theme.dark ? .17 : .52)
+    g.fillStyle = paperOf(toneOf(null, 1), 0)
     g.beginPath(); g.roundRect(...f.paper); g.fill()
     g.globalAlpha = 1
   }
@@ -759,14 +760,14 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     // it opens as one piece w/ the sound so far, what is still to come runs out to the right and turns into the area again
     if (bud.on) {
       const x = X(pos.shown) - 4
-      g.fillStyle = mix(theme.stage, theme.signal, (theme.plain ? .2 : theme.dark ? .17 : .52) * (1 - bud.run) ** 1.3)
+      g.fillStyle = mix(theme.stage, paperOf(toneOf(null, 1), 0), (1 - bud.run) ** 1.3)
       g.beginPath(); g.roundRect(x, y0, 4 + (W + 26 - x) * bud.run, h1, [0, r, r, 0]); g.fill()
     }
     g.save()
     if (rise.wave < 1) { const y = top + l.h / 2 - 2; g.translate(0, y); g.scale(1, Math.max(.0001, rise.wave)); g.translate(0, -y) }
     if (p < 1) { g.beginPath(); g.roundRect(PAD - 40, y0 - 2, 40 + (W - PAD + 30) * e, h1 + 4, r); g.clip() }
-    // an empty lane is only a quiet track to put things on, a new one is brighter at first
-    const tone = (l.clips.length ? 0 : .035) + sel * .03 + (1 - e) * .1
+    // an empty lane is only a quiet track to put things on, a new one is brighter at first. on light it has to stay lighter than a plain clip
+    const tone = ((l.clips.length ? 0 : .035) + sel * .03) * (theme.dark || theme.contrast ? 1 : .4) + (1 - e) * .1
     if (tone > .001) {
       g.fillStyle = fade(theme.ink, tone)
       const x = Math.max(-30, X(0))
@@ -804,17 +805,33 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     g.restore()
   }
 
-  // the colours of what is picked: the pastel w/ the wave dark in it. a clip w/ a colour keeps its own, on light it needs a deeper one
-  const ON = '#161615'
-  function picks(c) {
-    const v = rgb(c.color), grey = theme.plain || Math.max(...v) - Math.min(...v) < 26
-    return grey ? [theme.pastel, ON] : theme.dark ? [c.color, ON] : [mix(`rgb(${v.map(v => v * v / 255).join()})`, ON, .18), '#ffffff']
+  // ---- what a track looks like. plain ones are grey w/ a black wave on light, w/ colored tracks on they lie on a light tint of the picked colour, or of their own if they have one
+  const ON = '#161616', GREY = '#cfcfcf'
+  const greyish = v => Math.max(...v) - Math.min(...v) < 26
+  const ownOf = c => c && !theme.plain && !greyish(rgb(c.color)) ? c.color : null
+  // from 0 to 1 while the switch turns them on
+  let tinge = null
+  // in the dark plain ones are a lighter grey, and what is recorded right now has the picked colour
+  const toneOf = (c, fresh = 0) => {
+    const own = ownOf(c) ?? theme.pastel
+    if (!theme.dark) return own
+    const tone = tinge < 1 ? mix(GREY, own, tinge) : own
+    return fresh ? mix(tone, theme.signal, fresh) : tone
   }
+  const paperOf = (tone, over) => theme.dark ? mix(theme.stage, tone, .17 + over * .07) : mix(mix(theme.stage, theme.ink, (theme.contrast ? .1 : .035) + over * .03), mix(theme.raise, tone, .34 + over * .1), tinge)
+  const waveOf = tone => theme.dark ? mix(tone, theme.ink, .22) : theme.ink
+  // where there's no sound the picked part is only a hint
+  const hint = on => fade(theme.signal, (theme.dark ? .16 : theme.plain ? .34 : .2) * on)
+
+  // the colours of what is picked: the pastel w/ the wave dark in it, a clip w/ a colour keeps its own
+  const picks = c => [ownOf(c) ?? theme.pastel, ON]
 
   // what a preview adds to it, halfway between the piece and its wave so it stands out from both
   const lum = v => v.map(x => (x /= 255) <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4).reduce((s, x, i) => s + x * [.2126, .7152, .0722][i], .05)
   const halves = new Map()
   function between(solid, dark) {
+    // on light a deeper one looks dirty, there it is nearly white
+    if (!theme.dark) return mix(solid, theme.raise, .78)
     const key = solid + dark + theme.deep
     if (halves.has(key)) return halves.get(key)
     const v = rgb(solid), goal = Math.sqrt(lum(v) * lum(rgb(dark)))
@@ -827,13 +844,11 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     return at(a)
   }
 
-  const paperOf = (tone, over, fresh = 0) => mix(theme.stage, tone, theme.plain ? .1 + over * .05 + fresh * .1 : (theme.dark ? .17 : .52) + over * (theme.dark ? .07 : .12))
-
   // only is the part of it that is drawn
   function clipFace(l, c, x0, x1, y0, h1, k, sel, only) {
     const key = l.id + ':' + c.id
     const fresh = softly(key, 'rec', c.grows ? 1 : 0, k * .35)
-    const tone = fresh ? mix(theme.plain ? theme.ink : c.color, theme.signal, fresh) : theme.plain ? theme.ink : c.color
+    const tone = toneOf(c, fresh)
     const over = lit(l, c, k)
     const ink = wet?.soaks && (c.grows || wet.clip === key) ? wet : null, lies = iris?.clip === c ? iris : null
     if (ink) ink.clip = key
@@ -843,10 +858,10 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     const w = Math.max(1.5, b - a)
     const grow = (1 - enter) * 8
     g.globalAlpha = enter * (c.dragged && !c.ghost ? .28 : 1) * (l.audible ? 1 : .45)
-    const paper = paperOf(tone, over, fresh)
+    const paper = paperOf(tone, over)
     const [solid, dark] = picks(c)
     const back = mix(mix(paper, solid, sel), theme.signal, ink ? ink.tone : 0)
-    const wave = mix(theme.dark ? mix(tone, theme.ink, .22) : mix(tone, theme.ink, .7), dark, sel)
+    const wave = mix(waveOf(tone), dark, sel)
     const strong = plain => sel ? mix(plain, between(solid, dark), sel) : plain
     g.save()
     g.beginPath()
@@ -1251,7 +1266,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     g.fillStyle = fade(theme.ink, .03)
     g.beginPath(); g.roundRect(PAD, top + 3, W - PAD + 30, l.h - 6, 12); g.fill()
     const on = markOf(l), x0 = X(band.a) + .75, w = X(band.b) - .75 - x0
-    if (on && w > .5) { g.fillStyle = fade(theme.signal, (theme.dark ? .16 : .2) * on); g.beginPath(); g.roundRect(x0, top + 3, w, l.h - 6, Math.min(10, w / 2)); g.fill() }
+    if (on && w > .5) { g.fillStyle = hint(on); g.beginPath(); g.roundRect(x0, top + 3, w, l.h - 6, Math.min(10, w / 2)); g.fill() }
     g.save()
     g.beginPath(); g.rect(0, top + 3, W, l.h - 6); g.clip()
     for (const c of l.clips) {
@@ -1311,7 +1326,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     g.save()
     g.beginPath(); g.roundRect(x0, y0, w, h1, Math.max(0, Math.min(simple ? 18 : 10, w / 2, h1 / 2)))
     // where there's no sound it is only a hint of it
-    g.fillStyle = fade(theme.signal, (theme.dark ? .16 : .2) * on)
+    g.fillStyle = hint(on)
     g.fill()
     g.clip()
     for (const pass of [0, 1]) for (const c of l.clips) {
@@ -1356,13 +1371,13 @@ export function stage({ simple = false, onmenu, opens } = {}) {
       const c = l.gone || l.labels ? null : l.clips.find(c => x > X(c.start) + 1 && x < X(endOf(c)) - 1)
       if (!c || !(within && markOf(l) > .5) && !(soft.get(l.id + ':' + c.id)?.sel > .5)) continue
       const top = RULER + l.y - view.y + 3, low = top + l.h - 6, color = picks(c)[1]
-      css += `,var(--signal) ${top}px,${color} ${top}px,${color} ${low}px,var(--signal) ${low}px`
+      css += `,var(--head) ${top}px,${color} ${top}px,${color} ${low}px,var(--head) ${low}px`
       if (top < 14 && low > 14 && !RULER) dot = color
     }
     if (css === shade) return
     shade = css
     const put = (n, v) => v ? playhead.style.setProperty(n, v) : playhead.style.removeProperty(n)
-    put('--needle', css && `linear-gradient(var(--signal) 0px${css})`)
+    put('--needle', css && `linear-gradient(var(--head) 0px${css})`)
     put('--on', dot)
   }
 

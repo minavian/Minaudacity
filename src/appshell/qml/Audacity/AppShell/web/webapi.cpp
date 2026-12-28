@@ -244,6 +244,12 @@ bool WebApi::plainClips() const
     return projectSceneConfiguration()->clipStyle() == projectscene::ClipStyles::Style::CLASSIC;
 }
 
+void WebApi::setPlainClips(bool plain)
+{
+    using projectscene::ClipStyles;
+    projectSceneConfiguration()->setClipStyle(plain ? ClipStyles::Style::CLASSIC : ClipStyles::Style::COLORFUL);
+}
+
 QVariantList WebApi::clipColors() const
 {
     QVariantList result;

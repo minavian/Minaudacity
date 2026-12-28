@@ -161,7 +161,7 @@ function control(kind, from) {
 
   function read() {
     const c = getComputedStyle(el), ink = c.getPropertyValue('--ink')
-    Object.assign(colors, { tint: c.getPropertyValue('--signal'), full: ink, pastel: c.getPropertyValue('--pastel'), ink: `color-mix(in srgb, ${ink} 34%, transparent)`, faint: `color-mix(in srgb, ${ink} 13%, transparent)` })
+    Object.assign(colors, { light: document.documentElement.classList.contains('light'), tint: c.getPropertyValue('--signal'), full: ink, pastel: c.getPropertyValue('--pastel'), ink: `color-mix(in srgb, ${ink} 34%, transparent)`, faint: `color-mix(in srgb, ${ink} 13%, transparent)` })
   }
   read()
 

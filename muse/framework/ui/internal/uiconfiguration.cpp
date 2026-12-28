@@ -410,7 +410,7 @@ ThemeList UiConfiguration::themes() const
 QStringList UiConfiguration::possibleAccentColors() const
 {
     static const QStringList lightAccentColors {
-        "#161615",
+        "#161616",
         "#F28585",
         "#EDB17A",
         "#E0CC87",
@@ -421,7 +421,7 @@ QStringList UiConfiguration::possibleAccentColors() const
     };
 
     static const QStringList darkAccentColors {
-        "#F4F3F0",
+        "#F4F4F4",
         "#F25555",
         "#E1720B",
         "#AC8C1A",

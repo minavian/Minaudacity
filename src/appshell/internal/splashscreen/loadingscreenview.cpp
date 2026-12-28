@@ -36,7 +36,7 @@ static const QString imagePath(":/resources/LoadingScreen.svg");
 
 static constexpr QSize loadingScreenSize(800, 380);
 
-static const QColor nameColor("#F4F3F0");
+static const QColor nameColor("#F4F4F4");
 static const QColor messageColor("#A3A19B");
 
 static const QString appName("Minaudacity");

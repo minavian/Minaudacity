@@ -140,7 +140,11 @@ export function shaper({ goals, colors, wake, ready, onset, onlit }) {
     const pill = (x, high, color, a) => { if (high < .3) return; g.globalAlpha = a; g.fillStyle = color; g.beginPath(); g.roundRect(x - w / 2, mid - high, w, high * 2, w / 2); g.fill() }
     bars.forEach((b, i) => {
       const x = (i + .5) * gap, was = Math.max(0, b.was), high = Math.max(0, b.high)
-      if (high > was + .5) pill(x, high, colors.pastel, b.lit)
+      if (high > was + .5) {
+        pill(x, high, colors.pastel, b.lit)
+        // grey over pink turns into a dirty rose on white, so the pink is only what sticks out
+        if (colors.light) { g.globalCompositeOperation = 'destination-out'; pill(x, was, '#000', 1); g.globalCompositeOperation = 'source-over' }
+      }
       else if (was > high + .5) pill(x, was, colors.full, b.lit * .16)
       pill(x, Math.min(was, high), colors.full, b.lit)
     })

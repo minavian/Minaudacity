@@ -108,6 +108,10 @@ void FirstLook::read(bool words)
         *color = { float(c >> 16 & 255), float(c >> 8 & 255), float(c & 255) };
         code += 8;
     }
+    // versions up to 1.0.13 kept a yellowish white here, it would flash once after an update
+    if (int(m_ground.r) == 238 && int(m_ground.g) == 236 && int(m_ground.b) == 231) {
+        m_ground = { 252, 252, 252 };
+    }
     followTheme();
     if (!words) {
         return;
@@ -139,8 +143,8 @@ void FirstLook::followTheme()
     if (dark == (m_ground.g < 128)) {
         return;
     }
-    m_ground = dark ? Color { 18, 18, 17 } : Color { 238, 236, 231 };
-    m_ink = dark ? Color { 244, 243, 240 } : Color { 22, 22, 21 };
+    m_ground = dark ? Color { 18, 18, 17 } : Color { 252, 252, 252 };
+    m_ink = dark ? Color { 244, 244, 244 } : Color { 22, 22, 22 };
 }
 
 // nothing kept yet, so it is set here like the page would, see .say in style.css

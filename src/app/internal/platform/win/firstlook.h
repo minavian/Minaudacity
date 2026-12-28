@@ -70,6 +70,6 @@ private:
     SIZE m_size;
     float m_scale;
     // light like the app when it's new, till the app has said something else
-    Color m_ground { 238, 236, 231 }, m_ink { 22, 22, 21 }, m_picked { 255, 169, 198 };
+    Color m_ground { 252, 252, 252 }, m_ink { 22, 22, 22 }, m_picked { 255, 169, 198 };
     Words m_words;
 };

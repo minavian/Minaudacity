@@ -8,7 +8,7 @@
 #include "global/settings.h"
 
 namespace muse::ui {
-//! NOTE the one colour of the interface, pastel, w/ a deeper cut for thin lines on a light ground
+//! NOTE the one colour of the interface, pastel, the deeper cut is only for the dark mode of the page
 struct SignalColor {
     const char* name = nullptr;
     const char* pastel = nullptr;
@@ -35,8 +35,8 @@ inline const SignalColor& pickedSignal()
     return SIGNAL_COLORS[0];
 }
 
-inline QColor pickedSignalColor(bool dark)
+inline QColor pickedSignalColor()
 {
-    return QColor(dark ? pickedSignal().pastel : pickedSignal().deep);
+    return QColor(pickedSignal().pastel);
 }
 }

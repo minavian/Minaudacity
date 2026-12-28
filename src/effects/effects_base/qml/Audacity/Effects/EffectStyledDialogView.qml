@@ -157,7 +157,7 @@ StyledDialogView {
                     radius: height / 2
                     rotation: line ? (index === 0 ? 45 : -45) : 0
                     opacity: bar.armed && index === 1 ? 0 : 1
-                    color: bar.armed ? "#161615" : ui.theme.fontPrimaryColor
+                    color: bar.armed ? "#161616" : ui.theme.fontPrimaryColor
                     antialiasing: true
 
                     Behavior on anchors.horizontalCenterOffset {

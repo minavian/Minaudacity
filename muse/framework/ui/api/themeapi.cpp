@@ -93,8 +93,8 @@ void ThemeApi::initThemeValues()
 
     // everything in the theme that has the signal colour goes along w/ the picked one
     const QColor from = m_extra.value("signal_color").value<QColor>();
-    const bool dark = configuration()->isDarkMode();
-    const QColor to = pickedSignalColor(dark).darker(!dark && configuration()->isHighContrast() ? 150 : 100);
+    // a pastel is too faint for high contrast on white
+    const QColor to = !configuration()->isDarkMode() && configuration()->isHighContrast() ? QColor("#161616") : pickedSignalColor();
     for (QVariant& value : m_extra) {
         QColor color = value.typeId() == QMetaType::QColor ? value.value<QColor>() : QColor();
         if (color.isValid() && color.rgb() == from.rgb()) {
@@ -326,8 +326,8 @@ QColor ThemeApi::stageColor() const
 
 QColor ThemeApi::contrastColor(const QColor& background) const
 {
-    static const QColor ink("#141413");
-    static const QColor paper("#F4F3F0");
+    static const QColor ink("#141414");
+    static const QColor paper("#F4F4F4");
 
     // wcag luminance, the two are even at about .18
     const auto linear = [](float c) {

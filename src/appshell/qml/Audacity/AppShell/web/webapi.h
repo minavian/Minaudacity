@@ -51,7 +51,7 @@ class WebApi : public QObject, public muse::Contextable, public muse::async::Asy
     Q_PROPERTY(QVariantList clipColors READ clipColors NOTIFY themeChanged)
     Q_PROPERTY(QString fontFamily READ fontFamily NOTIFY fontChanged)
     Q_PROPERTY(double textScale READ textScale NOTIFY fontChanged)
-    Q_PROPERTY(bool plainClips READ plainClips NOTIFY themeChanged)
+    Q_PROPERTY(bool plainClips READ plainClips WRITE setPlainClips NOTIFY themeChanged)
     Q_PROPERTY(QString signalColor READ signalColor WRITE setSignalColor NOTIFY themeChanged)
     Q_PROPERTY(QVariantList signalColors READ signalColors CONSTANT)
 
@@ -100,6 +100,7 @@ public:
     void setReducedMotion(bool reduced);
     QVariantList clipColors() const;
     bool plainClips() const;
+    void setPlainClips(bool plain);
     QString fontFamily() const;
     double textScale() const;
 

@@ -67,7 +67,8 @@ void ProjectSceneConfiguration::init()
 
     muse::settings()->setDefaultValue(MOUSE_ZOOM_PRECISION, muse::Val(6));
 
-    muse::settings()->setDefaultValue(CLIP_STYLE, muse::Val(ClipStyles::Style::COLORFUL));
+    // plain tracks unless somebody picks colored ones
+    muse::settings()->setDefaultValue(CLIP_STYLE, muse::Val(ClipStyles::Style::CLASSIC));
     muse::settings()->valueChanged(CLIP_STYLE).onReceive(nullptr, [this](const muse::Val& val) {
         m_clipStyleChanged.send(val.toEnum<ClipStyles::Style>());
     });

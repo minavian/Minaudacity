@@ -557,7 +557,7 @@ function hello({ model, accept }) {
       ...untracked(() => (l()?.highContrastEnabled ? l().highContrastThemes : l()?.generalThemes) ?? []).map(t => /dark|black/i.test(t.codeKey) ? { title: 'Dark', value: t.codeKey, picture: 'dark' } : { title: 'Light', value: t.codeKey, picture: 'light' }),
       ...untracked(() => l()?.isFollowSystemThemeAvailable) ? [{ title: 'Like Windows', value: 'windows', draw: windows }] : []
     ], () => l()?.isFollowSystemTheme ? 'windows' : l()?.currentThemeCode, v => v === 'windows' ? l().$put('isFollowSystemTheme', true) : l().$put('currentThemeCode', v))]],
-    ['How should sounds look?', () => [h('p.rich', later), cards('Clip style', CLIPS, () => l()?.clipStyle, v => l().$do('setClipStyle', v))]],
+    ['How should sounds look?', () => [h('p.rich', later), cards('Track style', CLIPS, () => l()?.clipStyle, v => l().$do('setClipStyle', v))]],
     ['Share your sounds online?', () => [h('p.rich', 'That goes over audio.com and needs an account there. Everything else works without one.'),
       h('div.acts', act('Not now', done), act('Sign in', () => { done(); setTimeout(dispatch, 420, 'audacity://cloud/open-signin-dialog') }, { main: true }))]]
   ]

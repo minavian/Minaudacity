@@ -93,7 +93,7 @@ export function themes(l) {
   })
   return light
 }
-export const CLIPS = [{ title: 'Track colors', value: 0, picture: 'colorful' }, { title: 'Classic', value: 1, picture: 'classic' }]
+export const CLIPS = [{ title: 'Plain', value: 1, picture: 'classic' }, { title: 'Colored', value: 0, picture: 'colorful' }]
 
 function look(model) {
   const l = () => model.look
@@ -106,7 +106,7 @@ function look(model) {
     part('Theme', themes(l), row('Color', tints(), { note: 'Recording, the playhead and warnings' }),
       switchRow('Same as Windows', () => l()?.isFollowSystemTheme, v => l().$put('isFollowSystemTheme', v), { when: () => l()?.isFollowSystemThemeAvailable }),
       switchRow('High contrast', () => l()?.highContrastEnabled, v => l().$put('highContrastEnabled', v))),
-    part('Clips', cards('Clip style', CLIPS, () => l()?.clipStyle, v => l().$do('setClipStyle', v))),
+    part('Tracks', cards('Track style', CLIPS, () => l()?.clipStyle, v => l().$do('setClipStyle', v))),
     part('Text', row('Font', pick('Font', fonts, () => l()?.currentFontIndex, v => l().$put('currentFontIndex', v), { byIndex: true })),
       row('Size', number('Text size', () => l()?.bodyTextSize, v => l().$put('bodyTextSize', v), { min: 10, max: 18, unit: 'pt' })))
   ]

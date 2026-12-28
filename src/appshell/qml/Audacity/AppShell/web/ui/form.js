@@ -77,6 +77,13 @@ export function choices(label, options, get, set) {
 }
 
 // the one colour everything else goes without
+// one switch for all tracks, the sign is a small track that gets its colour
+export function trackSwitch() {
+  const api = () => engine('api')
+  const el = h('button.btn.quiet.track-sign', { 'aria-label': 'Colored tracks', 'data-tip': 'Colored tracks', 'aria-pressed': () => String(!api()?.plainClips), onclick: () => api().$put('plainClips', !api().$p.plainClips) })
+  el.innerHTML = '<svg class="icon" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="3.500" width="18" height="13" rx="4.500"/><path d="M5 9v2M7.500 7v6M10 8.200v3.600M12.500 6.500v7M15 9v2"/></svg>'
+  return el
+}
 export function tints() {
   const api = () => engine('api'), list = untracked(() => api()?.signalColors) ?? []
   const host = h('div.tints', { role: 'radiogroup', 'aria-label': 'Color' }, list.map((c, i) => h('button.tint', {
@@ -173,7 +180,7 @@ export function picture(kind) {
     colorful: [[4, 6, 44], [52, 6, 44]], classic: [[4, 6, 44], [52, 6, 44]]
   }[kind]
   const el = h('div.picture.' + kind, { 'aria-hidden': 'true' }, parts.map(([x, y, w, dx = 0, ink]) => h(ink ? 'i.new' : dx ? 'i.moves' : 'i', { style: { left: x + '%', width: w + '%', '--dx': dx / w * 100 + '%' } })))
-  if (kind === 'colorful') [...el.children].forEach((x, i) => x.style.setProperty('--tint', untracked(() => engine('api')?.clipColors?.[i * 3]) ?? ''))
+  if (kind === 'colorful' || kind === 'classic') [...el.children].forEach((x, n) => { x.innerHTML = `<svg viewBox="0 0 60 32" preserveAspectRatio="none"><path d="${Array.from({ length: 24 }, (_, i) => { const a = 1.5 + 10 * Math.abs(Math.sin(i * .83 + n * 2) * Math.sin(i * .31 + 1 + n)); return `M${3.5 + i * 2.3} ${16 - a}v${2 * a}` }).join('')}"/></svg>` })
   if (kind === 'leave' || kind === 'close') el.append(h('i.cut', { style: { left: '37%', width: '26%' } }))
   return el
 }

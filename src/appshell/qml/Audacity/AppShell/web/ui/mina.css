@@ -3,6 +3,7 @@
 .mina b { font-weight: inherit }
 /* next to it, takes no room, so nothing makes way */
 .m-faces, .m-faces > span { position: absolute; left: 100%; top: .1em; color: var(--signal); pointer-events: none; white-space: pre }
+:root.light :is(.m-faces, .m-faces > span) { color: var(--ink2) }
 .m-faces { padding-left: .5em }
 .m-faces > span { left: .5em; top: 0 }
 .m-faces i { display: inline-block; font-style: normal; transform: translateY(.75em); opacity: 0; transition: transform 200ms ease-in, opacity 150ms ease-in }
