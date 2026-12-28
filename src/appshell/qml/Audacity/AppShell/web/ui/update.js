@@ -4,7 +4,9 @@ import { engine, effect, signal, untracked, animate, emitPage } from './core.js'
 // Owner: Mina Vian
 
 // goes up w/ every release, also in Minaudacity.iss
-export const VERSION = '1.0.14'
+export const VERSION = '0.10'
+// everything before 1.0 is a beta
+export const named = v => v?.startsWith('0.') ? 'beta ' + v : v
 
 const ISSUES = 'https://github.com/minavian/Minaudacity/issues'
 const up = () => engine('update')
@@ -27,7 +29,7 @@ export const news = () => is('found', 'ready') && seen() !== up().state + up().v
 // one row for all of it. it stays open and says how far it is, and as long as somebody watches it goes all the way by itself
 export function updates() {
   const asked = signal(false)
-  const says = () => { const s = up()?.state; return SAYS[s] && (asked() || LASTS.includes(s)) ? SAYS[s](up().version) : 'Check for updates' }
+  const says = () => { const s = up()?.state; return SAYS[s] && (asked() || LASTS.includes(s)) ? SAYS[s](named(up().version)) : 'Check for updates' }
   return {
     get title() { return says() },
     get note() { return is('loading') ? Math.round(up().progress * 100) + '%' : '' },

@@ -3,7 +3,7 @@ import { dispatch } from './actions.js'
 import { icon, button, glide, slider, timeText, readTime, menu, levelOf, closePopups, clamp, roll, bloom, fold, movesWindow, stir, goes, whole, FAINT, snug } from './kit.js'
 import { row, switchRow, number, text, choices, cards, picture, pick, part, path, segments, leaving } from './form.js'
 import { preferences, CLIPS, FFMPEG, site } from './prefs.js'
-import { VERSION } from './update.js'
+import { VERSION, named } from './update.js'
 import { mina, logo } from './mina.js'
 import { history } from './history.js'
 
@@ -540,7 +540,7 @@ function about({ model, close }) {
   })
   return page({
     title: 'Minaudacity', cls: '.about',
-    side: h('div.summary', h('strong', 'Version ' + VERSION), h('span', 'A modified version of Audacity 4.0.2, the free, open source software for recording and editing sounds. It is not made, reviewed or endorsed by the Audacity team.'), h('span.by', 'Made simple by ', mina())),
+    side: h('div.summary', h('strong', 'Version ' + named(VERSION)), h('span', 'A modified version of Audacity 4.0.2, the free, open source software for recording and editing sounds. It is not made, reviewed or endorsed by the Audacity team.'), h('span.by', 'Made simple by ', mina())),
     actions: [act('Close', close, { main: true }), logo()], body
   })
 }

@@ -50,9 +50,20 @@ static bool whole(const QByteArray& want)
     return !want.isEmpty() && file.open(QIODevice::ReadOnly) && hash.addData(&file) && hash.result() == want;
 }
 
+// it's a beta since 0.10, 1.0 is the stable one. 1 to 6 and 1.0.7 to 1.0.14 had their numbers before that, they are older than any beta.
+// so after 1.0 comes 1.1, these are taken
+static QVersionNumber place(const QString& name)
+{
+    const QVersionNumber number = QVersionNumber::fromString(name);
+    const bool first = number.segmentCount() == 1 && number.majorVersion() <= 6;
+    const bool second = number.segmentCount() == 3 && number.majorVersion() == 1 && number.minorVersion() == 0
+                        && number.microVersion() >= 7 && number.microVersion() <= 14;
+    return first ? QVersionNumber(0, 0, number.majorVersion()) : second ? QVersionNumber(0, 0, number.microVersion()) : number;
+}
+
 static bool newer(const QString& a, const QString& b)
 {
-    return QVersionNumber::fromString(a) > QVersionNumber::fromString(b);
+    return place(a) > place(b);
 }
 
 AppUpdate::AppUpdate(QObject* parent)

@@ -9,13 +9,13 @@
 #define Exe "Minaudacity4.exe"
 ; microsoft's own link for the whole one, x64
 #define WebView "https://go.microsoft.com/fwlink/?linkid=2124701"
-; same as in update.js
-#define Version "1.0.14"
+; same as in update.js, before 1.0 it's a beta
+#define Version "0.10"
 
 [Setup]
 AppId={{7B0C6B1E-5B0E-4C55-9B1F-3D6A4E0C9A21}
 AppName=Minaudacity
-AppVersion={#Version}
+AppVersion=beta {#Version}
 AppVerName=Minaudacity
 AppPublisher=Mina Vian
 AppPublisherURL=https://minaudacity.minavian.com
