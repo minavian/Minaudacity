@@ -151,6 +151,12 @@ input.typing::selection { background: transparent; color: transparent }
 .switch[aria-checked=true] { background: var(--ink) }
 .switch[aria-checked=true]::after { background: var(--stage); transform: translateX(16px) }
 .switch[aria-checked=true]:active::after { transform: translateX(12px) }
+/* pulled by hand, it's as on as it is far */
+.switch { touch-action: pan-y }
+.switch.pulled[aria-checked] { background: var(--press) }
+.switch.pulled[aria-checked]::after { width: 20px; background: var(--ink); transform: translateX(var(--at)); transition: width var(--base) var(--ease), background var(--base) }
+.switch.pulled.far[aria-checked] { background: var(--ink) }
+.switch.pulled.far[aria-checked]::after { background: var(--stage) }
 
 /* the pill that glides under whatever is pointed at */
 .glide { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; border-radius: var(--r1); background: var(--hover); opacity: 0; pointer-events: none; transition: opacity var(--fast) }
@@ -232,6 +238,10 @@ input.typing::selection { background: transparent; color: transparent }
 .switcher button.here { color: var(--stage) }
 .switcher .glide { background: var(--ink); border-radius: var(--pill); top: 0 }
 .switcher button:disabled { opacity: .45 }
+/* the word the pill is over while a hand pulls it */
+.switcher { touch-action: pan-y }
+.switcher.pulled button { color: var(--ink2) }
+.switcher.pulled button.over { color: var(--stage) }
 .unsaved { display: inline-block; width: 5px; height: 5px; border-radius: 3px; margin: 0 0 2px 7px; background: currentColor }
 
 .page { position: relative; min-height: 0 }
@@ -757,6 +767,9 @@ input.typing::selection { background: transparent; color: transparent }
 .segments button:hover { color: var(--ink) }
 .segments button[aria-checked=true] { color: var(--stage) }
 .segments button:disabled { opacity: .38; pointer-events: none }
+.segments { touch-action: pan-y }
+.segments.pulled button { color: var(--ink2) }
+.segments.pulled button.over { color: var(--stage) }
 .segments .glide { background: var(--ink); border-radius: var(--pill) }
 .choice { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 36px; text-align: left; color: var(--ink2); border-radius: var(--r1); transition: color var(--fast) }
 .choice:hover, .choice[aria-checked=true] { color: var(--ink) }

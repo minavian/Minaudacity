@@ -1,5 +1,5 @@
 import { h, effect, engine, untracked, onCleanup } from './core.js'
-import { icon, menu, glide, toggle, clamp, levelOf, words, headed, stir, goes, comes, blobs } from './kit.js'
+import { icon, menu, glide, toggle, clamp, levelOf, words, headed, stir, goes, comes, blobs, byHand } from './kit.js'
 import { softEnds } from './typing.js'
 
 // parts of the preferences, export and the small forms
@@ -30,7 +30,7 @@ export function pick(label, options, get, set, { byIndex = false, enabled, two =
   return b
 }
 
-// two to four short words next to each other, the ink slides to the chosen one
+// two to four short words next to each other, the ink slides to the chosen one, or is pulled there
 export function segments(label, options, get, set, { enabled = () => true } = {}) {
   const host = h('div.segments', { role: 'radiogroup', 'aria-label': label })
   const slide = glide(host)
@@ -50,8 +50,9 @@ export function segments(label, options, get, set, { enabled = () => true } = {}
     }
   }, o.title))
   host.append(...buttons)
+  const pull = byHand(host, slide, buttons, i => { if (list[i].value !== untracked(get)) go(i, list[i].value) }, () => settle())
   // pages that aren't shown yet have no size, so it settles again once they do
-  const settle = () => { const b = buttons[list.findIndex(o => o.value === untracked(get))]; slide(b?.offsetWidth ? b : null) }
+  const settle = () => { if (pull.on) return; pull.free(); const b = buttons[list.findIndex(o => o.value === untracked(get))]; slide(b?.offsetWidth ? b : null) }
   effect(() => { get(); requestAnimationFrame(settle) })
   const watch = new ResizeObserver(settle)
   watch.observe(host)

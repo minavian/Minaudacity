@@ -1,5 +1,5 @@
 import { h, effect, engine, scope, signal, untracked, connect, connected, emitPage, animate, motion, still, onPage } from './core.js'
-import { icon, button, menu, glide, closePopups, popupOpen, prettyKeys, movesWindow, whole } from './kit.js'
+import { icon, button, menu, glide, closePopups, popupOpen, prettyKeys, movesWindow, whole, byHand } from './kit.js'
 import { action, dispatch } from './actions.js'
 import { stage, openEffects } from './stage.js'
 import { deck } from './deck.js'
@@ -129,8 +129,9 @@ const projectTab = h('button', { class: () => shell()?.page === PROJECT ? 'here'
   () => projectTitle(), h('i.unsaved', { style: () => ({ display: api()?.needSave && api()?.hasProject ? '' : 'none' }), role: 'img', 'aria-label': 'Unsaved changes' }))
 const switcher = h('nav.switcher', { 'aria-label': 'Pages' }, homeTab, projectTab)
 const slide = glide(switcher)
-effect(() => { projectTitle(); api()?.needSave; api()?.hasProject; const el = shell()?.page === PROJECT ? projectTab : homeTab; requestAnimationFrame(() => slide(el)) })
-const reslide = () => slide(untracked(() => shell()?.page) === PROJECT ? projectTab : homeTab)
+const reslide = () => { if (pull.on) return; pull.free(); slide(untracked(() => shell()?.page) === PROJECT ? projectTab : homeTab) }
+const pull = byHand(switcher, slide, [homeTab, projectTab], i => { if ((untracked(() => shell()?.page) === PROJECT ? 1 : 0) !== i) go(i ? 'project' : 'home') }, () => reslide())
+effect(() => { projectTitle(); api()?.needSave; api()?.hasProject; shell()?.page; requestAnimationFrame(reslide) })
 document.fonts?.ready.then(reslide)
 new ResizeObserver(() => switcher.offsetWidth && reslide()).observe(switcher)   // it is hidden in simple mode and has no size there
 

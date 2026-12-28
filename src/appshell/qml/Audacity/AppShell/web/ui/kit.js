@@ -209,6 +209,11 @@ export function glide(host, selector, extra = '') {
     } else { s.stop(); s.set(at) }
     pill.classList.add('on')
   }
+  // for a hand that pulls it, see byHand()
+  to.box = boxIn
+  to.point = e => { const a = host.getBoundingClientRect(), k = a.width / host.offsetWidth || 1; return { x: (e.clientX - a.left) / k - host.clientLeft + host.scrollLeft, y: (e.clientY - a.top) / k - host.clientTop + host.scrollTop } }
+  to.grip = () => { if (!size) return null; clearTimeout(timer); s.stop(); plain(); return { ...s.now } }
+  to.put = (at, speed) => { s.set(at); for (const e of EDGES) s.speed[e] = speed }
   // a line or a gap between two of them is no reason to go away
   to.leave = () => { clearTimeout(timer); timer = setTimeout(() => to(null), 110) }
   // a list that opens or closes takes it along, until something else is pointed at
@@ -1191,6 +1196,84 @@ export async function engineMenu(name, at, prepare, options = {}) {
   if (items.length) menu(items, at, { pick: item => model.$do('handleMenuItem', item.id), ...options })
 }
 
+// the pill of glide() lies under one of a few buttons, here a hand pulls it to another one. it's right under the hand, as wide as what it's over,
+// and falls into the nearest one when it's let go, w/ the speed it has. pick(i) takes that one, back() lays it where it belongs
+export function byHand(host, slide, stops, pick, back) {
+  let grab = null, frame = 0, timer = 0, swallow = false
+  const mid = b => (b.l + b.r) / 2, high = b => (b.t + b.b) / 2
+  function free() { clearTimeout(timer); if (grab?.on) return; host.classList.remove('pulled'); for (const b of stops) b.classList.remove('over') }
+  // where it is for a hand at x and y, on more than one line it's on the nearest
+  function under(x, y) {
+    const { boxes } = grab, near = boxes.reduce((a, b) => Math.abs(high(b) - y) < Math.abs(high(a) - y) - 1 ? b : a), row = boxes.filter(b => Math.abs(b.t - near.t) < 2)
+    x = clamp(x, mid(row[0]), mid(row.at(-1)))
+    const i = Math.max(0, row.findIndex((b, n) => n === row.length - 1 || x <= mid(row[n + 1]))), a = row[i], b = row[i + 1] ?? a, u = a === b ? 0 : (x - mid(a)) / (mid(b) - mid(a))
+    return { l: a.l + (b.l - a.l) * u, r: a.r + (b.r - a.r) * u, t: a.t, b: a.b }
+  }
+  // the nearest one that can be taken
+  function lands(at, ahead = 0) {
+    let best = -1, far = Infinity
+    grab.boxes.forEach((b, i) => { const d = Math.hypot(mid(b) - mid(at) - ahead, (high(b) - high(at)) * 4); if (!stops[i].disabled && d < far) { best = i; far = d } })
+    return best
+  }
+  function move(time) {
+    const dt = clamp((time - grab.last) / 1000, .001, .034), to = under(grab.now.x + grab.off, grab.now.y), at = {}
+    // onto another line, or it wasn't under the hand yet: what's missing runs out
+    if (grab.to && Math.abs(to.t - grab.to.t) > 1) for (const e in to) grab.rest[e] += grab.to[e] - to[e]
+    for (const e in to) at[e] = to[e] + (grab.rest[e] *= Math.exp(-dt / .05))
+    grab.speed += ((mid(at) - mid(grab.at)) / dt - grab.speed) * (1 - Math.exp(-dt / .03))
+    Object.assign(grab, { last: time, to, at })
+    slide.put(at, grab.speed)
+    const over = lands(at)
+    stops.forEach((b, i) => b.classList.toggle('over', i === over))
+    frame = requestAnimationFrame(move)
+  }
+  function lets(take) {
+    const g = grab
+    if (g?.on) {
+      cancelAnimationFrame(frame)
+      const i = take ? lands(g.at, clamp(g.speed * .06, -40, 40)) : -1
+      grab = null
+      swallow = true
+      setTimeout(() => { swallow = false })
+      if (i < 0) { free(); back(); return }
+      stops.forEach((b, n) => b.classList.toggle('over', n === i))
+      slide(stops[i])
+      // the engine says yes a moment later, or it doesn't
+      timer = setTimeout(() => { free(); back() }, 600)
+      pick(i)
+    }
+    grab = null
+  }
+  host.addEventListener('pointerdown', e => {
+    const b = e.target.closest?.('button')
+    if (e.button || grab || !stops.includes(b)) return
+    grab = { id: e.pointerId, x: e.clientX, y: e.clientY, from: slide.point(e), on: false }
+    // a quick hand is out of it at once
+    b.setPointerCapture(e.pointerId)
+  })
+  host.addEventListener('pointermove', e => {
+    if (grab?.id !== e.pointerId) return
+    if (!(e.buttons & 1)) return lets(true)
+    grab.now = slide.point(e)
+    if (grab.on || Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 4) return
+    const at = slide.grip()
+    if (!at) { grab = null; return }
+    clearTimeout(timer)
+    const { x, y } = grab.from, own = x > at.l && x < at.r && y > at.t && y < at.b
+    Object.assign(grab, { on: true, boxes: stops.map(slide.box), off: own ? mid(at) - x : 0, at, to: null, speed: 0, last: performance.now() })
+    const to = under(grab.now.x + grab.off, grab.now.y)
+    grab.rest = Object.fromEntries(Object.keys(to).map(k => [k, at[k] - to[k]]))
+    host.classList.add('pulled')
+    frame = requestAnimationFrame(move)
+  })
+  host.addEventListener('pointerup', e => grab?.id === e.pointerId && lets(true))
+  for (const n of ['pointercancel', 'lostpointercapture']) host.addEventListener(n, e => grab?.id === e.pointerId && lets(false))
+  // pulling isn't pressing
+  host.addEventListener('click', e => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault() } }, true)
+  onCleanup(() => { cancelAnimationFrame(frame); clearTimeout(timer) })
+  return { get on() { return !!grab?.on }, free }
+}
+
 // ---- parts
 export function button(name, label, run, { cls = '', keys, on, enabled, size = 20, text = false, ...props } = {}) {
   return h('button.btn' + (text ? '' : '.icon-only') + cls, {
@@ -1200,8 +1283,37 @@ export function button(name, label, run, { cls = '', keys, on, enabled, size = 2
   }, name ? icon(name, size) : null, text ? h('span', label) : null)
 }
 
+const WAY = 12   // how far its round part goes while it's held
 export function toggle(label, get, set) {
-  return h('button.switch', { role: 'switch', 'aria-label': label, 'aria-checked': () => String(!!get()), onclick: e => { e.stopPropagation(); set(!untracked(get)) } })
+  let grab = null, pulled = false, timer = 0
+  const el = h('button.switch', { role: 'switch', 'aria-label': label, 'aria-checked': () => String(!!get()), onclick: e => { e.stopPropagation(); if (pulled) { pulled = false; return } set(!untracked(get)) } })
+  const free = () => { clearTimeout(timer); if (!grab?.on) el.classList.remove('pulled', 'far') }
+  const lets = take => {
+    const g = grab
+    grab = null
+    if (!g?.on) return
+    pulled = true
+    setTimeout(() => { pulled = false })
+    if (!take || g.far === !!untracked(get)) return free()
+    // it lies there already, the engine says yes a moment later
+    el.style.setProperty('--at', (g.far ? WAY : 0) + 'px')
+    timer = setTimeout(free, 600)
+    set(g.far)
+  }
+  el.addEventListener('pointerdown', e => { if (e.button || grab) return; el.setPointerCapture(e.pointerId); grab = { id: e.pointerId, x: e.clientX, from: untracked(get) ? WAY : 0, on: false, far: false } })
+  el.addEventListener('pointermove', e => {
+    if (grab?.id !== e.pointerId) return
+    const by = (e.clientX - grab.x) / (el.getBoundingClientRect().width / el.offsetWidth || 1)
+    if (!grab.on) { if (Math.abs(by) < 3) return; grab.on = true; clearTimeout(timer); el.classList.add('pulled') }
+    const at = clamp(grab.from + by, 0, WAY)
+    grab.far = at > WAY / 2
+    el.style.setProperty('--at', at.toFixed(2) + 'px')
+    el.classList.toggle('far', grab.far)
+  })
+  el.addEventListener('pointerup', e => grab?.id === e.pointerId && lets(true))
+  for (const n of ['pointercancel', 'lostpointercapture']) el.addEventListener(n, e => grab?.id === e.pointerId && lets(false))
+  effect(() => { get(); free() })
+  return el
 }
 
 // drag, wheel and arrows, double click puts it back to its default
