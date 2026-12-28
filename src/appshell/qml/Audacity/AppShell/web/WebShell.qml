@@ -170,6 +170,9 @@ Item {
             case "window.minimize":
                 root.minimize()
                 break
+            case "window.cut":
+                webView.tellCut(true)
+                break
             case "window.maximize":
                 root.toggleMaximized()
                 break

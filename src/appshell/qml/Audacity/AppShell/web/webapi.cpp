@@ -23,6 +23,7 @@ using namespace au::appshell;
 static const muse::Settings::Key SIMPLE_KEY("appshell", "application/simpleMode");
 static const muse::Settings::Key GREETED_KEY("appshell", "application/greeted");
 static const muse::Settings::Key START_KEY("appshell", "application/startAnimation");
+static const muse::Settings::Key IN_VIEW_KEY("appshell", "application/recordButtonInView");
 static const muse::Settings::Key DELETE_KEYS_KEY("appshell", "application/deleteKeysSplit");
 
 WebApi::WebApi(QObject* parent)
@@ -56,6 +57,8 @@ void WebApi::init()
     muse::settings()->valueChanged(GREETED_KEY).onReceive(this, [this](const muse::Val&) { emit greetedChanged(); });
     muse::settings()->setDefaultValue(START_KEY, muse::Val(std::string("hush")));
     muse::settings()->valueChanged(START_KEY).onReceive(this, [this](const muse::Val&) { emit startAnimationChanged(); });
+    muse::settings()->setDefaultValue(IN_VIEW_KEY, muse::Val(true));
+    muse::settings()->valueChanged(IN_VIEW_KEY).onReceive(this, [this](const muse::Val&) { emit buttonInViewChanged(); });
     recordController()->isRecordingChanged().onNotify(this, [this]() { emit recordingChanged(); });
     gainPreview()->changed().onNotify(this, [this]() { emit gainPreviewChanged(); });
 
@@ -71,6 +74,7 @@ void WebApi::init()
     emit simpleChanged();
     emit greetedChanged();
     emit startAnimationChanged();
+    emit buttonInViewChanged();
 }
 
 // delete closes the gap and backspace leaves it, a setup saved before had both keys on one action. once only, after that it's up to them
@@ -317,6 +321,16 @@ QString WebApi::startAnimation() const
 void WebApi::setStartAnimation(const QString& name)
 {
     muse::settings()->setSharedValue(START_KEY, muse::Val(name.toStdString()));
+}
+
+bool WebApi::buttonInView() const
+{
+    return muse::settings()->value(IN_VIEW_KEY).toBool();
+}
+
+void WebApi::setButtonInView(bool on)
+{
+    muse::settings()->setSharedValue(IN_VIEW_KEY, muse::Val(on));
 }
 
 QVariantMap WebApi::gainPreviewState() const

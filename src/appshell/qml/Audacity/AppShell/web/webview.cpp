@@ -21,8 +21,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QCoreApplication>
+#include <QGuiApplication>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUrlQuery>
@@ -254,6 +255,20 @@ void WebView::keepNormalPlace()
     connect(m_watchedWindow, &QWindow::widthChanged, this, remember);
     connect(m_watchedWindow, &QWindow::heightChanged, this, remember);
 
+    const auto tell = [this]() { tellCut(); };
+    connect(m_watchedWindow, &QWindow::xChanged, this, tell);
+    connect(m_watchedWindow, &QWindow::yChanged, this, tell);
+    connect(m_watchedWindow, &QWindow::widthChanged, this, tell);
+    connect(m_watchedWindow, &QWindow::heightChanged, this, tell);
+    connect(m_watchedWindow, &QWindow::windowStateChanged, this, tell, Qt::QueuedConnection);
+    // a screen came, went or changed, or the taskbar did
+    const auto watch = [this, tell](QScreen* screen) { connect(screen, &QScreen::availableGeometryChanged, this, tell, Qt::QueuedConnection); };
+    for (QScreen* screen : QGuiApplication::screens()) {
+        watch(screen);
+    }
+    connect(qApp, &QGuiApplication::screenAdded, this, [watch, tell](QScreen* screen) { watch(screen); tell(); });
+    connect(qApp, &QGuiApplication::screenRemoved, this, tell, Qt::QueuedConnection);
+
     connect(m_watchedWindow, &QWindow::windowStateChanged, this, [this, hwnd]() {
         WINDOWPLACEMENT place { sizeof(WINDOWPLACEMENT) };
         if (!IsZoomed(hwnd) || IsRectEmpty(&m_impl->normalPlace) || !GetWindowPlacement(hwnd, &place)) {
@@ -264,6 +279,36 @@ void WebView::keepNormalPlace()
             SetWindowPlacement(hwnd, &place);
         }
     }, Qt::QueuedConnection);
+}
+
+// how much of the window is past the edge of the screen, left top right bottom in pixels, another screen there doesn't count as cut
+void WebView::tellCut(bool again)
+{
+    if (!m_impl->page || !m_watchedWindow) {
+        return;
+    }
+    const HWND hwnd = reinterpret_cast<HWND>(m_watchedWindow->winId());
+    MONITORINFO screen { sizeof(MONITORINFO) };
+    RECT at {};
+    // minimized it is far outside, nobody sees it then
+    if (IsIconic(hwnd) || !GetWindowRect(hwnd, &at) || !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &screen)) {
+        return;
+    }
+    if (IsZoomed(hwnd)) {
+        at = screen.rcWork;
+    }
+    const RECT work = screen.rcWork, full = screen.rcMonitor;
+    const long x = std::clamp((at.left + at.right) / 2, full.left, full.right - 1), y = std::clamp((at.top + at.bottom) / 2, full.top, full.bottom - 1);
+    const auto cut = [](long past, long nextX, long nextY) {
+        return past > 0 && !MonitorFromPoint({ nextX, nextY }, MONITOR_DEFAULTTONULL) ? past : 0L;
+    };
+    const QString now = QString("%1 %2 %3 %4")
+                        .arg(cut(work.left - at.left, full.left - 1, y)).arg(cut(work.top - at.top, x, full.top - 1))
+                        .arg(cut(at.right - work.right, full.right, y)).arg(cut(at.bottom - work.bottom, x, full.bottom));
+    if (again || m_cut != now) {
+        m_cut = now;
+        m_impl->page->PostWebMessageAsJson(wide(QString("[{\"t\":\"event\",\"name\":\"cut\",\"data\":\"%1\"}]").arg(now)));
+    }
 }
 
 void WebView::toggleMaximized()
@@ -359,6 +404,7 @@ void WebView::reveal()
     m_shown = true;
     updateBounds();
     focusPage();
+    tellCut();
     emit shownChanged();
     closeStart();
 }

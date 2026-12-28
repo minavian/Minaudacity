@@ -11,6 +11,8 @@ import { STARTS, startOf } from './starts.js'
 import { whole } from './letters.js'
 import { stands } from './hush.js'
 import { sheetOpen } from './sheets.js'
+import { tuning } from './tune.js'
+import { keepInView } from './edge.js'
 
 // only a record button, then only the tracks, everything else waits behind the round button
 
@@ -18,6 +20,7 @@ const PROJECT = 'audacity://project'
 const RECORD = 'action://record/start', STOP = 'action://record/stop'
 const BASE = 200      // the record button is drawn this big and scaled down, so it stays sharp
 const DOCKED = 72
+const BESIDE = 106    // from its middle to the far side of play
 
 const api = () => engine('api')
 
@@ -207,14 +210,16 @@ export function simplePage() {
   // measured inside the page, which may be moving in itself
   function centre(el) {
     const p = page.getBoundingClientRect(), r = el.getBoundingClientRect(), k = p.width / page.offsetWidth || 1
-    return { x: (r.left + r.width / 2 - p.left) / k, y: (r.top + r.height / 2 - p.top) / k, w: r.width / k }
+    // w/o the way to the part that can be seen, that one stays on top of everything
+    const off = view && fall.contains(el) ? view : { x: 0, y: 0 }
+    return { x: (r.left + r.width / 2 - p.left) / k - off.x, y: (r.top + r.height / 2 - p.top) / k - off.y, w: r.width / k }
   }
   function rest({ x, y, s }) {
     orb.style.transform = `translateX(${x}px)`
     fall.style.transform = `translateY(${y}px)`
     spin.style.scale = s
   }
-  let docked = null, morphed = false, filed = false
+  let view = null, docked = null, morphed = false, filed = false
   const landed = signal(false)
   const parts = {
     page, floor, dock, orb, fall, spin, disc, say, slot, start, area: st.area, head: st.head, hooks: st.hooks, others: [...dock.children].filter(x => x !== home && x !== play.el), landed, place, centre, rest,
@@ -245,6 +250,7 @@ export function simplePage() {
     page.classList.toggle('up', is)
     floor.inert = dock.inert = !is
     start.inert = is
+    view.look(first)
     if (first || calm) { put(); if (!is && !calm) begin(first); return }
     // the ring breathes at rest, it calms down from where it is
     if (is && big > 1) halo.animate([{ scale: big }, { scale: 1 }], { duration: 360, easing: motion.ease })
@@ -263,7 +269,7 @@ export function simplePage() {
   // where everything stands, for the exe to write it at the next start
   const box = [innerWidth, innerHeight].join()
   layout = () => {
-    if (docked !== false || popupOpen() || sheetOpen() || box !== [innerWidth, innerHeight].join()) return null
+    if (docked !== false || view.x || view.y || popupOpen() || sheetOpen() || box !== [innerWidth, innerHeight].join()) return null
     const y = floor.offsetTop + st.hooks.middle(), { dpr, size, spots, rows, top, W, H } = stands(page, say, y), at = centre(slot)
     const x0 = Math.round((floor.offsetLeft + st.head.offsetWidth + st.hooks.zero) * dpr), x1 = Math.round((floor.offsetLeft + floor.offsetWidth) * dpr)
     return [W, H, top, dpr, size * dpr, y * dpr - top, x0, x1, Math.min(...spots.map(s => s.x)) * dpr, at.x * dpr, at.y * dpr - top, at.w * dpr / 2,
@@ -286,16 +292,33 @@ export function simplePage() {
       size = now
       if (other) write()
       put()
+      view.look(true)
     })
     watch.observe(page); watch.observe(say)
     ends.push(() => watch.disconnect())
   })
+
+  // the window hangs over the edge of the screen, the button stays in the part that can be seen, play goes w/ it
+  const heard = signal(false)
+  view = keepInView(() => {
+    if (docked === null || tuning.peek() || untracked(() => api()?.buttonInView) === false) return null
+    const w = page.offsetWidth, h = page.offsetHeight
+    // w/o the way the bar may still be moving
+    const c = docked ? { x: dock.offsetLeft + dock.offsetWidth / 2, y: dock.offsetTop + dock.offsetHeight / 2, r: DOCKED / 2 } : (c => ({ x: c.x, y: c.y, r: c.w / 2 }))(centre(slot))
+    return { x: c.x, y: c.y, w, h, left: c.r, right: docked && heard.peek() ? Math.max(c.r, BESIDE) : c.r, up: c.r, down: c.r }
+  }, (x, y) => {
+    fall.style.translate = x || y ? `${x.toFixed(3)}px ${y.toFixed(3)}px` : ''
+    play.el.style.transform = x || y ? `translate(${x.toFixed(3)}px,${y.toFixed(3)}px)` : ''
+  })
+  onCleanup(view.stop)
+  effect(() => { landed(); heard(); tuning(); api()?.buttonInView; untracked(() => view.look()) })
 
   // while recording there is only the one button, play comes out of it once there is something to play
   let once = untracked(up)
   effect(() => {
     const on = landed() && !going() && !isRecording() && !loading() && inProject() && (api()?.totalTime ?? 0) > 0
     play.show(on, once)
+    heard(on)
     if (landed()) once = false
   })
 

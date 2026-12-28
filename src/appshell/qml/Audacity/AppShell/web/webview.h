@@ -62,6 +62,9 @@ public:
 
     Q_INVOKABLE void focusPage();
 
+    //! how much of the window is past the edge of the screen, the page asks again when it is a new one
+    Q_INVOKABLE void tellCut(bool again = false);
+
     Q_INVOKABLE void toggleMaximized();
 
 signals:
@@ -95,6 +98,7 @@ private:
     double m_zoom = 1.0;
     QSizeF m_frame;
     QString m_pixels;
+    QString m_cut;
     bool m_shown = false;
     double m_ratio = 1.0;
     QString m_error;

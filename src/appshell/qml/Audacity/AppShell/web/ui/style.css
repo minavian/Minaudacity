@@ -494,6 +494,9 @@ input.typing::selection { background: transparent; color: transparent }
 
 .orb, .fall, .spin { position: absolute; left: 0; top: 0; width: 0; height: 0 }
 .orb { z-index: 5; transition: opacity var(--base) }
+/* always a layer of its own, or it would jump a hair when it starts to move and when it rests */
+.fall { will-change: translate }
+.dock .drip { will-change: transform }
 .simple.held .orb, .simple.taken:not(.up) .orb { opacity: 0; pointer-events: none }
 .disc { position: absolute; left: -100px; top: -100px; width: 200px; height: 200px; border-radius: 100px; background: var(--pastel); display: grid; place-items: center; transition: transform 420ms var(--ease) }
 .disc:hover { transform: scale(1.07) }

@@ -59,6 +59,7 @@ class WebApi : public QObject, public muse::Contextable, public muse::async::Asy
     Q_PROPERTY(bool wordsWritten READ wordsWritten CONSTANT)
     Q_PROPERTY(bool greeted READ greeted WRITE setGreeted NOTIFY greetedChanged)
     Q_PROPERTY(QString startAnimation READ startAnimation WRITE setStartAnimation NOTIFY startAnimationChanged)
+    Q_PROPERTY(bool buttonInView READ buttonInView WRITE setButtonInView NOTIFY buttonInViewChanged)
     Q_PROPERTY(bool recordingPaused READ recordingPaused NOTIFY recordingChanged)
     Q_PROPERTY(QVariantMap gainPreview READ gainPreviewState NOTIFY gainPreviewChanged)
 
@@ -124,6 +125,10 @@ public:
     QString startAnimation() const;
     void setStartAnimation(const QString& name);
 
+    //! NOTE the record button stays in the part of the window that is on the screen
+    bool buttonInView() const;
+    void setButtonInView(bool on);
+
     bool recordingPaused() const;
 
     //! NOTE what amplify would do to the sound while its window is open
@@ -162,6 +167,7 @@ signals:
     void simpleChanged();
     void greetedChanged();
     void startAnimationChanged();
+    void buttonInViewChanged();
     void recordingChanged();
     void gainPreviewChanged();
 
