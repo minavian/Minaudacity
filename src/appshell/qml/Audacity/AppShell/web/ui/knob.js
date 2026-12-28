@@ -2,7 +2,7 @@ import { h, effect, engine, untracked, animate, motion, still, spring, emitPage,
 import { icon, button, menu, bloom, clamp, popupOpen, whole, FAINT, face } from './kit.js'
 import { mina, logo } from './mina.js'
 import { action, dispatch, does } from './actions.js'
-import { tints, trackSwitch } from './form.js'
+import { tints } from './form.js'
 import { quickExport, sheetOpen, closeAll } from './sheets.js'
 import { tune, tuning } from './tune.js'
 import { news, updates, report } from './update.js'
@@ -254,7 +254,7 @@ export function knob(pickMenu) {
       does('Preferences', 'preference-dialog', { enabled: true }),
       { title: plain ? 'Advanced mode' : 'Simple mode', enabled: true, run: () => api().$put('simple', !plain) }, '-',
       updates(), report(),
-      { node: h('div.colors', tints(), trackSwitch(), light) },
+      { node: h('div.colors', tints(), light) },
       { node: h('p.by', h('span', 'Made simple by ', mina()), logo()) }
     ], ball, {
       cls: '.hub', pick: pickMenu, keep: true,

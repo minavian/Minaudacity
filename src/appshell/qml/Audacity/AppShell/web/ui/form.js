@@ -77,13 +77,6 @@ export function choices(label, options, get, set) {
 }
 
 // the one colour everything else goes without
-// one switch for all tracks, the sign is a small track that gets its colour
-export function trackSwitch() {
-  const api = () => engine('api')
-  const el = h('button.btn.quiet.track-sign', { 'aria-label': 'Colored tracks', 'data-tip': 'Colored tracks', 'aria-pressed': () => String(!api()?.plainClips), onclick: () => api().$put('plainClips', !api().$p.plainClips) })
-  el.innerHTML = '<svg class="icon" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="3.500" width="18" height="13" rx="4.500"/><path d="M5 9v2M7.500 7v6M10 8.200v3.600M12.500 6.500v7M15 9v2"/></svg>'
-  return el
-}
 export function tints() {
   const api = () => engine('api'), list = untracked(() => api()?.signalColors) ?? []
   const host = h('div.tints', { role: 'radiogroup', 'aria-label': 'Color' }, list.map((c, i) => h('button.tint', {

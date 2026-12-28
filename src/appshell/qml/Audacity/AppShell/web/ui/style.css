@@ -213,12 +213,6 @@ input.typing::selection { background: transparent; color: transparent }
 
 /* the picked colour is the big one, no ring. sizes and places come from blobs() */
 .tints { position: relative; flex: none; width: 128px; height: 32px }
-.track-sign { width: 34px; height: 34px; padding: 0; margin-left: auto }
-.track-sign rect { fill: color-mix(in srgb, var(--pastel) var(--full, 0%), transparent); transition: fill var(--slow) }
-.track-sign[aria-pressed=true] { --full: 100% }
-.track-sign[aria-pressed=true] rect { stroke: none }
-.track-sign[aria-pressed=true] path { stroke: var(--on-pastel) }
-.track-sign path { transition: stroke var(--slow) }
 .tint { position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: 50% }
 .tint i { display: block; height: 100%; border-radius: 50%; background: var(--c); transition: box-shadow var(--fast) }
 .tint:focus-visible { outline: none }
