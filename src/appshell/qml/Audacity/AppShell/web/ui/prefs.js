@@ -101,12 +101,12 @@ function look(model) {
   l().$call('allFonts').then(v => fonts(v ?? []))
   return [
     part('', switchRow('Simple mode', () => engine('api')?.simple, v => engine('api').$put('simple', v), { note: 'Only recording and the tracks, the rest waits behind the round button' }),
-      switchRow('Colored tracks', () => !engine('api')?.plainClips, v => engine('api').$put('plainClips', !v), { note: 'Tracks lie on a light tint of the color you picked' }),
       switchRow('Animations', () => !engine('api')?.reducedMotion, v => engine('api').$put('reducedMotion', !v), { note: 'Only this switch counts, not the one in Windows' })),
     h('div.reveal', { class: () => engine('api')?.reducedMotion ? '' : 'open' }, h('div', part('Start animation', startCards()))),
     part('Theme', themes(l), row('Color', tints(), { note: 'Recording, the playhead and warnings' }),
       switchRow('Same as Windows', () => l()?.isFollowSystemTheme, v => l().$put('isFollowSystemTheme', v), { when: () => l()?.isFollowSystemThemeAvailable }),
       switchRow('High contrast', () => l()?.highContrastEnabled, v => l().$put('highContrastEnabled', v))),
+    part('Tracks', cards('Track style', CLIPS, () => l()?.clipStyle, v => l().$do('setClipStyle', v))),
     part('Text', row('Font', pick('Font', fonts, () => l()?.currentFontIndex, v => l().$put('currentFontIndex', v), { byIndex: true })),
       row('Size', number('Text size', () => l()?.bodyTextSize, v => l().$put('bodyTextSize', v), { min: 10, max: 18, unit: 'pt' })))
   ]
