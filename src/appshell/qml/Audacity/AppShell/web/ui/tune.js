@@ -181,7 +181,7 @@ function control(kind, from) {
       drop.append(copy)
       el.append(drop)
       const own = getComputedStyle(el)
-      animate(drop, [{ background: `color-mix(in srgb, ${own.getPropertyValue('--ink')} 7%, ${own.getPropertyValue('--raise')})` }, { background: own.getPropertyValue('--deep') }], 170, { easing: 'ease-out', fill: 'both' })
+      animate(drop, [{ background: `color-mix(in srgb, ${own.getPropertyValue('--ink')} 7%, ${own.getPropertyValue('--raise')})` }, { background: own.getPropertyValue('--pastel') }], 170, { easing: 'ease-out', fill: 'both' })
       animate(copy, [{ opacity: 1 }, { opacity: 0 }], 130, { easing: 'ease-in', fill: 'both' })
       from.el.style.visibility = 'hidden'
     }

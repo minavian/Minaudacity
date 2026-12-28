@@ -274,7 +274,7 @@ QVariantList WebApi::signalColors() const
 {
     QVariantList result;
     for (const muse::ui::SignalColor& color : muse::ui::SIGNAL_COLORS) {
-        result << QVariantMap { { "name", color.name }, { "pastel", color.pastel }, { "deep", color.deep } };
+        result << QVariantMap { { "name", color.name }, { "pastel", color.pastel } };
     }
     return result;
 }

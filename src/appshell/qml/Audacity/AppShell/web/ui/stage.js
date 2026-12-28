@@ -406,7 +406,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
   function colours() {
     const s = getComputedStyle(document.documentElement)
     const c = n => s.getPropertyValue(n).trim()
-    theme = { stage: c('--stage'), raise: c('--raise'), ink: c('--ink'), ink2: c('--ink2'), ink3: c('--ink3'), signal: c('--signal'), pastel: c('--pastel'), deep: c('--deep'), text: getComputedStyle(document.body).fontFamily, dark: !document.documentElement.classList.contains('light'), contrast: document.documentElement.classList.contains('contrast'), plain: !!untracked(() => engine('api')?.plainClips) }
+    theme = { stage: c('--stage'), raise: c('--raise'), ink: c('--ink'), ink2: c('--ink2'), ink3: c('--ink3'), signal: c('--signal'), pastel: c('--pastel'), text: getComputedStyle(document.body).fontFamily, dark: !document.documentElement.classList.contains('light'), contrast: document.documentElement.classList.contains('contrast'), plain: !!untracked(() => engine('api')?.plainClips) }
   }
 
   const ease = (now, to, k) => Math.abs(to - now) < .002 ? to : now + (to - now) * k
@@ -784,7 +784,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     paintMark(l, y0, h1, now)
     // the track that would take the held files
     const drop = softly('drop' + l.id, 'hover', into === l.id ? 1 : 0, k)
-    if (drop) { g.fillStyle = fade(theme.signal, .26 * drop); g.beginPath(); g.roundRect(PAD - 6 * drop, y0 - 3 * drop, W - PAD + 30, h1 + 6 * drop, simple ? 21 : 15); g.fill() }
+    if (drop) { g.fillStyle = theme.dark ? fade(theme.ink, .12 * drop) : fade(theme.signal, .26 * drop); g.beginPath(); g.roundRect(PAD - 6 * drop, y0 - 3 * drop, W - PAD + 30, h1 + 6 * drop, simple ? 21 : 15); g.fill() }
     g.restore()
   }
 
@@ -811,38 +811,23 @@ export function stage({ simple = false, onmenu, opens } = {}) {
   const ownOf = c => c && !theme.plain && !greyish(rgb(c.color)) ? c.color : null
   // from 0 to 1 while the switch turns them on
   let tinge = null
-  // in the dark plain ones are a lighter grey, and what is recorded right now has the picked colour
+  // in the dark the piece itself stays grey, a colour on it would only be a dark one. its wave has the colour, also what is recorded right now
   const toneOf = (c, fresh = 0) => {
     const own = ownOf(c) ?? theme.pastel
     if (!theme.dark) return own
     const tone = tinge < 1 ? mix(GREY, own, tinge) : own
     return fresh ? mix(tone, theme.signal, fresh) : tone
   }
-  const paperOf = (tone, over) => theme.dark ? mix(theme.stage, tone, .17 + over * .07) : mix(mix(theme.stage, theme.ink, (theme.contrast ? .1 : .035) + over * .03), mix(theme.raise, tone, .34 + over * .1), tinge)
+  const paperOf = (tone, over) => theme.dark ? mix(theme.stage, GREY, .17 + over * .07) : mix(mix(theme.stage, theme.ink, (theme.contrast ? .1 : .035) + over * .03), mix(theme.raise, tone, .34 + over * .05), tinge)
   const waveOf = tone => theme.dark ? mix(tone, theme.ink, .22) : theme.ink
-  // where there's no sound the picked part is only a hint
-  const hint = on => fade(theme.signal, (theme.dark ? .16 : theme.plain ? .34 : .2) * on)
+  // the picked part is one colour from end to end, a paler one where there's no sound made the other look like a darker pink
+  const pinked = on => fade(theme.pastel, on)
 
   // the colours of what is picked: the pastel w/ the wave dark in it, a clip w/ a colour keeps its own
   const picks = c => [ownOf(c) ?? theme.pastel, ON]
 
-  // what a preview adds to it, halfway between the piece and its wave so it stands out from both
-  const lum = v => v.map(x => (x /= 255) <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4).reduce((s, x, i) => s + x * [.2126, .7152, .0722][i], .05)
-  const halves = new Map()
-  function between(solid, dark) {
-    // on light a deeper one looks dirty, there it is nearly white
-    if (!theme.dark) return mix(solid, theme.raise, .78)
-    const key = solid + dark + theme.deep
-    if (halves.has(key)) return halves.get(key)
-    const v = rgb(solid), goal = Math.sqrt(lum(v) * lum(rgb(dark)))
-    // a deep rose, not a grey one and not a red one, that looks like an error
-    const full = dark === ON ? rgb(solid === theme.pastel ? theme.deep : solid).map(x => (x / 255) ** 1.4 * 255) : v, bright = lum(full) > goal
-    const at = t => mix(`rgb(${full.join()})`, bright === (dark === ON) ? dark : solid, t)
-    let a = 0, b = 1
-    for (let i = 0; i < 12; ++i) { const t = (a + b) / 2; if (lum(rgb(at(t))) > goal === bright) a = t; else b = t }
-    halves.set(key, at(a))
-    return at(a)
-  }
+  // what a preview adds to it, nearly white, a darker one of the colour looks dirty
+  const between = solid => mix(solid, '#ffffff', .78)
 
   // only is the part of it that is drawn
   function clipFace(l, c, x0, x1, y0, h1, k, sel, only) {
@@ -862,7 +847,9 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     const [solid, dark] = picks(c)
     const back = mix(mix(paper, solid, sel), theme.signal, ink ? ink.tone : 0)
     const wave = mix(waveOf(tone), dark, sel)
-    const strong = plain => sel ? mix(plain, between(solid, dark), sel) : plain
+    // nothing in the picked part is a darker version of its colour, what lies between it and the wave goes to white
+    const pale = mix(wave, '#ffffff', sel)
+    const strong = plain => sel ? mix(plain, between(solid), sel) : plain
     g.save()
     g.beginPath()
     const r = Math.max(0, Math.min(simple ? 18 : 10, w / 2, h1 / 2)), tip = r * (1 - fresh * .8)
@@ -882,8 +869,8 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     if (!rec.current) unread = true
     if (rec.ready && (w > 2 || c.grows)) {
       const from = Math.max(a, only?.from ?? 0, 0), to = Math.min(b, only?.to ?? W, W)
-      const style = { wave, peak: mix(back, wave, .45), rms: action('toggle-rms-in-waveform')?.checked, clipping: action('toggle-clipping-in-waveform')?.checked ? .9999 : rec.lift && lift.on ? 1.0005 : 0, signal: strong(theme.signal),
-        lift: rec.lift && lift.tone > 0, more: mix(wave, strong(mix(theme.signal, back, .25)), lift.tone), less: mix(back, wave, .3 * lift.tone),
+      const style = { wave, peak: mix(back, pale, .45), rms: action('toggle-rms-in-waveform')?.checked, clipping: action('toggle-clipping-in-waveform')?.checked ? .9999 : rec.lift && lift.on ? 1.0005 : 0, signal: strong(theme.signal),
+        lift: rec.lift && lift.tone > 0, more: mix(wave, strong(mix(theme.signal, back, .25)), lift.tone), less: mix(back, pale, (.3 + sel * .35) * lift.tone),
         rise: c.tip === undefined ? null : { x: x1, w: Math.max(6, .05 * view.zoom) * Math.max(.02, fresh) } }
       const inner = h1 - strip - 4
       rec.look = l.look = looks.get(l.id) ?? 0
@@ -898,7 +885,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
           continue
         }
         const at = place(l)
-        if (p.ch) { g.fillStyle = fade(wave, .16); g.fillRect(from, Math.round(p.y), to - from, 1) }
+        if (p.ch) { g.fillStyle = fade(pale, .16 + sel * .4); g.fillRect(from, Math.round(p.y), to - from, 1) }
         drawWave(g, rec, p.ch, from, to, view, PAD, v => p.y + 2 + at.to(v) * (p.h - 4), style, dpr)
       }
       rec.lift = preview
@@ -1266,7 +1253,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     g.fillStyle = fade(theme.ink, .03)
     g.beginPath(); g.roundRect(PAD, top + 3, W - PAD + 30, l.h - 6, 12); g.fill()
     const on = markOf(l), x0 = X(band.a) + .75, w = X(band.b) - .75 - x0
-    if (on && w > .5) { g.fillStyle = hint(on); g.beginPath(); g.roundRect(x0, top + 3, w, l.h - 6, Math.min(10, w / 2)); g.fill() }
+    if (on && w > .5) { g.fillStyle = pinked(on); g.beginPath(); g.roundRect(x0, top + 3, w, l.h - 6, Math.min(10, w / 2)); g.fill() }
     g.save()
     g.beginPath(); g.rect(0, top + 3, W, l.h - 6); g.clip()
     for (const c of l.clips) {
@@ -1275,7 +1262,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
       const key = l.id + ':' + c.id
       const sel = softly(key, 'sel', c.selected || c.ghost ? 1 : 0, k), over = lit(l, c, k), enter = softly(key, 'in', 1, k * .7)
       g.globalAlpha = enter * (c.dragged && !c.ghost ? .3 : 1)
-      const back = mix(mix(theme.stage, c.color, (theme.dark ? .3 : .75) + over * .12), theme.ink, sel)
+      const back = mix(theme.dark ? mix(theme.stage, GREY, .3 + over * .12) : mix(theme.stage, c.color, .75 + over * .12), theme.ink, sel)
       const text = mix(theme.ink, theme.stage, sel)
       g.fillStyle = fade(theme.ink, .28 + sel * .5)
       g.fillRect(Math.round(box.x0), box.y + 8, 1, l.h)
@@ -1325,8 +1312,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     if (!on || w < .5 || x1 < 0 || x0 > W) return
     g.save()
     g.beginPath(); g.roundRect(x0, y0, w, h1, Math.max(0, Math.min(simple ? 18 : 10, w / 2, h1 / 2)))
-    // where there's no sound it is only a hint of it
-    g.fillStyle = hint(on)
+    g.fillStyle = pinked(on)
     g.fill()
     g.clip()
     for (const pass of [0, 1]) for (const c of l.clips) {
@@ -1342,7 +1328,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
     for (const side of ['left', 'right']) {
       const v = softly('lane' + l.id, side, taken === side ? 1 : 0, near), tall = clamp(h1 / 3, 12, 44)
       if (!v || w < 26) continue
-      g.fillStyle = fade(ON, .6 * v * on)
+      g.fillStyle = fade(ON, v * on)
       g.beginPath(); g.roundRect(side === 'left' ? x0 + 5 : x1 - 7.5, y0 + (h1 - tall) / 2, 2.5, tall, 1.25); g.fill()
     }
     g.restore()
@@ -1384,7 +1370,7 @@ export function stage({ simple = false, onmenu, opens } = {}) {
   function leadIn() {
     const p = engine('leadIn')?.$p
     if (!p?.visible) return
-    g.fillStyle = fade(theme.signal, .1)
+    g.fillStyle = theme.dark ? fade(theme.ink, .05) : fade(theme.signal, .1)
     for (const l of scene) if (p.trackIds?.includes(l.id)) g.fillRect(X(p.startTime), RULER + l.y - view.y + 3, X(pos.shown) - X(p.startTime), l.h - 6)
   }
 

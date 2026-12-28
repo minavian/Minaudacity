@@ -258,8 +258,6 @@ effect(() => {
   c.toggle('tinted', !a.plainClips)
   if (tint) {
     root.style.setProperty('--pastel', tint.pastel)
-    // darker ones only in the dark, on white they looked dirty
-    root.style.setProperty('--deep', a.dark ? tint.deep : tint.pastel)
     dyed = tint.pastel
   }
   // the first look is just there, only what is changed after it fades, in light mode it came up out of the dark every time
