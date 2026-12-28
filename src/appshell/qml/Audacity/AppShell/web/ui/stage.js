@@ -821,10 +821,12 @@ export function stage({ simple = false, onmenu, opens } = {}) {
   const paperOf = (tone, over) => theme.dark ? mix(theme.stage, GREY, .17 + over * .07) : mix(mix(theme.stage, theme.ink, (theme.contrast ? .1 : .035) + over * .03), mix(theme.raise, tone, .34 + over * .05), tinge)
   const waveOf = tone => theme.dark ? mix(tone, theme.ink, .22) : theme.ink
   // the picked part is one colour from end to end, a paler one where there's no sound made the other look like a darker pink
-  const pinked = on => fade(theme.pastel, on)
+  const pinked = on => fade(brighter(theme.pastel), on)
+  // on light a big part in the button's pink looks a lot darker than the small button, so it is a brighter one
+  const brighter = c => theme.dark ? c : mix(c, '#ffffff', .42)
 
   // the colours of what is picked: the pastel w/ the wave dark in it, a clip w/ a colour keeps its own
-  const picks = c => [ownOf(c) ?? theme.pastel, ON]
+  const picks = c => [brighter(ownOf(c) ?? theme.pastel), ON]
 
   // what a preview adds to it, nearly white, a darker one of the colour looks dirty
   const between = solid => mix(solid, '#ffffff', .78)
