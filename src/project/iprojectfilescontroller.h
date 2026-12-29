@@ -44,6 +44,10 @@ public:
     virtual bool isFileSupported(const muse::io::path_t& path) const = 0;
     virtual muse::Ret openProject(const ProjectFile& file) = 0;
     virtual bool closeOpenedProject(bool quitApp = false) = 0;
+    //! NOTE the question that comes before closing, but the project stays open. closing it after that doesn't ask again.
+    //! w/ ask off nothing is asked and what isn't saved goes
+    virtual bool settleProject(bool ask = true) = 0;
+    virtual void unsettleProject() = 0;
     virtual bool saveProject(const muse::io::path_t& path = muse::io::path_t()) = 0;
     virtual bool saveProjectLocally(const muse::io::path_t& path = muse::io::path_t(), SaveMode saveMode = SaveMode::Save) = 0;
     virtual muse::Ret saveProjectToCloud(const CloudProjectInfo& cloudInfo, CloudSaveMode cloudSaveMode = CloudSaveMode::NormalUpdate,

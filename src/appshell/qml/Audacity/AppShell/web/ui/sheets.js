@@ -3,7 +3,7 @@ import { dispatch } from './actions.js'
 import { icon, button, glide, slider, timeText, readTime, menu, levelOf, closePopups, clamp, roll, bloom, fold, movesWindow, stir, goes, whole, FAINT, snug } from './kit.js'
 import { row, switchRow, number, text, choices, cards, picture, pick, part, path, segments, leaving } from './form.js'
 import { preferences, CLIPS, FFMPEG, site } from './prefs.js'
-import { VERSION, named } from './update.js'
+import { VERSION, named, asksFor } from './update.js'
 import { mina, logo } from './mina.js'
 import { history } from './history.js'
 
@@ -51,7 +51,7 @@ const PLAIN = { 'Mix down to mono': ['Fit it into this track?', 'Left and right 
 const parting = p => !!(p.buttons?.includes(18) || p.customButtons?.some(b => b.buttonId === 18))
 
 function message({ params: p, answer }) {
-  if (parting(p)) p = { ...p, contentTitle: 'Save before closing?', text: 'What isn’t saved is gone for good.', textFormat: 0 }
+  if (parting(p)) p = { ...p, contentTitle: asksFor() ? 'Save before updating?' : 'Save before closing?', text: 'What isn’t saved is gone for good.', textFormat: 0 }
   const easy = untracked(() => engine('api')?.simple) && PLAIN[p.contentTitle || p.dialogTitle]
   if (easy) p = { ...p, contentTitle: easy[0], text: easy[1], textFormat: 0 }
   const again = signal(true)

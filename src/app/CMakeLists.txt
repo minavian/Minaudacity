@@ -329,6 +329,7 @@ if (CC_IS_MSVC)
         ${STARTER_DIR}/place.h
         ${STARTER_DIR}/starter.manifest
         ${PROJECT_SOURCE_DIR}/src/appshell/startwindow.h
+        ${PROJECT_SOURCE_DIR}/src/appshell/handover.h
         ${CMAKE_CURRENT_BINARY_DIR}/starter.rc
         ${WINDOWS_VERSION_RC}
     )

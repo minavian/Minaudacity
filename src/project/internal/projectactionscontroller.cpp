@@ -607,25 +607,7 @@ bool ProjectActionsController::closeOpenedProject(const bool quitApp)
         return true;
     }
 
-    if (project->hasUnsavedChanges()) {
-        const IInteractive::Button btn = askAboutSavingProject(project);
-
-        if (btn == IInteractive::Button::Cancel) {
-            return false;
-        }
-
-        if (btn == IInteractive::Button::Save) {
-            if (!saveProject()) {
-                return false;
-            }
-
-            if (audioComService()->syncingInProgressChanged().val) {
-                return false;
-            }
-        }
-    }
-
-    if (project->isCloudProject() && !askAboutStoppingCloudSync()) {
+    if (!settleProject()) {
         return false;
     }
 
@@ -648,6 +630,44 @@ bool ProjectActionsController::closeOpenedProject(const bool quitApp)
     }
 
     return true;
+}
+
+bool ProjectActionsController::settleProject(const bool ask)
+{
+    const IAudacityProjectPtr project = globalContext()->currentProject();
+    if (!project || m_settledProject.lock() == project) {
+        return true;
+    }
+
+    if (ask && project->hasUnsavedChanges()) {
+        const IInteractive::Button btn = askAboutSavingProject(project);
+
+        if (btn == IInteractive::Button::Cancel) {
+            return false;
+        }
+
+        if (btn == IInteractive::Button::Save) {
+            if (!saveProject()) {
+                return false;
+            }
+
+            if (audioComService()->syncingInProgressChanged().val) {
+                return false;
+            }
+        }
+    }
+
+    if (project->isCloudProject() && !askAboutStoppingCloudSync()) {
+        return false;
+    }
+
+    m_settledProject = project;
+    return true;
+}
+
+void ProjectActionsController::unsettleProject()
+{
+    m_settledProject.reset();
 }
 
 bool ProjectActionsController::askAboutStoppingCloudSync()

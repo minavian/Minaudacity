@@ -23,7 +23,7 @@
 #include "framework/global/settings.h"
 
 #define NOMINMAX
-#include <windows.h>
+#include "handover.h"
 
 using namespace au::appshell;
 
@@ -36,6 +36,7 @@ static const QString API("https://api.github.com/repos/minavian/Minaudacity/rele
 static const QString SETUP("Minaudacity-Setup.exe");
 static constexpr int A_DAY = 20 * 60 * 60;          // a bit less, or it slips an hour every day
 static constexpr int SILENCE = 20000;               // no answer for that long is none
+static constexpr int PATIENCE = 25000;              // windows looks through the setup before it lets it start
 
 static QString folder()
 {
@@ -74,11 +75,13 @@ AppUpdate::AppUpdate(QObject* parent)
     muse::settings()->setDefaultValue(KNOWN_KEY, muse::Val(std::string()));
 
     m_leaving.setInterval(50);
-    connect(&m_leaving, &QTimer::timeout, this, &AppUpdate::leave);
+    connect(&m_leaving, &QTimer::timeout, this, &AppUpdate::watch);
+    qApp->installNativeEventFilter(this);
 }
 
 AppUpdate::~AppUpdate()
 {
+    qApp->removeNativeEventFilter(this);
     if (m_loading) {
         m_loading->disconnect(this);
         m_loading->abort();
@@ -141,7 +144,7 @@ void AppUpdate::start(const QString& mine)
 
 void AppUpdate::look()
 {
-    if (m_state == "looking" || m_state == "loading" || m_state == "leaving") {
+    if (m_state == "looking" || m_state == "loading" || m_state == "asking" || m_state == "leaving") {
         return;
     }
 
@@ -157,7 +160,7 @@ void AppUpdate::look()
 
 void AppUpdate::load()
 {
-    if (m_state == "looking" || m_state == "loading" || m_state == "leaving") {
+    if (m_state == "looking" || m_state == "loading" || m_state == "asking" || m_state == "leaving") {
         return;
     }
 
@@ -300,53 +303,218 @@ void AppUpdate::apart(std::function<bool()> work, std::function<void(bool)> then
     });
 }
 
+QWindow* AppUpdate::window() const
+{
+    return mainWindow() ? mainWindow()->qWindow() : nullptr;
+}
+
+// ---- the update from inside of the app. the setup starts while the question is still open, it takes a moment and waits out of sight
 void AppUpdate::install()
 {
-    if ((m_state != "ready" && m_state != "others") || recordController()->isRecording()) {
+    QWindow* window = this->window();
+    if (m_state != "ready" || recordController()->isRecording() || !window) {
         return;
     }
 
-    // they hold on to the files too, and may have something unsaved
-    if (multiwindowsProvider()->windowCount() > 1) {
-        return setState("others");
-    }
+    setState("asking");
+    m_setup = nullptr;
+    m_button = {};
+    const QStringList how { "/now", "/from=" + QString::number(quintptr(window->winId())) };
+    apart([hash = m_hash, how]() {
+        return whole(hash) && QProcess::startDetached(folder() + "/" + SETUP, how);
+    }, [this](bool ok) {
+        if (!ok && (m_state == "asking" || m_state == "leaving")) {
+            LOGW() << "the setup didn't start";
+            stay("broken");
+        }
+    });
 
     // it may ask to save, that can't happen inside of the page's call
     QMetaObject::invokeMethod(this, [this]() {
-        if (!projectFilesController()->closeOpenedProject()) {
-            return setState("ready");
+        const bool settled = projectFilesController()->settleProject();
+        if (m_state != "asking" || !settled) {
+            return stay(m_state == "asking" ? "ready" : m_state);
         }
-
+        // from here on the page only shows its record button and takes nothing anymore, the project is closed when nobody sees it
         setState("leaving");
-        // its window comes to the front, not behind the others
-        AllowSetForegroundWindow(ASFW_ANY);
-        apart([hash = m_hash]() {
-            return whole(hash) && QProcess::startDetached(folder() + "/" + SETUP, { "/now" });
-        }, [this](bool ok) {
-            if (!ok) {
-                return setState("broken");
-            }
-            m_waited = 0;
-            m_leaving.start();
-        });
+        m_waited = 0;
+        m_leaving.start();
     }, Qt::QueuedConnection);
 }
 
-// stays till the window of the setup is there, so there's never nothing to see
+void AppUpdate::covered(double x, double y, double radius)
+{
+    if (m_state != "leaving" || m_button.there) {
+        return;
+    }
+    m_button = { true, false, float(x), float(y), float(radius) };
+    handOver();
+}
+
+bool AppUpdate::waits(HWND__* setup)
+{
+    if (m_state != "asking" && m_state != "leaving") {
+        return false;
+    }
+    m_setup = setup;
+    QMetaObject::invokeMethod(this, &AppUpdate::handOver, Qt::QueuedConnection);
+    return true;
+}
+
+// both are ready, so the setup gets to know where the window and its button are and puts itself right over them
+void AppUpdate::handOver()
+{
+    QWindow* window = this->window();
+    if (m_state != "leaving" || !m_setup || !m_button.there || m_button.given || !window) {
+        return;
+    }
+    m_button.given = true;
+    m_waited = 0;
+
+    const HWND own = HWND(window->winId());
+    RECT at {};
+    GetWindowRect(own, &at);
+    handover::Place place { at.left, at.top, at.right, at.bottom, m_button.x, m_button.y, m_button.radius,
+                            float(window->property("round").toDouble() * window->devicePixelRatio()) };
+    COPYDATASTRUCT data { handover::PLACE, sizeof(place), &place };
+
+    // it has the same shadow, two of them would be too dark
+    QMetaObject::invokeMethod(window, "handOver", Q_ARG(QVariant, true));
+    // it's allowed to do that as long as it has the front itself, else the setup only blinks in the taskbar
+    DWORD process = 0;
+    GetWindowThreadProcessId(m_setup, &process);
+    AllowSetForegroundWindow(process);
+    DWORD_PTR ok = 0;
+    SendMessageTimeoutW(m_setup, WM_COPYDATA, WPARAM(own), LPARAM(&data), SMTO_ABORTIFHUNG, 2000, &ok);
+}
+
+// nothing is lost when the setup never comes, or goes in between
+void AppUpdate::watch()
+{
+    m_waited += m_leaving.interval();
+    const bool gone = m_setup && !IsWindow(m_setup);
+    if (gone || m_waited > (m_button.given ? 4000 : PATIENCE)) {
+        LOGW() << "the setup didn't come";
+        stay("broken");
+    }
+}
+
+// the setup lies over all of it, so nobody sees the window go
 void AppUpdate::leave()
 {
-    const HWND setup = FindWindowW(L"MinaudacitySetup", nullptr);
-    m_waited += m_leaving.interval();
-    if (!(setup && IsWindowVisible(setup)) && m_waited < 6000) {
+    QWindow* window = this->window();
+    if (m_state != "leaving" || !window) {
+        return;
+    }
+    m_leaving.stop();
+    SetWindowPos(HWND(window->winId()), nullptr, 0, 0, 0, 0, SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    window->setProperty("left", true); // nothing to fade out
+    window->close();
+}
+
+void AppUpdate::stay(const QString& state)
+{
+    m_leaving.stop();
+    if (m_setup) {
+        PostMessageW(m_setup, handover::message(), handover::NOT_NOW, 0);
+        m_setup = nullptr;
+    }
+    if (m_button.given) {
+        if (QWindow* window = this->window()) {
+            QMetaObject::invokeMethod(window, "handOver", Q_ARG(QVariant, false));
+        }
+    }
+    projectFilesController()->unsettleProject();
+    setState(state);
+}
+
+// ---- the setup was started by hand and asks there what to keep, so nobody has to come here for it
+
+long long AppUpdate::howItIs() const
+{
+    long long is = handover::KNOWS;
+    const project::IAudacityProjectPtr project = globalContext()->currentProject();
+    const QWindow* window = this->window();
+    // a project in the cloud has questions of its own
+    if (m_state == "asking" || m_state == "leaving" || (window && window->property("asking").toBool()) || (project && project->isCloudProject())) {
+        is |= handover::BUSY;
+    }
+    if (recordController()->isRecording()) {
+        is |= handover::RECORDS | handover::UNSAVED;
+    }
+    if (project) {
+        is |= project->hasUnsavedChanges() ? handover::UNSAVED : 0;
+        is |= project->isNewlyCreated() ? handover::NAMELESS : 0;
+    }
+    return is;
+}
+
+void AppUpdate::wish(unsigned keep, const QString& path, HWND__* setup, int waited)
+{
+    // what is being recorded ends first
+    if (recordController()->isRecording() && waited < 5000) {
+        if (!waited) {
+            dispatcher()->dispatch(muse::actions::ActionQuery("action://record/stop"));
+        }
+        QTimer::singleShot(50, this, [this, keep, path, setup, waited]() { wish(keep, path, setup, waited + 50); });
         return;
     }
 
-    m_leaving.stop();
-    // it's allowed to do that as long as it has the front itself, else the setup only blinks in the taskbar
-    if (setup) {
-        SetForegroundWindow(setup);
+    bool ok = true;
+    const project::IAudacityProjectPtr project = globalContext()->currentProject();
+    if (project && keep == handover::SAVE && project->hasUnsavedChanges()) {
+        ok = path.isEmpty() ? !project->isNewlyCreated() && projectFilesController()->saveProject()
+             : projectFilesController()->saveProjectLocally(muse::io::path_t(path));
+        // it didn't work, or there is something new by now
+        ok = ok && !project->hasUnsavedChanges();
+    } else if (project && keep == handover::NOTHING_TO_KEEP) {
+        ok = !project->hasUnsavedChanges();
     }
-    if (QWindow* window = mainWindow()->qWindow()) {
-        window->close();
+
+    QWindow* window = this->window();
+    if (!ok || !window || !projectFilesController()->settleProject(false)) {
+        PostMessageW(setup, handover::message(), handover::STAYS, 0);
+        return;
+    }
+    QMetaObject::invokeMethod(window, "leave");
+}
+
+bool AppUpdate::nativeEventFilter(const QByteArray& type, void* message, qintptr* result)
+{
+    const MSG* msg = static_cast<const MSG*>(message);
+    if (type != "windows_generic_MSG" || !msg || (msg->message != handover::message() && msg->message != WM_COPYDATA)) {
+        return false;
+    }
+    const QWindow* window = this->window();
+    if (!window || msg->hwnd != HWND(window->winId())) {
+        return false;
+    }
+
+    if (msg->message == WM_COPYDATA) {
+        const COPYDATASTRUCT* data = reinterpret_cast<const COPYDATASTRUCT*>(msg->lParam);
+        if (!data || data->dwData != handover::WISH || data->cbData != sizeof(handover::Wish)) {
+            return false;
+        }
+        const handover::Wish* wants = static_cast<const handover::Wish*>(data->lpData);
+        const QString path = QString::fromWCharArray(wants->path, qsizetype(wcsnlen(wants->path, std::size(wants->path))));
+        const HWND setup = HWND(msg->wParam);
+        // the setup waits for the end of this call, so all of it comes after
+        QMetaObject::invokeMethod(this, [this, keep = wants->keep, path, setup]() { wish(keep, path, setup); }, Qt::QueuedConnection);
+        *result = TRUE;
+        return true;
+    }
+
+    switch (msg->wParam) {
+    case handover::ASKS:
+        *result = howItIs();
+        return true;
+    case handover::WAITS:
+        *result = waits(HWND(msg->lParam));
+        return true;
+    case handover::COVERS:
+        QMetaObject::invokeMethod(this, &AppUpdate::leave, Qt::QueuedConnection);
+        return true;
+    default:
+        return false;
     }
 }

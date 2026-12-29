@@ -2,7 +2,10 @@
 // name. pressed, the name is sound again, and the button records it back letter by letter, that's how far the install is.
 // a windows w/o webview2 gets it downloaded, the button is a glass then and the sound rains into it until it's full.
 // the setup itself is still inno setup, started a second time w/o a window, see Minaudacity.iss
-// started by the app itself (/now) nobody has to press anything, it updates, opens the app again and is gone
+// started by the app itself (/now) nobody has to press anything, it updates, opens the app again and is gone. then it comes up right over
+// the app's window, as big and w/ the button in the same place, and shrinks from there. in the end it grows into the window of the new
+// one, so it's one window all the way, see handover.h
+// started by hand while the app is open it asks here what isn't saved yet, and the app goes by itself
 // Owner: Mina Vian. GPL-3.0, like the rest
 
 #define WIN32_LEAN_AND_MEAN
@@ -26,6 +29,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "../../../../../src/appshell/handover.h"
 
 using Microsoft::WRL::ComPtr;
 extern "C" IMAGE_DOS_HEADER __ImageBase;
@@ -38,7 +42,9 @@ constexpr float PILL = 324, LEGAL = 374;                 // the folder, and the 
 constexpr float LOUD = 132, TAIL = 96;                  // how high the sound goes, and how long it takes behind the button until it's a letter
 constexpr float SLIT = .16f;                            // up to here a stroke is still the letter, only the gaps open
 constexpr UINT TOLD = WM_APP + 1;                       // the setup says how far it is
+constexpr UINT TAKES = WM_APP + 2;                      // the app or the first window of the new one said where it is
 constexpr float FULL = 1.12f;                           // the glass, a bit over the edge
+constexpr float ROOM = 76, ROUND = 36, TIP = 7;         // the app's window, its shadow and corners, and how small the button is when it runs in there
 enum Part { FILES, FILES_FIRST, LOADING, SETTING, OFFLINE, REFUSED };
 
 // how loud somebody is, taken from a real recording
@@ -69,6 +75,60 @@ struct Spring {
     }
     void jump(float t) { x = to = t; v = 0; }
 };
+
+// what the app is set to, light when it's new, windows itself may be something else
+std::wstring setting(const wchar_t* group, const wchar_t* name)
+{
+    wchar_t ini[MAX_PATH] = L"", value[128] = L"";
+    ExpandEnvironmentStringsW(L"%APPDATA%\\Minaudacity\\Minaudacity.ini", ini, MAX_PATH);
+    GetPrivateProfileStringW(group, name, L"", value, 128, ini);
+    return value;
+}
+// "#fcfcfc #161616 #ffa9c6", the ground, the ink and the colour of the button as they are on its page, see startwindow.h
+std::string looks()
+{
+    wchar_t file[MAX_PATH] = L"";
+    ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\Minaudacity\\Minaudacity\\start.dat", file, MAX_PATH);
+    char out[24] = "";
+    DWORD n = 0;
+    const HANDLE f = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return {};
+    ReadFile(f, out, 23, &n, nullptr); CloseHandle(f);
+    return n == 23 && out[0] == '#' && out[8] == '#' && out[16] == '#' ? out : "";
+}
+
+// ---- the app that is open, told and asked things, see handover.h
+LRESULT ask(HWND w, WPARAM what, LPARAM l = 0, UINT time = 400)
+{
+    DWORD_PTR out = 0;
+    return w && SendMessageTimeoutW(w, handover::message(), what, l, SMTO_ABORTIFHUNG, time, &out) ? LRESULT(out) : 0;
+}
+bool wish(HWND w, HWND me, DWORD keep, const std::wstring& path)
+{
+    handover::Wish wants {};
+    if (path.size() >= ARRAYSIZE(wants.path)) return false;
+    wants.keep = keep; wcscpy_s(wants.path, path.c_str());
+    COPYDATASTRUCT data { handover::WISH, sizeof wants, &wants };
+    DWORD_PTR out = 0;
+    return SendMessageTimeoutW(w, WM_COPYDATA, WPARAM(me), LPARAM(&data), SMTO_ABORTIFHUNG, 2000, &out) && out;
+}
+// its windows, one at a time, the next one comes when this one is closed
+HWND appWindow(const std::wstring& exe, HWND but)
+{
+    struct Look { const std::wstring& exe; HWND but, found; } look { exe, but, nullptr };
+    EnumWindows([](HWND w, LPARAM l) -> BOOL {
+        Look& look = *reinterpret_cast<Look*>(l);
+        wchar_t kind[8] = L"", path[1024] = L"";
+        if (w == look.but || !IsWindowVisible(w) || GetWindow(w, GW_OWNER) || (GetWindowLongW(w, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) || !GetClassNameW(w, kind, 3) || wcscmp(kind, L"Qt")) return TRUE;
+        DWORD id = 0, n = ARRAYSIZE(path); GetWindowThreadProcessId(w, &id);
+        const HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id);
+        if (!p) return TRUE;
+        if (QueryFullProcessImageNameW(p, 0, path, &n) && !_wcsicmp(path, look.exe.c_str())) look.found = w;
+        CloseHandle(p);
+        return !look.found;
+    }, reinterpret_cast<LPARAM>(&look));
+    return look.found;
+}
 
 // where it goes. always a folder of its own, what's in {app}\bin gets replaced by an update
 bool ours(const std::wstring& f) { return GetFileAttributesW((f + L"\\bin\\Minaudacity4.exe").c_str()) != INVALID_FILE_ATTRIBUTES; }
@@ -118,18 +178,30 @@ std::wstring brief(const std::wstring& f)
 struct Run { float a, b, off; };
 struct Column { int i; float x; std::vector<Run> runs; float ink = 0, near_ = 0, loud = 0; Spring v, amp, seen; };
 
-enum State { READY, RUNNING, DONE, FAILED, CLOSING };
+// opening is while the new app starts, growing till it's as big as that one, under it is done and only waits till the app has the front
+enum State { READY, RUNNING, DONE, FAILED, OPENING, GROWING, UNDER, CLOSING };
 
 struct Screen {
     std::wstring setup, app;
-    bool update = false, now = false, waits = false, dark = true, still = false, film = false, shown = false, over = false, overShut = false, overPill = false, down = false, downShut = false, downPill = false, drag = false, quit = false;
-    HWND hwnd = nullptr, key = nullptr, folder = nullptr;
+    bool update = false, now = false, dark = true, still = false, film = false, shown = false, over = false, overShut = false, down = false, downShut = false, drag = false, quit = false;
+    // hidden till the app says where it is. wants is when somebody pressed, sent when the app knows that it should go
+    bool hidden = false, wants = false, asks = false, sent = false, covers = false, tells = false, pale = false, gone = false;
+    int overPill = 0, downPill = 0;
+    LRESULT how = 0;
+    HWND hwnd = nullptr, key = nullptr, folder = nullptr, no = nullptr, later = nullptr;
+    HWND from = nullptr, open_ = nullptr, next = nullptr;
+    handover::Place taken {};
     HANDLE process = nullptr;
     State state = READY;
-    float s = 1, clock = 0, since = 0, told = 0, came = 0, poured = 0;
+    float s = 1, clock = 0, since = 0, told = 0, came = 0, poured = 0, first = -1, begun = -1, lost = -1, knocked = -1, sentAt = 0, shownAt = 0;
     bool ended_ = false, glass = false;
-    int phase = FILES, P = 4, S = 2, cardW = 0, cardH = 0, edge = 0;
-    POINT from {}, at {};
+    int phase = FILES, P = 4, S = 2, cardW = 0, cardH = 0;
+    // the window is as big as the app's, ox and oy are where the card is in it
+    int ox = 0, oy = 0, wideW = 0, wideH = 0;
+    // the app's window seen from the card, and its button
+    D2D1_RECT_F appAt { 0, 0, W, H };
+    float appRound = ROUND, bx = CX, by = MID, br = 0;
+    POINT held {};
     float wide = 480;
 
     ComPtr<ID3D11Device> d3d;
@@ -140,6 +212,8 @@ struct Screen {
     ComPtr<IDCompositionDevice> comp;
     ComPtr<IDCompositionTarget> target;
     ComPtr<IDCompositionVisual> visual;
+    ComPtr<IDCompositionEffectGroup> veil;
+    ComPtr<ITaskbarList> tabs;
     ComPtr<ID2D1Bitmap1> back, word, plate, read;
     ComPtr<IDWriteFactory5> write;
     ComPtr<IDWriteFontCollection1> fonts;
@@ -149,6 +223,8 @@ struct Screen {
     std::vector<Column> cols;
     Spring card { 0, 0, 8.5f }, disc { 0, 0, 15 }, place { CX, CX, 7 }, far_ { 0, 0, 3.2f }, label { 0, 0, 14 }, shut { 0, 0, 14 }, hover { 0, 0, 16 }, line { 0, 0, 14 }, legal { 0, 0, 9 };
     Spring pill { 0, 0, 9 }, path { 0, 0, 16 }, long_ { 0, 0, 11 }, onPill { 0, 0, 16 }, onX { 0, 0, 16 };
+    // as big as the app 1, the button in the app's place 1, how much of it is seen, and the two answers next to the button
+    Spring grow { 0, 0, 9 }, fly { 0, 0, 9 }, seen { 1, 1, 22 }, choice { 0, 0, 9 }, onNo { 0, 0, 16 }, onLater { 0, 0, 16 };
     Spring level { FULL, FULL, 5 }, rain { 0, 0, 7 }, number { 0, 0, 12 }, inner { 0, 0, 9 }, digits { 0, 0, 12 };
     std::wstring said, want, says_, where, whereTo;
 
@@ -160,10 +236,12 @@ struct Screen {
     // ---- what it's made with
     void colors()
     {
-        DWORD light = 0, size = sizeof light;
-        RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size);
-        if (!film) dark = !light;
-        ground = hex(dark ? 0x121211 : 0xfcfcfc); ink = hex(dark ? 0xf4f4f4 : 0x161616); ink2 = hex(dark ? 0xaaaaaa : 0x575757); ink3 = hex(dark ? 0x848484 : 0x6b6b6b);
+        const std::string own = looks();
+        const auto part = [&](size_t i) { return hex(std::stoul(own.substr(i * 8 + 1, 6), nullptr, 16)); };
+        if (!film) { const std::wstring theme = setting(L"ui", L"application\\currentThemeCode"); dark = theme.find(L"dark") != std::wstring::npos || theme.find(L"black") != std::wstring::npos; }
+        ground = hex(dark ? 0x121211 : 0xfcfcfc); ink = hex(dark ? 0xf4f4f4 : 0x161616);
+        if (!own.empty() && !film) { pastel = part(2); if ((part(0).g < .5f) == dark && (part(0).b > .92f || dark)) { ground = part(0); ink = part(1); } }
+        ink2 = hex(dark ? 0xaaaaaa : 0x575757); ink3 = hex(dark ? 0x848484 : 0x6b6b6b);
         const float a = dark ? .1f : .06f;
         ball = { mix(ground.r, ink.r, a), mix(ground.g, ink.g, a), mix(ground.b, ink.b, a) };
     }
@@ -207,34 +285,100 @@ struct Screen {
     static float base(IDWriteTextLayout* t) { DWRITE_LINE_METRICS m; UINT32 n; t->GetLineMetrics(&m, 1, &n); return m.baseline; }
     static float width(IDWriteTextLayout* t) { DWRITE_TEXT_METRICS m; t->GetMetrics(&m); return m.width; }
 
-    D2D1_MATRIX_3X2_F px() const { return D2D1::Matrix3x2F::Translation(float(edge), float(edge)); }
-    D2D1_MATRIX_3X2_F dip() const { return D2D1::Matrix3x2F::Scale(s, s) * D2D1::Matrix3x2F::Translation(float(edge), float(edge)); }
+    D2D1_MATRIX_3X2_F px() const { return D2D1::Matrix3x2F::Translation(float(ox), float(oy)); }
+    D2D1_MATRIX_3X2_F dip() const { return D2D1::Matrix3x2F::Scale(s, s) * D2D1::Matrix3x2F::Translation(float(ox), float(oy)); }
+
+    // ---- what it draws on, as big as the window
+    bool surface()
+    {
+        const auto kind = D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED);
+        back.Reset(); plate.Reset(); g->SetTarget(nullptr);
+        if (film) return SUCCEEDED(g->CreateBitmap({ UINT32(wideW), UINT32(wideH) }, nullptr, 0, D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, kind), &back));
+        if (!chain) {
+            ComPtr<IDXGIDevice> dxgi; ComPtr<IDXGIAdapter> adapter; ComPtr<IDXGIFactory2> maker;
+            d3d.As(&dxgi); dxgi->GetAdapter(&adapter); adapter->GetParent(IID_PPV_ARGS(&maker));
+            DXGI_SWAP_CHAIN_DESC1 desc {};
+            desc.Width = wideW; desc.Height = wideH; desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM; desc.SampleDesc.Count = 1;
+            desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT; desc.BufferCount = 2; desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL; desc.AlphaMode = DXGI_ALPHA_MODE_PREMULTIPLIED;
+            if (FAILED(maker->CreateSwapChainForComposition(d3d.Get(), &desc, nullptr, &chain))) return false;
+            if (FAILED(DCompositionCreateDevice(dxgi.Get(), IID_PPV_ARGS(&comp))) || FAILED(comp->CreateTargetForHwnd(hwnd, TRUE, &target)) || FAILED(comp->CreateVisual(&visual)) || FAILED(comp->CreateEffectGroup(&veil))) return false;
+            visual->SetContent(chain.Get()); visual->SetEffect(veil.Get()); target->SetRoot(visual.Get()); comp->Commit();
+        } else if (FAILED(chain->ResizeBuffers(0, wideW, wideH, DXGI_FORMAT_UNKNOWN, 0))) return false;
+        ComPtr<IDXGISurface> to;
+        return SUCCEEDED(chain->GetBuffer(0, IID_PPV_ARGS(&to))) && SUCCEEDED(g->CreateBitmapFromDxgiSurface(to.Get(), D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW, kind), &back));
+    }
+    // all of it w/ its shadow, for the moment it comes over the app and the one it goes
+    // up over everything once. w/o this it stays behind the app when windows doesn't give it the focus
+    void front()
+    {
+        for (HWND h : { HWND_TOPMOST, HWND_NOTOPMOST }) SetWindowPos(hwnd, h, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        ShowWindow(hwnd, SW_SHOW); SetForegroundWindow(hwnd); SetFocus(key);
+    }
+    // one icon in the taskbar, not one for the app and one for this
+    void icon(bool on) { if (!tabs) CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&tabs)); if (tabs && SUCCEEDED(tabs->HrInit())) on ? tabs->AddTab(hwnd) : tabs->DeleteTab(hwnd); }
+    void see(float a) { if (veil) { veil->SetOpacity(hold(a)); comp->Commit(); } }
+
+    // ---- where it is. in the middle of the app when there is one, and w/ enough room around it for the app's whole window
+    static RECT grown(RECT r, int by_) { InflateRect(&r, by_, by_); return r; }
+    static RECT within(const RECT& room, POINT middle, tagSIZE size)
+    {
+        const LONG x = std::max(room.left, std::min(middle.x - size.cx / 2, room.right - size.cx)), y = std::max(room.top, std::min(middle.y - size.cy / 2, room.bottom - size.cy));
+        return { x, y, x + size.cx, y + size.cy };
+    }
+    bool arrange(POINT middle, UINT dpi, const RECT* of = nullptr)
+    {
+        MONITORINFO info { sizeof info }; GetMonitorInfoW(MonitorFromPoint(middle, MONITOR_DEFAULTTONEAREST), &info);
+        const float scale = dpi / 96.f;
+        const RECT own = within(info.rcWork, middle, { LONG(std::round(W * scale)), LONG(std::round(H * scale)) });
+        const RECT usual = within(info.rcWork, { (own.left + own.right) / 2, (own.top + own.bottom) / 2 }, handover::usualSize(dpi, info.rcWork));
+        RECT all = grown(own, int(std::ceil(EDGE * scale))), more = grown(usual, int(std::ceil(ROOM * scale)));
+        UnionRect(&all, &all, &more);
+        if (of) { more = grown(*of, int(std::ceil(ROOM * scale))); UnionRect(&all, &all, &more); }
+        ox = own.left - all.left; oy = own.top - all.top; wideW = all.right - all.left; wideH = all.bottom - all.top;
+        SetWindowPos(hwnd, nullptr, all.left, all.top, wideW, wideH, SWP_NOZORDER | SWP_NOACTIVATE);
+        if (!measure(scale)) return false;
+        edges();
+        const auto put = [&](HWND h, float x, float y) { if (h) SetWindowPos(h, nullptr, ox + int(x * s), oy + int(y * s), 1, 1, SWP_NOZORDER | SWP_NOACTIVATE); };
+        put(key, CX, MID); put(folder, X0 + 20, PILL); put(no, X0 + 20, PILL); put(later, X0 + 130, PILL);
+        return true;
+    }
+    // there has to be room for this too, it can be somewhere else after somebody pulled the window away
+    bool reach(const RECT& need)
+    {
+        RECT is, all; GetWindowRect(hwnd, &is); UnionRect(&all, &is, &need);
+        if (EqualRect(&all, &is)) return true;
+        ox += is.left - all.left; oy += is.top - all.top; wideW = all.right - all.left; wideH = all.bottom - all.top;
+        if (!surface()) return false;
+        draw(); chain->Present(0, 0);
+        SetWindowPos(hwnd, nullptr, all.left, all.top, wideW, wideH, SWP_NOZORDER | SWP_NOACTIVATE);
+        return true;
+    }
+    // everything around the card lets the mouse through
+    void edges()
+    {
+        const bool big = grow.x > 0 || grow.to > 0;
+        const int e = int(std::ceil(EDGE * s));
+        SetWindowRgn(hwnd, big ? nullptr : CreateRectRgn(ox - e, oy - e, ox + cardW + e, oy + cardH + e), FALSE);
+        roomy = big;
+    }
+    bool roomy = false;
+    // the app's window, seen from the card
+    void at(const handover::Place& p)
+    {
+        RECT me; GetWindowRect(hwnd, &me);
+        const float x = float(me.left + ox), y = float(me.top + oy);
+        appAt = { (p.left - x) / s, (p.top - y) / s, (p.right - x) / s, (p.bottom - y) / s };
+    }
 
     // ---- the name is drawn once and then read, column by column, where there is ink
     bool measure(float scale)
     {
-        s = scale; edge = int(std::ceil(EDGE * s)); cardW = int(std::round(W * s)); cardH = int(std::round(H * s));
+        s = scale; cardW = int(std::round(W * s)); cardH = int(std::round(H * s));
+        if (film && !wideW) { ox = oy = int(std::ceil(EDGE * s)); wideW = cardW + 2 * ox; wideH = cardH + 2 * oy; }
         P = std::max(4, int(std::round(SIZE * s / 28))); S = P - 2 * std::max(1, int(std::round(P * .17f)));
         const auto kind = D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED);
         const D2D1_SIZE_U size { UINT32(cardW), UINT32(cardH) };
-        back.Reset(); plate.Reset(); g->SetTarget(nullptr);
-        if (film) {
-            if (FAILED(g->CreateBitmap({ UINT32(cardW + 2 * edge), UINT32(cardH + 2 * edge) }, nullptr, 0, D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, kind), &back))) return false;
-        } else {
-            if (!chain) {
-                ComPtr<IDXGIDevice> dxgi; ComPtr<IDXGIAdapter> adapter; ComPtr<IDXGIFactory2> maker;
-                d3d.As(&dxgi); dxgi->GetAdapter(&adapter); adapter->GetParent(IID_PPV_ARGS(&maker));
-                DXGI_SWAP_CHAIN_DESC1 desc {};
-                desc.Width = cardW + 2 * edge; desc.Height = cardH + 2 * edge; desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM; desc.SampleDesc.Count = 1;
-                desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT; desc.BufferCount = 2; desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL; desc.AlphaMode = DXGI_ALPHA_MODE_PREMULTIPLIED;
-                if (FAILED(maker->CreateSwapChainForComposition(d3d.Get(), &desc, nullptr, &chain))) return false;
-                if (FAILED(DCompositionCreateDevice(dxgi.Get(), IID_PPV_ARGS(&comp))) || FAILED(comp->CreateTargetForHwnd(hwnd, TRUE, &target)) || FAILED(comp->CreateVisual(&visual))) return false;
-                visual->SetContent(chain.Get()); target->SetRoot(visual.Get()); comp->Commit();
-            } else if (FAILED(chain->ResizeBuffers(0, cardW + 2 * edge, cardH + 2 * edge, DXGI_FORMAT_UNKNOWN, 0))) return false;
-            ComPtr<IDXGISurface> surface;
-            if (FAILED(chain->GetBuffer(0, IID_PPV_ARGS(&surface)))) return false;
-            if (FAILED(g->CreateBitmapFromDxgiSurface(surface.Get(), D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW, kind), &back))) return false;
-        }
+        if (!surface()) return false;
         ComPtr<ID2D1Bitmap1> copy;
         word.Reset();
         if (FAILED(g->CreateBitmap(size, nullptr, 0, D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, kind), &word))) return false;
@@ -281,8 +425,13 @@ struct Screen {
 
     // ---- what happens
     // a download can take a while, so that one can be left
-    bool stops() const { return state != RUNNING || (glass && phase == LOADING); }
-    std::wstring button() const { return state == DONE ? L"Open" : state == FAILED ? L"Again" : update ? L"Update" : L"Install"; }
+    bool stops() const { return state <= FAILED && (state != RUNNING || (glass && phase == LOADING)); }
+    bool leaves() const { return state >= GROWING; }
+    // from the app, everything is decided there and it goes on in a moment
+    bool comes_() const { return from && state == READY && !asks; }
+    std::wstring greeting() const { return from ? L"Updating" : L"Record, cut and export sound."; }
+    bool questions() const { return asks && (state == READY || state == FAILED); }
+    std::wstring button() const { return state == DONE || state == OPENING ? L"Open" : questions() ? L"Save" : state == FAILED ? L"Again" : update ? L"Update" : L"Install"; }
     void tell(const std::wstring& t) { want = t; if (key) SetWindowTextW(key, (button() + L" Minaudacity. " + t).c_str()); }
     bool busy() const
     {
@@ -312,38 +461,160 @@ struct Screen {
         place_(to);
         tell(L"Record, cut and export sound.");
     }
-    void press()
+    // ---- the app that is still open. a new one says what isn't saved there, so it's asked here and nobody has to go there.
+    // one that doesn't know that yet, or has something open itself, comes to the front and asks by itself
+    static float tick() { static const ULONGLONG t0 = GetTickCount64(); return (GetTickCount64() - t0) / 1000.f; }
+    void watch()
     {
-        if (state == DONE) {
-            if (!film) ShellExecuteW(hwnd, nullptr, (app + L"\\bin\\Minaudacity4.exe").c_str(), nullptr, (app + L"\\bin").c_str(), SW_SHOWNORMAL);
-            return go(CLOSING);
+        if (film || !update || hidden || covers || process || ended_ || (state != READY && state != RUNNING && state != FAILED)) return;
+        const HWND w = appWindow(app + L"\\bin\\Minaudacity4.exe", from);
+        if (w != open_ || (sent && tick() - sentAt > 12)) { open_ = w; sent = false; how = 0; knocked = -1; }
+        const LRESULT was = how;
+        if (open_ && !sent) how = ask(open_, handover::ASKS);
+        const bool talks = open_ && !sent && (how & handover::KNOWS) && !(how & handover::BUSY), q = talks && (how & handover::UNSAVED);
+        if (q != asks || (q && (was ^ how) & handover::RECORDS)) {
+            asks = q;
+            if (asks) tell(how & handover::RECORDS ? L"It’s still recording. Stop and save before updating?" : L"Save before updating?");
+            else if (!sent) tell(greeting());
+            for (HWND h : { no, later }) ShowWindow(h, asks ? SW_SHOWNA : SW_HIDE);
         }
-        if ((state != READY && state != FAILED) || clock < .5f) return;
-        // goes on by itself once it's closed, see WM_TIMER
-        waits = !film && busy();
-        if (waits) {
-            SetTimer(hwnd, 1, 250, nullptr);
-            // it's on its way out, no need to tell
-            if (!now || clock > 6) tell(L"Minaudacity is open. Close it and this goes on.");
-            return;
+        if (!wants) return;
+        if (asks) { if (state == RUNNING) go(READY); return; }
+        if (open_ && !sent) {
+            // up to beta 0.12 it starts this and closes as soon as it sees the window
+            if (now && !from && !talks && knocked < 0 && tick() - shownAt < 4) return;
+            if (talks && wish(open_, hwnd, handover::NOTHING_TO_KEEP, L"")) { sent = true; sentAt = tick(); }
+            else if (knocked < 0) {
+                knocked = tick();
+                if (IsIconic(open_)) ShowWindow(open_, SW_RESTORE);
+                SetForegroundWindow(open_); PostMessageW(open_, WM_CLOSE, 0, 0);
+            } else if (tick() - knocked > 1.5f) tell(L"Minaudacity asks what to keep. This goes on after that.");
+            if (!sent) return;
         }
-        told = came = 0; phase = FILES; far_.jump(0); ended_ = glass = false;
-        if (!film) {
-            std::wstring line = L"\"" + setup + L"\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=\"" + app + L"\" /screen=" + std::to_wstring(reinterpret_cast<UINT_PTR>(hwnd));
-            STARTUPINFOW si { sizeof si };
-            PROCESS_INFORMATION pi {};
-            if (!CreateProcessW(setup.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) { go(FAILED); return tell(L"That didn’t start. Nothing was changed."); }
-            CloseHandle(pi.hThread);
-            process = pi.hProcess;
+        if (state != RUNNING) {
+            if (from && clock < 1.6f) { if (!busy()) begin(); return; }
+            if (knocked >= 0) SetForegroundWindow(hwnd);
+            run();
         }
+        if (state == RUNNING && !process && !busy()) begin();
+    }
+    // one that has no name yet gets it here
+    bool named(std::wstring& path)
+    {
+        ComPtr<IFileSaveDialog> ask_;
+        if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&ask_)))) return false;
+        const COMDLG_FILTERSPEC kind { L"Audacity 4 files", L"*.aup4" };
+        ask_->SetFileTypes(1, &kind); ask_->SetDefaultExtension(L"aup4"); ask_->SetFileName(L"Untitled"); ask_->SetTitle(L"Save the project");
+        DWORD o = 0; ask_->GetOptions(&o); ask_->SetOptions(o | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_OVERWRITEPROMPT);
+        ComPtr<IShellItem> got_;
+        PWSTR name = nullptr;
+        if (FAILED(ask_->Show(hwnd)) || FAILED(ask_->GetResult(&got_)) || FAILED(got_->GetDisplayName(SIGDN_FILESYSPATH, &name))) return false;
+        path = name; CoTaskMemFree(name);
+        return true;
+    }
+    void answer(bool save)
+    {
+        if (!questions() || clock < .5f) return;
+        std::wstring path;
+        if (save && (how & handover::NAMELESS) && !named(path)) return;
+        if (!open_ || !wish(open_, hwnd, save ? handover::SAVE : handover::FORGET, path)) return watch();
+        asks = false; sent = wants = now = true; sentAt = tick();
+        for (HWND h : { no, later }) ShowWindow(h, SW_HIDE);
+        run();
+    }
+    void stays() { sent = wants = false; asks = true; go(READY); tell(L"That didn’t get saved, so nothing was changed. Save before updating?"); for (HWND h : { no, later }) ShowWindow(h, SW_SHOWNA); }
+
+    // the button starts to record, the setup itself starts once the app is gone
+    void run()
+    {
+        if (!process && !ended_) { told = came = 0; phase = FILES; glass = false; first = begun = -1; }
+        far_.jump(0);
         go(RUNNING);
         tell(update ? L"Updating" : L"Installing");
+    }
+    void begin()
+    {
+        told = came = 0; phase = FILES; ended_ = glass = false; first = -1; begun = clock;
+        if (film) return;
+        std::wstring line = L"\"" + setup + L"\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=\"" + app + L"\" /screen=" + std::to_wstring(reinterpret_cast<UINT_PTR>(hwnd));
+        STARTUPINFOW si { sizeof si };
+        PROCESS_INFORMATION pi {};
+        if (!CreateProcessW(setup.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) { wants = false; go(FAILED); return tell(L"That didn’t start. Nothing was changed."); }
+        CloseHandle(pi.hThread);
+        process = pi.hProcess;
+    }
+    void press()
+    {
+        if (state == DONE) return launch();
+        if ((state != READY && state != FAILED) || clock < .5f) return;
+        if (asks) return answer(true);
+        if (film || !update) { run(); return begin(); }
+        // the app was open, so it opens again by itself
+        wants = true;
+        now = now || appWindow(app + L"\\bin\\Minaudacity4.exe", from);
+        watch();
+    }
+
+    // ---- the new app. it says where its window comes up, this one grows till both are the same, and then it's over it
+    void launch()
+    {
+        go(OPENING);
+        if (film) return;
+        const std::wstring exe = app + L"\\bin\\Minaudacity4.exe", in = app + L"\\bin";
+        RECT me; GetWindowRect(hwnd, &me);
+        const POINT middle { me.left + ox + cardW / 2, me.top + oy + cardH / 2 };
+        // on a second screen w/ another scale the app wouldn't end up as big as its first window, so it just opens there as always
+        const bool same = GetDpiForWindow(hwnd) == GetDpiForSystem();
+        if (same) SetEnvironmentVariableW(handover::FROM, (std::to_wstring(reinterpret_cast<UINT_PTR>(hwnd)) + L" " + std::to_wstring(middle.x) + L" " + std::to_wstring(middle.y)).c_str());
+        std::wstring line = L"\"" + exe + L"\"";
+        STARTUPINFOW si { sizeof si };
+        PROCESS_INFORMATION pi {};
+        const bool ok = CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, in.c_str(), &si, &pi);
+        SetEnvironmentVariableW(handover::FROM, nullptr);
+        if (!ok) return go(CLOSING);
+        AllowSetForegroundWindow(pi.dwProcessId);
+        CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+        if (!same) go(CLOSING);
+    }
+    void take()
+    {
+        const RECT w { taken.left, taken.top, taken.right, taken.bottom };
+        if (hidden) {
+            // the app's window, before anything else is seen
+            if (!arrange({ (w.left + w.right) / 2, (w.top + w.bottom) / 2 }, GetDpiForWindow(from), &w)) { quit = true; return; }
+            at(taken);
+            RECT me; GetWindowRect(hwnd, &me);
+            appRound = taken.round / s;
+            br = taken.radius / s; bx = appAt.left + taken.x / s; by = appAt.top + taken.y / s;
+            grow.jump(1); fly.jump(1); card.jump(1); disc.jump(R); seen.jump(0); seen.to = 1;
+            edges();
+            hidden = false; covers = wants = true; clock = since = 0;
+            draw(); see(0); chain->Present(1, 0);
+            front(); icon(false);
+        } else if (state == OPENING) {
+            if (!reach(grown(w, int(std::ceil(ROOM * s))))) return go(CLOSING);
+            at(taken);
+            // the button runs out at the left and comes back in there, along the line the app draws first
+            appRound = ROUND; br = TIP; bx = appAt.left - 280; by = appAt.top + taken.y / s;
+            go(GROWING);
+            grow.to = 1; edges();
+        }
+    }
+    // the app isn't there yet but this one still has the front. w/o it windows would bring up what was behind, right over the app
+    void lingers()
+    {
+        if (GetForegroundWindow() != hwnd && lost < 0) { lost = tick(); icon(false); }
+        DWORD theirs = 0, id = 0; GetWindowThreadProcessId(next, &theirs);
+        bool shade = false;
+        for (HWND h = nullptr; lost >= 0 && (h = FindWindowExW(nullptr, h, L"MinaudacityShadow", nullptr));) { GetWindowThreadProcessId(h, &id); shade |= IsWindowVisible(h) && (!theirs || id == theirs); }
+        if (!pale && (shade || (lost >= 0 && tick() - lost > 4) || tick() - shownAt > 20)) { pale = true; seen.k = 14; seen.to = 0; }
     }
     void ended(DWORD code)
     {
         if (process) CloseHandle(process);
         process = nullptr;
         if (code == 0 && phase < OFFLINE) { ended_ = true; return; }
+        wants = false;
         go(FAILED);
         tell(phase == OFFLINE ? L"One part has to come from the internet. Connect, then press Again." : phase == REFUSED ? L"Windows didn’t take that part. Restart it, then try again." : L"That didn’t work. Press Again to give it another try.");
     }
@@ -354,16 +625,26 @@ struct Screen {
     {
         if (still) dt = 5;
         clock += dt;
+        if (covers || seen.x != seen.to) {
+            bool on = seen.step(dt);
+            if (covers && seen.x > .98f) { seen.jump(1); on = false; }
+            see(seen.x);
+            // it lies over the app now, that one can go, and it gets smaller
+            if (covers && !on) { covers = false; clock = since = 0; ask(from, handover::COVERS, 0, 200); icon(true); grow.to = fly.to = 0; }
+            if (covers) return true;
+        }
+        if (state == UNDER) { quit |= pale && seen.x < .01f; return pale; }
         const float t = clock - since;
         if (process) { DWORD code = 0; if (WaitForSingleObject(process, 0) == WAIT_OBJECT_0) { GetExitCodeProcess(process, &code); ended(code); } }
 
         const bool closing = state == CLOSING, run = state == RUNNING;
         // ---- how far, always a bit on the move so nobody thinks it stopped
         if (run) {
-            // the first file is the biggest and for its first seconds nothing is told, it goes on slowly by itself then
-            const float alone = .3f * (1 - std::exp(-std::max(0.f, t - .85f) / 5));
-            const float seen = ended_ || phase >= LOADING ? 1 : std::max(alone, .02f + told * .95f);
-            far_.to = std::max(far_.to, seen);
+            // the setup needs two seconds or three before it tells anything, it goes on slowly by itself then. after that it's what is really done
+            const float alone = .2f * (1 - std::exp(-std::max(0.f, t - .3f) / 1.8f));
+            if (told > 0 && first < 0) first = std::max(far_.to, alone);
+            const float is = ended_ || phase >= LOADING ? 1 : first < 0 ? alone : first + (.98f - first) * told;
+            far_.to = std::max(far_.to, is);
             // the whole way takes at least this long, or nobody sees it happen
             far_.to = std::min(far_.to, hold((t - .85f) / 2.4f));
         }
@@ -382,39 +663,55 @@ struct Screen {
         rain.to = pours && in_ > .7f ? 1.f : 0; rain.k = rain.to > 0 ? 5.f : 10.f; moves |= rain.step(dt);
         number.to = pours && in_ > 1.1f ? 1.f : 0; moves |= number.step(dt);
         inner.to = glass && run && !pours && level.x > 1 && number.x < .04f ? 1.f : 0; moves |= inner.step(dt);
-        if (there && ended_ && (!glass || (level.x > 1.08f && in_ > 1.4f))) { go(DONE); tell(now ? L"All new. Here it comes." : L"It’s in. You’ll find it in the Start menu too."); }
+        if (there && ended_ && (!glass || (level.x > 1.08f && in_ > 1.4f))) { go(DONE); if (!now) tell(L"It’s in. You’ll find it in the Start menu too."); }
         // nobody has to press it
-        if (now && state == READY && !waits && clock > 1.6f) press();
-        if (now && state == DONE && t > 1.1f) press();
-        moves |= now && (state == READY || state == DONE);
+        if (now && state == READY && !wants && !asks && clock > 1.6f) press();
+        // and from the app the setup already works while the name is written
+        if (from && state == READY && !asks && begun >= 0 && clock > 1.6f) this->run();
+        if (now && state == DONE && t > .45f) press();
+        moves |= (now && (state == READY || state == DONE)) || state == OPENING;
+        if (state == OPENING && t > 8) go(CLOSING);
+        // ---- from the app's window and into the new one
+        const bool out = state == GROWING;
+        fly.to = out ? 1.f : 0; fly.k = out ? 6.5f : 12.f; grow.k = out ? 11 + 12 * hold(grow.x) : 8.f; // it comes in quickly, the last pixels would take as long as all the others
+        const bool goes = grow.step(dt);
+        moves |= goes; moves |= fly.step(dt); moves |= choice.step(dt); moves |= onNo.step(dt); moves |= onLater.step(dt);
+        if (roomy && !out && !goes && grow.x <= 0) edges();
+        // close enough that nobody sees the rest, or it's an empty window for a while
+        const bool same = std::fabs(1 - grow.x) * (appAt.right - appAt.left) * s < 1;
+        if (out && same && buttonX() < appAt.left - 2 * TIP) { grow.jump(1); go(UNDER); tells = true; return true; }
 
         disc.to = closing && opened() <= 0 ? 0 : run && !glass ? SMALL : R;
         disc.k = run ? (glass ? 9.f : 7.5f) : closing ? 18.f : state == DONE ? 9.f : 14.f;
         moves |= disc.step(dt);
-        card.to = closing ? 0 : clock > .2f ? 1.f : 0;
+        card.to = closing ? 0 : from || clock > .2f ? 1.f : 0;
         card.k = closing ? 12.f : 8.f;
         moves |= card.step(dt);
-        const bool in = clock > .95f && !closing;
+        const bool in = clock > .95f && !closing && !out;
         line.to = in && said == want ? 1.f : 0; line.k = line.to > 0 ? 9.f : 16.f; moves |= line.step(dt);
         if (said != want && line.x < .02f) { said = want; moves = true; }
-        legal.to = clock > 1.18f && !closing ? 1.f : 0; legal.k = closing ? 18.f : 8.f; moves |= legal.step(dt);
-        shut.to = clock > 1.3f && !closing && (!run || stops()) ? 1.f : 0; moves |= shut.step(dt);
+        legal.to = clock > 1.18f && !closing && !out ? 1.f : 0; legal.k = closing || out ? 18.f : 8.f; moves |= legal.step(dt);
+        shut.to = clock > 1.3f && !closing && stops() && !comes_() ? 1.f : 0; moves |= shut.step(dt);
         // ---- the folder, as wide as its words
         pill.to = !update && clock > 1.05f && (state == READY || state == FAILED) ? 1.f : 0; pill.k = pill.to > 0 ? 9.f : 18.f; moves |= pill.step(dt);
         path.to = where == whereTo ? 1.f : 0; moves |= path.step(dt);
         if (where != whereTo && path.x < .02f) { where = whereTo; const float w = width(text(where, 13, -.004f).Get()) + 50; if (long_.x <= 0) long_.jump(w); else long_.to = w; moves = true; }
         moves |= long_.step(dt);
-        onPill.to = overPill || downPill || (folder && GetFocus() == folder) ? 1.f : 0; moves |= onPill.step(dt);
+        onPill.to = overPill == 1 || downPill == 1 || (folder && GetFocus() == folder) ? 1.f : 0; moves |= onPill.step(dt);
+        choice.to = questions() && clock > 1.05f && !closing ? 1.f : 0; choice.k = choice.to > 0 ? 9.f : 18.f;
+        onNo.to = overPill == 2 || downPill == 2 || (no && GetFocus() == no) ? 1.f : 0; onLater.to = overPill == 3 || downPill == 3 || (later && GetFocus() == later) ? 1.f : 0;
         moves |= digits.step(dt);
         onX.to = overShut || downShut ? 1.f : 0; moves |= onX.step(dt);
-        hover.to = (over || down) && state != RUNNING && !closing ? (down ? -.6f : 1.f) : 0; moves |= hover.step(dt);
+        hover.to = (over || down) && (stops() || state == DONE) && state != RUNNING && !closing ? (down ? -.6f : 1.f) : 0; moves |= hover.step(dt);
         if (says_ != button() && label.x < .02f) says_ = button();
-        label.to = !run && !closing && clock > .4f && says_ == button() && disc.x > R - 9 && inner.x < .04f && number.x < .04f && level.x > 1 ? 1.f : 0; label.k = run || closing ? 34.f : 11.f; moves |= label.step(dt);
+        label.to = !run && !closing && !out && clock > .4f && fly.x < .3f && says_ == button() && !comes_() && disc.x > R - 9 && inner.x < .04f && number.x < .04f && level.x > 1 ? 1.f : 0; label.k = run || closing || out ? 34.f : 11.f; moves |= label.step(dt);
 
         // ---- and every stroke of the name knows by itself what it wants to be
         for (Column& c : cols) {
             const float x = (c.x + P / 2.f) / s, away = CX - R - x;
             if (closing) { c.seen.to = 0; c.seen.k = 24; }
+            // the button takes the name along, it's sound again right before it gets there
+            else if (out) { const float d = buttonX() - x; c.v.k = 20; c.v.to = d < 210 ? 1.f : c.v.to; c.amp.to = 1; if (d < 0) { c.seen.k = 40; c.seen.to = 0; } }
             else if (glass) { c.v.to = 0; c.seen.to = 1; }
             else if (run) {
                 const float d = place.x - x, hit = std::max(0.f, away) / 1150;
@@ -425,7 +722,7 @@ struct Screen {
                 else if (d < TAIL) { c.v.to = 1; c.amp.to = d > SMALL ? 1.f : .4f; }
                 else { c.v.to = 0; c.amp.to = .5f; }
             } else if (state == READY) {
-                const float hit = .5f + std::max(0.f, away) / 1000;
+                const float hit = (from ? .4f : .5f) + std::max(0.f, away) / 1000;
                 if (clock > hit) { c.seen.to = 1; c.amp.to = clock < hit + .2f ? 1.f : .4f; if (clock > hit + .2f) c.v.to = 0; }
             } else { c.v.to = 0; c.seen.to = 1; }
             moves |= c.v.step(dt); moves |= c.amp.step(dt); moves |= c.seen.step(dt);
@@ -433,6 +730,10 @@ struct Screen {
         if (closing && opened() <= 0 && disc.x < 1) quit = true;
         return moves || run || clock < 1.8f || closing;
     }
+
+    // ---- where the button is, on its way from the app's window or into it
+    float buttonX() const { return mix(place.x, bx, fly.x); }
+    float buttonY() const { return mix(MID, by, fly.x); }
 
     // ---- how it looks
     void bar(float x, float y, float w, float h) { h = std::max(h, w); g->FillRoundedRectangle({ { x, y, x + w, y + h }, w / 2, w / 2 }, brush.Get()); }
@@ -443,9 +744,9 @@ struct Screen {
         g->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         g->SetTransform(D2D1::Matrix3x2F::Identity());
         g->Clear(D2D1::ColorF(0, 0));
-        const float o = opened(), r = disc.x, X = place.x;
-        const D2D1_ROUNDED_RECT shape { { mix(CX - r + 1, 0, o), mix(MID - r + 1, 0, o), mix(CX + r - 1, W, o), mix(MID + r - 1, H, o) }, mix(std::max(0.f, r - 1), 36, o), mix(std::max(0.f, r - 1), 36, o) };
-        const bool full = o > .9995f;
+        const float o = opened(), r = disc.x, X = buttonX(), Y = buttonY(), w = grow.x, round = mix(std::max(0.f, r - 1), mix(ROUND, appRound, w), o);
+        const D2D1_ROUNDED_RECT shape { { mix(CX - r + 1, mix(0, appAt.left, w), o), mix(MID - r + 1, mix(0, appAt.top, w), o), mix(CX + r - 1, mix(W, appAt.right, w), o), mix(MID + r - 1, mix(H, appAt.bottom, w), o) }, round, round };
+        const bool full = o > .9995f && w <= 0;
         ComPtr<ID2D1Layer> layer;
         if (r > .5f && o > .001f) {
             if (full && plate) { g->DrawBitmap(plate.Get()); g->SetTransform(dip()); }
@@ -455,12 +756,17 @@ struct Screen {
                 g->SetTarget(list.Get()); g->SetTransform(dip()); paint(ground); g->FillRoundedRectangle(shape, brush.Get()); list->Close();
                 if (full) g->CreateBitmap(back->GetPixelSize(), nullptr, 0, D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), &plate);
                 shade->SetInput(0, list.Get());
-                shade->SetValue(D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION, 13 * s);
-                shade->SetValue(D2D1_SHADOW_PROP_COLOR, D2D1::Vector4F(0, 0, 0, (dark ? .42f : .24f) * soft(o * 3)));
                 for (ID2D1Bitmap1* to : { full ? plate.Get() : nullptr, back.Get() }) if (to) {
                     g->SetTarget(to); g->SetTransform(D2D1::Matrix3x2F::Identity());
                     if (to == plate.Get()) g->Clear(D2D1::ColorF(0, 0));
-                    g->DrawImage(shade.Get(), D2D1::Point2F(0, 8 * s)); g->DrawImage(list.Get());
+                    // the app has two, one far and wide and one close to the edge, see winwindowshadow.cpp
+                    if (w > 0) {
+                        shade->SetValue(D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION, 4 * s); shade->SetValue(D2D1_SHADOW_PROP_COLOR, D2D1::Vector4F(0, 0, 0, .14f * w));
+                        g->DrawImage(shade.Get(), D2D1::Point2F(0, 2 * s));
+                    }
+                    shade->SetValue(D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION, mix(13, 19, w) * s);
+                    shade->SetValue(D2D1_SHADOW_PROP_COLOR, D2D1::Vector4F(0, 0, 0, mix(dark ? .42f : .24f, .3f, w) * soft(o * 3)));
+                    g->DrawImage(shade.Get(), D2D1::Point2F(0, mix(8, 11, w) * s)); g->DrawImage(list.Get());
                 }
                 g->SetTransform(dip());
                 ComPtr<ID2D1RoundedRectangleGeometry> cut;
@@ -468,13 +774,18 @@ struct Screen {
                 if (!full) { g->CreateLayer(&layer); g->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), cut.Get()), layer.Get()); }
             }
             inside(r, X);
-            if (layer) g->PopLayer();
+            // the app's thin line, its window looks like that before anything is in it
+            if (w > 0) {
+                const float line_ = std::floor(s) / s, in = line_ / 2;
+                g->SetTransform(dip()); paint({ mix(ground.r, ink.r, .09f), mix(ground.g, ink.g, .09f), mix(ground.b, ink.b, .09f) }, w);
+                g->DrawRoundedRectangle({ { shape.rect.left + in, shape.rect.top + in, shape.rect.right - in, shape.rect.bottom - in }, std::max(0.f, round - in), std::max(0.f, round - in) }, brush.Get(), line_);
+            }
         }
         // ---- the button, it moves a little with what it records
         g->SetTransform(dip());
-        const float rec = state == RUNNING && !glass ? soft((clock - since - .9f) / .5f) * 2.4f * wander(77, clock * 7) : 0, big = r + 3 * hover.x * soft((r - 40) / 30) + rec;
+        const float rec = state == RUNNING && !glass ? soft((clock - since - .9f) / .5f) * 2.4f * wander(77, clock * 7) : 0, big = mix(r + 3 * hover.x * soft((r - 40) / 30) + rec, br, hold(fly.x * 1.2f));
         if (level.x < FULL - .01f || rain.x > .004f || number.x > .004f) pour(X, big);
-        else if (r > .3f) { paint(pastel); g->FillEllipse({ { X, MID }, big, big }, brush.Get()); }
+        else if (big > .3f) { paint(pastel); g->FillEllipse({ { X, Y }, big, big }, brush.Get()); }
         if (inner.x > .004f) for (int j = -8; j <= 8; ++j) {
             const float w = 3, h = w + 66 * (1 - j * j / 81.f) * (.2f + .8f * wander(j + 300, clock * 8)) * soft(inner.x);
             paint(onPastel, hold(inner.x)); bar(X + j * 6 - w / 2, MID - h / 2, w, h);
@@ -482,8 +793,10 @@ struct Screen {
         if (label.x > .004f && !says_.empty()) {
             const auto t = text(says_, 22, -.022f);
             paint(onPastel, hold(label.x));
-            g->DrawTextLayout({ X - (width(t.Get()) + .022f * 22) / 2, MID + 8 - base(t.Get()) }, t.Get(), brush.Get());
+            g->DrawTextLayout({ X - (width(t.Get()) + .022f * 22) / 2, Y + 8 - base(t.Get()) }, t.Get(), brush.Get());
         }
+        // running out at the side it's gone at the edge of the window
+        if (layer) g->PopLayer();
         g->EndDraw();
         g->SetTarget(nullptr);
     }
@@ -581,6 +894,14 @@ struct Screen {
             const auto t = text(where, 13, -.004f);
             paint({ mix(ink2.r, ink.r, onPill.x), mix(ink2.g, ink.g, onPill.x), mix(ink2.b, ink.b, onPill.x) }, a * hold(path.x)); g->DrawTextLayout({ l + 34, PILL + 4.7f - base(t.Get()) }, t.Get(), brush.Get());
         }
+        // ---- the other two answers
+        if (choice.x > .004f) for (int i : { 2, 3 }) {
+            const D2D1_RECT_F q = answerAt(i);
+            const float on = i == 2 ? onNo.x : onLater.x, a = hold(choice.x);
+            const auto t = text(i == 2 ? NO : LATER, 14, -.006f);
+            lift(on, a); g->FillRoundedRectangle({ q, (q.bottom - q.top) / 2, (q.bottom - q.top) / 2 }, brush.Get());
+            paint({ mix(ink2.r, ink.r, on), mix(ink2.g, ink.g, on), mix(ink2.b, ink.b, on) }, a); g->DrawTextLayout({ q.left + 17, PILL + 5 - base(t.Get()) }, t.Get(), brush.Get());
+        }
         if (shut.x > .004f) {
             const float q = 5, x = W - 38, y = 38, a = hold(shut.x);
             lift(onX.x, a);
@@ -590,44 +911,89 @@ struct Screen {
     }
 
     // ---- the window
-    bool onDisc(POINT p) const { const float x = (p.x - edge) / s - CX, y = (p.y - edge) / s - MID; return x * x + y * y < R * R; }
-    bool onShut(POINT p) const { const float x = (p.x - edge) / s - W + 38, y = (p.y - edge) / s - 38; return x * x + y * y < 20 * 20; }
-    bool onFolder(POINT p) const { const float x = (p.x - edge) / s - X0 - 4, y = (p.y - edge) / s - PILL; return !update && (state == READY || state == FAILED) && x > 0 && x < long_.x && std::fabs(y) < 17; }
+    static constexpr const wchar_t *NO = L"Don’t save", *LATER = L"Not now";
+    D2D1_RECT_F answerAt(int i)
+    {
+        const float a = X0 + 4, w = width(text(NO, 14, -.006f).Get()) + 34;
+        if (i == 2) return { a, PILL - 17, a + w, PILL + 17 };
+        return { a + w + 8, PILL - 17, a + w + 8 + width(text(LATER, 14, -.006f).Get()) + 34, PILL + 17 };
+    }
+    float dipX(POINT p) const { return (p.x - ox) / s; }
+    float dipY(POINT p) const { return (p.y - oy) / s; }
+    bool onDisc(POINT p) const { const float x = dipX(p) - CX, y = dipY(p) - MID; return x * x + y * y < R * R; }
+    bool onShut(POINT p) const { const float x = dipX(p) - W + 38, y = dipY(p) - 38; return x * x + y * y < 20 * 20; }
+    // 1 the folder, 2 not saving, 3 not now
+    int onRow(POINT p)
+    {
+        const float x = dipX(p), y = std::fabs(dipY(p) - PILL);
+        if (y > 17 || (state != READY && state != FAILED)) return 0;
+        if (!update) return x > X0 + 4 && x < X0 + 4 + long_.x;
+        if (questions()) for (int i : { 2, 3 }) { const D2D1_RECT_F q = answerAt(i); if (x > q.left && x < q.right) return i; }
+        return 0;
+    }
+    void row(int i) { if (i == 1) pick(); else if (i == 2) answer(false); else if (i == 3) go(CLOSING); }
     LRESULT got(UINT m, WPARAM w, LPARAM l)
     {
         switch (m) {
         case WM_MOUSEMOVE: {
             const POINT p { GET_X_LPARAM(l), GET_Y_LPARAM(l) };
-            if (drag) { POINT c; GetCursorPos(&c); SetWindowPos(hwnd, nullptr, c.x - from.x, c.y - from.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE); return 0; }
-            over = onDisc(p); overShut = onShut(p) && stops(); overPill = onFolder(p);
+            if (drag) { POINT c; GetCursorPos(&c); SetWindowPos(hwnd, nullptr, c.x - held.x, c.y - held.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE); return 0; }
+            over = onDisc(p); overShut = onShut(p) && stops(); overPill = onRow(p);
             TRACKMOUSEEVENT e { sizeof e, TME_LEAVE, hwnd, 0 }; TrackMouseEvent(&e);
             return 0;
         }
-        case WM_MOUSELEAVE: over = overShut = overPill = false; return 0;
+        case WM_MOUSELEAVE: over = overShut = false; overPill = 0; return 0;
         case WM_LBUTTONDOWN: {
             const POINT p { GET_X_LPARAM(l), GET_Y_LPARAM(l) };
-            SetCapture(hwnd); down = onDisc(p); downShut = onShut(p) && stops(); downPill = onFolder(p); drag = !(down && state != RUNNING) && !downShut && !downPill; from = p;
+            if (covers || leaves()) return 0;
+            SetCapture(hwnd); down = onDisc(p); downShut = onShut(p) && stops(); downPill = onRow(p); drag = !(down && state != RUNNING) && !downShut && !downPill; held = p;
             return 0;
         }
         case WM_LBUTTONUP: {
             const POINT p { GET_X_LPARAM(l), GET_Y_LPARAM(l) };
-            const bool a = down && onDisc(p) && !drag, b = downShut && onShut(p), f = downPill && onFolder(p);
-            down = downShut = downPill = drag = false; ReleaseCapture();
-            if (a) press(); else if (b) go(CLOSING); else if (f) pick();
+            const bool a = down && onDisc(p) && !drag, b = downShut && onShut(p), f = downPill && onRow(p) == downPill;
+            const int i = downPill;
+            down = downShut = drag = false; downPill = 0; ReleaseCapture();
+            if (a) press(); else if (b) go(CLOSING); else if (f) row(i);
             return 0;
         }
-        case WM_CAPTURECHANGED: down = downShut = downPill = drag = false; return 0;
+        case WM_CAPTURECHANGED: down = downShut = drag = false; downPill = 0; return 0;
         case WM_SETCURSOR: {
             POINT p; GetCursorPos(&p); ScreenToClient(hwnd, &p);
-            SetCursor(LoadCursor(nullptr, (state != RUNNING && onDisc(p)) || (stops() && onShut(p)) || onFolder(p) ? IDC_HAND : IDC_ARROW));
+            SetCursor(LoadCursor(nullptr, ((stops() || state == DONE) && state != RUNNING && onDisc(p)) || (stops() && onShut(p)) || onRow(p) ? IDC_HAND : IDC_ARROW));
             return TRUE;
         }
         case WM_SETFOCUS: if (key) SetFocus(key); return 0;
-        case WM_COMMAND: if (LOWORD(w) == IDCANCEL) { if (stops()) go(CLOSING); } else if (HIWORD(w) == BN_CLICKED) { if (LOWORD(w) == 3) pick(); else press(); } return 0;
+        case WM_COMMAND: if (LOWORD(w) == IDCANCEL) { if (stops()) go(CLOSING); } else if (HIWORD(w) == BN_CLICKED) { const int i = LOWORD(w); if (i == IDOK) press(); else if (i >= 11) row(i - 10); } return 0;
         case WM_CLOSE: if (stops()) go(CLOSING); return 0;
         case WM_QUERYENDSESSION: return state != RUNNING;
-        case WM_DPICHANGED: { const RECT* r = reinterpret_cast<RECT*>(l); SetWindowPos(hwnd, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE); measure(LOWORD(w) / 96.f); return 0; }
-        case WM_TIMER: if (!waits || !busy()) { KillTimer(hwnd, 1); if (waits) { waits = false; press(); } } else if (now && clock > 6) press(); return 0;
+        case WM_DPICHANGED: {
+            if (hidden || covers || leaves() || LOWORD(w) == std::lround(s * 96)) return 0;
+            // it stays under the pointer, wherever it is held
+            RECT me; GetWindowRect(hwnd, &me);
+            const float k = LOWORD(w) / 96.f / s;
+            POINT c; GetCursorPos(&c);
+            const float dx = (c.x - me.left - ox) * k, dy = (c.y - me.top - oy) * k;
+            const float x = me.left + ox + cardW / 2.f, y = me.top + oy + cardH / 2.f;
+            arrange(drag ? POINT { LONG(c.x - dx + cardW * k / 2), LONG(c.y - dy + cardH * k / 2) } : POINT { LONG(x), LONG(y) }, LOWORD(w));
+            GetWindowRect(hwnd, &me); held = { c.x - me.left, c.y - me.top };
+            return 0;
+        }
+        case WM_TIMER:
+            if (state == UNDER) lingers();
+            // the app went before it said where it is, somebody closed it after the answer. the update goes on w/o it
+            else if (hidden && !IsWindow(from)) { from = nullptr; hidden = false; wants = true; shownAt = tick(); appear(); }
+            else watch();
+            return 0;
+        case WM_COPYDATA: {
+            const COPYDATASTRUCT* d = reinterpret_cast<COPYDATASTRUCT*>(l);
+            if (!d || d->dwData != handover::PLACE || d->cbData != sizeof taken || !(hidden ? HWND(w) == from : state == OPENING)) return FALSE;
+            taken = *static_cast<const handover::Place*>(d->lpData);
+            if (!hidden) next = HWND(w);
+            PostMessageW(hwnd, TAKES, 0, 0);
+            return TRUE;
+        }
+        case TAKES: take(); return 0;
         case WM_ERASEBKGND: return 1;
         case WM_PAINT: ValidateRect(hwnd, nullptr); return 0;
         case TOLD:
@@ -636,6 +1002,11 @@ struct Screen {
             if (int(l) != phase && int(l) == LOADING) tell(L"One more part from Microsoft, your Windows doesn’t have it.");
             if (int(l) != phase && int(l) == SETTING) tell(L"Setting it up, this can take a minute.");
             phase = std::max(phase, int(l));
+            return 0;
+        }
+        if (m == handover::message()) {
+            if (w == handover::NOT_NOW && hidden) quit = true;
+            if (w == handover::STAYS && sent) stays();
             return 0;
         }
         return DefWindowProcW(hwnd, m, w, l);
@@ -656,31 +1027,43 @@ struct Screen {
         ExtractIconExW(setup.c_str(), 0, &c.hIcon, &c.hIconSm, 1);
         RegisterClassExW(&c);
         POINT p; GetCursorPos(&p);
-        const HMONITOR on = MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY);
-        MONITORINFO info { sizeof info }; GetMonitorInfoW(on, &info);
-        const RECT& a = info.rcWork;
-        hwnd = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_APPWINDOW, c.lpszClassName, L"Minaudacity", WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN, a.left + 10, a.top + 10, 10, 10, nullptr, nullptr, me, this);
+        // over the app when that is open, else in the middle of the screen the pointer is on
+        const HWND of = from ? from : update ? appWindow(app + L"\\bin\\Minaudacity4.exe", nullptr) : nullptr;
+        RECT a;
+        if (!of || IsIconic(of) || !GetWindowRect(of, &a)) {
+            MONITORINFO info { sizeof info }; GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY), &info);
+            a = info.rcWork;
+        }
+        const POINT middle { (a.left + a.right) / 2, (a.top + a.bottom) / 2 };
+        hwnd = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_APPWINDOW, c.lpszClassName, L"Minaudacity", WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN, middle.x, middle.y, 10, 10, nullptr, nullptr, me, this);
         if (!hwnd) return false;
-        const float scale = GetDpiForWindow(hwnd) / 96.f;
-        const int w = int(std::round(W * scale)) + 2 * int(std::ceil(EDGE * scale)), h = int(std::round(H * scale)) + 2 * int(std::ceil(EDGE * scale));
-        SetWindowPos(hwnd, nullptr, (a.left + a.right - w) / 2, (a.top + a.bottom - h) / 2, w, h, SWP_NOZORDER);
-        if (!measure(scale)) return false;
         // real buttons nobody sees, for the keyboard and for whoever has the screen read to them
-        key = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, int((EDGE + CX) * scale), int((EDGE + MID) * scale), 1, 1, hwnd, reinterpret_cast<HMENU>(IDOK), me, nullptr);
-        if (!update) folder = CreateWindowExW(0, L"BUTTON", (L"Folder, " + app).c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP, int((EDGE + X0 + 20) * scale), int((EDGE + PILL) * scale), 1, 1, hwnd, reinterpret_cast<HMENU>(3), me, nullptr);
-        return true;
+        const auto make = [&](const std::wstring& t, int id, bool there) { return CreateWindowExW(0, L"BUTTON", t.c_str(), WS_CHILD | WS_TABSTOP | (there ? WS_VISIBLE : 0) | (id == IDOK ? BS_DEFPUSHBUTTON : 0), 0, 0, 1, 1, hwnd, reinterpret_cast<HMENU>(UINT_PTR(id)), me, nullptr); };
+        key = make(L"", IDOK, true);
+        if (!update) folder = make(L"Folder, " + app, 11, true);
+        else { no = make(NO, 12, false); later = make(LATER, 13, false); }
+        // the app says it when it doesn't want it anymore
+        if (from) { hidden = true; if (!ask(from, handover::WAITS, reinterpret_cast<LPARAM>(hwnd), 3000)) return false; }
+        return arrange(middle, GetDpiForWindow(hwnd));
+    }
+    void appear()
+    {
+        draw(); see(1); chain->Present(1, 0);
+        front();
+        watch();
     }
     int loop()
     {
-        draw(); chain->Present(1, 0);
-        ShowWindow(hwnd, SW_SHOW); SetForegroundWindow(hwnd); SetFocus(key);
+        shownAt = tick();
+        SetTimer(hwnd, 1, 100, nullptr);
+        if (!hidden) appear();
         LARGE_INTEGER f, a, b; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a);
         bool moves = true;
         while (!quit) {
             MSG m;
             bool any = false;
             while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { any = true; if (m.message == WM_QUIT) quit = true; if (!IsDialogMessageW(hwnd, &m)) { TranslateMessage(&m); DispatchMessageW(&m); } }
-            if (!moves && !any) { WaitMessage(); QueryPerformanceCounter(&a); continue; }
+            if (hidden || (!moves && !any)) { if (!quit) WaitMessage(); QueryPerformanceCounter(&a); moves |= hidden; continue; }
             QueryPerformanceCounter(&b);
             const float dt = std::min(.034f, float(b.QuadPart - a.QuadPart) / f.QuadPart);
             a = b;
@@ -689,6 +1072,7 @@ struct Screen {
             if (gaps) gaps->push_back(dt);
             // waits for the screen, however often that one shows a picture
             if (FAILED(chain->Present(1, 0))) return 1;
+            if (tells) { tells = false; shownAt = tick(); PostMessageW(next, handover::message(), handover::ARRIVED, 0); }
         }
         DestroyWindow(hwnd);
         return 0;
@@ -706,13 +1090,17 @@ DWORD WINAPI run(void* p)
         auto it = std::make_unique<Screen>();
         it->setup = ask.setup; it->app = ask.app; it->update = ask.update != 0; it->now = ask.update == 2;
         // only when they are off in the app, windows' own switch doesn't count
-        wchar_t ini[MAX_PATH] = L"", off[8] = L"";
-        ExpandEnvironmentStringsW(L"%APPDATA%\\Minaudacity\\Minaudacity.ini", ini, MAX_PATH);
-        GetPrivateProfileStringW(L"ui", L"application\\reducedMotion", L"", off, 8, ini); it->still = !wcscmp(off, L"true");
+        it->still = setting(L"ui", L"application\\reducedMotion") == L"true";
+        const wchar_t* const of = wcsstr(GetCommandLineW(), L"/from=");
+        if (it->now && of) { const HWND w = HWND(UINT_PTR(_wcstoui64(of + 6, nullptr, 10))); it->from = IsWindow(w) ? w : nullptr; it->gone = !it->from; }
         it->colors();
-        ask.out = it->open() && it->show() ? 0 : 1;
-        if (!ask.out) { it->place_(it->app); it->tell(L"Record, cut and export sound."); it->said = it->want; ask.out = it->loop(); }
-        else if (it->hwnd) DestroyWindow(it->hwnd);
+        // the app isn't there anymore, or it changed its mind. then there is nothing to do, also not for the plain wizard
+        const bool there = !it->gone && it->open() && it->show();
+        if (there) { it->place_(it->app); it->tell(it->want.empty() ? it->greeting() : it->want); it->said = it->want; ask.out = it->loop(); }
+        else {
+            ask.out = it->gone || it->hidden ? 0 : 1;
+            if (it->hwnd) DestroyWindow(it->hwnd);
+        }
     }
     CoUninitialize();
     return 0;

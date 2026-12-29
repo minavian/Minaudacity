@@ -24,6 +24,7 @@ public:
 
     bool plays() const { return !m_words.mask.empty(); }
     float done() const { return m_words.done; }         // all of it is written and the button is there, in seconds
+    float line() const { return plays() ? m_words.top + m_words.y : m_size.cy / 2.0f; }  // how far down the button runs in
 
     // what is different at these two moments
     Area moving(float before, float time) const;

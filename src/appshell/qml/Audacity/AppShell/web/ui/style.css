@@ -109,6 +109,11 @@ input.typing::selection { background: transparent; color: transparent }
 @keyframes t-blink { 0%, 100% { opacity: 1 } 50% { opacity: .15 } }
 
 #app { width: calc(100% - var(--ox)); height: calc(100% - var(--oy)); display: grid; grid-template-rows: var(--bar) minmax(0, 1fr) }
+/* over everything while the setup of an update comes, see update.js. the setup draws the same, only w/o the word */
+.parting { position: fixed; inset: 0 var(--ox) var(--oy) 0; z-index: 300; overflow: hidden; border-radius: var(--round); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent); background: var(--ground) }
+.parting i { position: absolute; border-radius: 50%; background: var(--pastel) }
+.parting p { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink2); font-size: 16px; letter-spacing: -.011em; animation: parting 400ms 700ms ease-out both }
+@keyframes parting { from { opacity: 0 } }
 #layer { position: fixed; inset: 0 var(--ox) var(--oy) 0; pointer-events: none; z-index: 100 }
 #layer > * { pointer-events: auto }
 

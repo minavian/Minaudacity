@@ -92,6 +92,11 @@ AppWindow {
         closes.start()
     }
 
+    // the setup of an update takes the place of the window, its shadow too, see appupdate.cpp
+    function handOver(on) {
+        framelessWindowModel.setLeaving(on)
+    }
+
     // the page says when it's done, or it takes too long
     Timer {
         id: closes

@@ -11,7 +11,7 @@ import { simplePage, firstWords, record, key } from './simple.js'
 import { knob } from './knob.js'
 import { tune, tuning } from './tune.js'
 import { smoothTyping } from './typing.js'
-import { look } from './update.js'
+import { look, parting, parted } from './update.js'
 
 const PROJECT = 'audacity://project'
 const shell = () => engine('shell')
@@ -230,6 +230,7 @@ effect(() => {
 // ---- a newer version, looked for once a day when the start is long over
 let looks = 0
 effect(() => { if (connected() && api() && !looks) looks = setTimeout(look, 5000) })
+parting()
 
 // ---- look
 // while the page fades between light and dark everything takes its colours from there, a fade of its own on top would come late
@@ -293,6 +294,7 @@ let altAlone = false
 function mods(e) { api()?.$do('setModifiers', e.ctrlKey, e.shiftKey, e.altKey) }
 
 addEventListener('keydown', e => {
+  if (parted()) return e.preventDefault()
   if (['Control', 'Shift', 'Alt'].includes(e.key)) {
     if (!e.repeat) mods(e)
     altAlone = e.key === 'Alt' && !e.ctrlKey && !e.shiftKey

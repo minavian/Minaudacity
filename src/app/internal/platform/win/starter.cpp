@@ -3,23 +3,24 @@
  */
 // the exe, tiny on purpose. it puts the main window up, plays the first look in it and only then loads the app, which is the dll
 // next to it. windows took half a second to read all of that before anything could show. the app's own window opens in the same
-// place and is shown when this one is done
+// place and is shown when this one is done.
+// right after an update the setup is still up and grows into this window, so this one waits till that is done, see handover.h
 #include <windows.h>
 #include <dwmapi.h>
 
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cwchar>
 #include <iterator>
 #include <memory>
 #include <string>
 
+#include "appshell/handover.h"
 #include "appshell/startwindow.h"
 #include "firstlook.h"
 #include "place.h"
 
-// same as in AppWindow.qml and platform/win/Main.qml
-static constexpr int WIDTH = 1150, HEIGHT = 800;
 static constexpr float COMES_FOR = 0.12f, FILLS_FOR = 0.16f;
 
 static HWND s_window = nullptr;
@@ -27,6 +28,8 @@ static HDC s_dc = nullptr;
 static POINT s_place {};
 static SIZE s_size {};
 static std::unique_ptr<FirstLook> s_look;
+static HWND s_setup = nullptr;
+static POINT s_middle {};
 
 static HANDLE s_up = nullptr;
 static std::atomic<bool> s_closes = false;
@@ -43,7 +46,7 @@ static bool present(float seen, const RECT* part)
 // it's half there from the first moment on and comes up quickly
 static float comes(float time)
 {
-    static const bool whole = !animated();
+    static const bool whole = !animated() || s_setup;
     if (whole) {
         return 1;
     }
@@ -51,7 +54,45 @@ static float comes(float time)
     return 0.4f + 0.6f * part * (2 - part);
 }
 
-static bool show()
+// the setup that opens the app says so, nobody after this one should hear it
+static void askSetup()
+{
+    const std::wstring from = variable(handover::FROM);
+    SetEnvironmentVariableW(handover::FROM, nullptr);
+    unsigned long long window = 0;
+    wchar_t name[32] {};
+    if (swscanf_s(from.c_str(), L"%llu %ld %ld", &window, &s_middle.x, &s_middle.y) == 3
+        && GetClassNameW(HWND(window), name, int(std::size(name))) && !wcscmp(name, handover::SETUP_CLASS)) {
+        s_setup = HWND(window);
+    }
+}
+
+static bool isArrived(const MSG& message)
+{
+    return message.message == handover::message() && message.wParam == handover::ARRIVED;
+}
+
+// it hears where this window will be and comes there, w/o it or when it takes too long the window just comes up
+static void meetSetup()
+{
+    handover::Place place { s_place.x, s_place.y, s_place.x + s_size.cx, s_place.y + s_size.cy, 0, s_look->line(), 0, 0 };
+    COPYDATASTRUCT data { handover::PLACE, sizeof(place), &place };
+    DWORD_PTR comes = 0;
+    if (!SendMessageTimeoutW(s_setup, WM_COPYDATA, WPARAM(s_window), LPARAM(&data), SMTO_ABORTIFHUNG, 1500, &comes) || !comes) {
+        return;
+    }
+    const ULONGLONG end = GetTickCount64() + 3000;
+    for (bool there = false; !there && !s_closes && IsWindow(s_setup) && GetTickCount64() < end;) {
+        MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT);
+        MSG message;
+        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+            there = there || isArrived(message);
+            DispatchMessageW(&message);
+        }
+    }
+}
+
+static bool create()
 {
     WNDCLASSW look {};
     look.lpfnWndProc = DefWindowProcW;
@@ -62,20 +103,24 @@ static bool show()
 
     // never takes the focus, the app's own window gets it then
     s_window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, look.lpszClassName, L"Minaudacity", WS_POPUP,
-                               0, 0, 0, 0, nullptr, nullptr, look.hInstance, nullptr);
+                               s_middle.x, s_middle.y, 0, 0, nullptr, nullptr, look.hInstance, nullptr);
     if (!s_window) {
         return false;
     }
 
-    // as big as qt makes the app's window, which counts a frame nobody sees, and never bigger than the screen
     const UINT dpi = GetDpiForWindow(s_window);
-    RECT window { 0, 0, MulDiv(WIDTH, dpi, 96), MulDiv(HEIGHT, dpi, 96) }, screen {};
-    AdjustWindowRectExForDpi(&window, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
-    SystemParametersInfoW(SPI_GETWORKAREA, 0, &screen, 0);
-    const int gap = MulDiv(12, dpi, 96);
-    s_size = { std::min(window.right - window.left, screen.right - screen.left - 2 * gap),
-               std::min(window.bottom - window.top, screen.bottom - screen.top - 2 * gap) };
-    s_place = { (screen.left + screen.right - s_size.cx) / 2, (screen.top + screen.bottom - s_size.cy) / 2 };
+    MONITORINFO screen { sizeof(MONITORINFO) };
+    if (s_setup && !GetMonitorInfoW(MonitorFromPoint(s_middle, MONITOR_DEFAULTTONEAREST), &screen)) {
+        s_setup = nullptr;
+    }
+    RECT& room = screen.rcWork;
+    if (!s_setup) {
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, &room, 0);
+        s_middle = { (room.left + room.right) / 2, (room.top + room.bottom) / 2 };
+    }
+    s_size = handover::usualSize(dpi, room);
+    s_place = { std::clamp(s_middle.x - s_size.cx / 2, room.left, std::max(room.left, room.right - s_size.cx)),
+                std::clamp(s_middle.y - s_size.cy / 2, room.top, std::max(room.top, room.bottom - s_size.cy)) };
 
     BITMAPINFO info { { sizeof(BITMAPINFOHEADER), s_size.cx, -s_size.cy, 1, 32, BI_RGB } };
     void* pixels = nullptr;
@@ -84,15 +129,20 @@ static bool show()
     if (pixels) {
         s_look = std::make_unique<FirstLook>(static_cast<UINT32*>(pixels), s_size, float(dpi) / 96, __argc > 1);
     }
-    if (!pixels || !present(comes(0), nullptr)) {
+    // over the setup it's there at once, both look the same
+    if (!pixels || !present(s_setup ? 1 : comes(0), nullptr)) {
         DestroyWindow(s_window);
         s_window = nullptr;
         return false;
     }
+    return true;
+}
+
+static void show()
+{
     // up over everything once, but it doesn't stay on top of what comes later
     SetWindowPos(s_window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
     SetWindowPos(s_window, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    return true;
 }
 
 // seconds since the first call
@@ -165,12 +215,23 @@ private:
 static DWORD WINAPI run(void*)
 {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); // it does little, but stays smooth when all else is busy
-    if (!show()) {
-        SetEvent(s_up);
+    const bool there = create();
+    if (there && !s_setup) {
+        show();
+        now();
+    }
+    SetEvent(s_up);
+    if (!there) {
         return 0;
     }
-    now();
-    SetEvent(s_up);
+    // the app loads meanwhile
+    if (s_setup) {
+        meetSetup();
+        show();
+        now();
+        DwmFlush();
+        PostMessageW(s_setup, handover::message(), handover::TAKEN, 0);
+    }
 
     Clock clock;
     Filling filling;
@@ -232,6 +293,7 @@ static bool wanted()
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 {
+    askSetup();
     if (wanted()) {
         // waits for it, loading the app holds up new threads
         s_up = CreateEventW(nullptr, TRUE, FALSE, nullptr);

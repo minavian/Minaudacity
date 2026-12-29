@@ -69,6 +69,8 @@ public:
     bool isUrlSupported(const QUrl& url) const override;
     bool isFileSupported(const muse::io::path_t& path) const override;
     bool closeOpenedProject(bool quitApp = false) override;
+    bool settleProject(bool ask = true) override;
+    void unsettleProject() override;
     bool saveProject(const muse::io::path_t& path = muse::io::path_t()) override;
     bool saveProjectLocally(const muse::io::path_t& filePath = muse::io::path_t(), SaveMode saveMode = SaveMode::Save) override;
     muse::Ret saveProjectToCloud(const CloudProjectInfo& cloudInfo, CloudSaveMode cloudSaveMode = CloudSaveMode::NormalUpdate,
@@ -151,6 +153,7 @@ private:
 
     bool m_isProjectSaving = false;
     bool m_isProjectClosing = false;
+    std::weak_ptr<IAudacityProject> m_settledProject;
     bool m_isProjectProcessing = false;
 
     ProjectBeingDownloaded m_projectBeingDownloaded;
