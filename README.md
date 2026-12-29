@@ -9,11 +9,11 @@
 
 <p align="center">
   <b>Audacity, modified to start with one button.</b><br>
-  Record, cut, save. Free and open source, for Windows 11.
+  Record, cut, save. Free and open source, for Windows 10 and 11.
 </p>
 
 <p align="center">
-  <a href="https://github.com/minavian/Minaudacity/releases/latest/download/Minaudacity-Setup.exe"><img src="docs/readme/download.svg" alt="Download for Windows 11" height="52"></a>
+  <a href="https://github.com/minavian/Minaudacity/releases/latest/download/Minaudacity-Setup.exe"><img src="docs/readme/download.svg" alt="Download for Windows 10 and 11" height="52"></a>
   &nbsp;
   <a href="https://minaudacity.minavian.com"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/try-dark.svg"><img src="docs/readme/try-light.svg" alt="Try it in your browser" height="52"></picture></a>
 </p>
@@ -37,7 +37,7 @@
 
 ## Simple mode
 
-Minaudacity is a simpler version of Audacity for Windows 11. It opens with one record button and nothing else. Press it, or drop a sound file in. Everything you need next shows up when you need it.
+Minaudacity is a simpler version of Audacity for Windows 10 and 11. It opens with one record button and nothing else. Press it, or drop a sound file in. Everything you need next shows up when you need it.
 
 <table>
   <tr>
@@ -68,7 +68,7 @@ Minaudacity is a simpler version of Audacity for Windows 11. It opens with one r
 
 It comes in light and dark, in four colors.
 
-New to it? [Is there a simpler version of Audacity?](https://minaudacity.minavian.com/audacity-alternative) puts it next to Audacity, Ocenaudio and Sound Recorder, and [this](https://minaudacity.minavian.com/record-audio) shows how to record audio on Windows 11.
+New to it? [Is there a simpler version of Audacity?](https://minaudacity.minavian.com/audacity-alternative) puts it next to Audacity, Ocenaudio and Sound Recorder, and [this](https://minaudacity.minavian.com/record-audio) shows how to record audio on Windows 10 and 11.
 
 ## Advanced mode
 
@@ -93,9 +93,9 @@ An Audacity you already have stays the way it is, Minaudacity keeps its own sett
 
 ### Good to know
 
-- **System:** Windows 11 on a 64-bit Intel or AMD PC. It isn't tested on ARM.
+- **System:** Windows 11, or Windows 10 version 1809 (late 2018) or newer, on a 64-bit Intel or AMD PC. It isn't tested on ARM.
 - **Recordings and videos from a phone** open by themselves. Windows reads them, and saves M4A too. Only the N editions of Windows need Microsoft's Media Feature Pack or FFmpeg for that.
-- **WebView2** draws the window. Windows 11 normally has it, and if yours doesn't, the installer gets it from Microsoft.
+- **WebView2** draws the window. Windows normally has it, and if yours doesn't, the installer gets it from Microsoft.
 - **Updates:** the app looks for a new version once a day and installs it when you press Update in the menu. You can turn that off in Preferences. Every version is on the [releases page](https://github.com/minavian/Minaudacity/releases).
 
 ## Build it yourself
