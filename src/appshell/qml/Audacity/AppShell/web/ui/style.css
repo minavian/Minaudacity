@@ -807,7 +807,7 @@ input.text::placeholder { color: var(--ink3) }
 .card:hover, .card[aria-checked=true] { color: var(--ink) }
 .picture { position: relative; height: 76px; border-radius: var(--r2); background: var(--hover); overflow: hidden; transition: box-shadow var(--base) }
 .card[aria-checked=true] .picture { box-shadow: inset 0 0 0 1.5px var(--ink) }
-.picture i { position: absolute; top: 22px; height: 32px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 26%, var(--bg, var(--stage))); transition: transform 520ms var(--ease), opacity var(--slow) }
+.picture > i { position: absolute; top: 22px; height: 32px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 26%, var(--bg, var(--stage))); transition: transform 520ms var(--ease), opacity var(--slow) }
 .picture i.new { background: var(--ink); transform: translateY(-46px) }
 .card:is(:hover, [aria-checked=true]) i.new { transform: none; transition-delay: 90ms }
 .card:is(:hover, [aria-checked=true]) i.moves { transform: translateX(var(--dx)) }
@@ -823,6 +823,8 @@ input.text::placeholder { color: var(--ink3) }
 .film.plays canvas { opacity: 0 }
 .film::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow var(--base) }
 .card[aria-checked=true] .film::after { box-shadow: inset 0 0 0 2px var(--ink) }
+.picture.counts { height: 104px; display: grid; place-items: center }
+.counts .time { font-size: 44px }
 .mini { height: 118px; background: var(--g) !important; transition: transform var(--slow) var(--ease), box-shadow var(--base) }
 .mini.light { --g: #fcfcfc; --s: #fcfcfc; --i: #161616; box-shadow: inset 0 0 0 1px var(--line) }
 .mini.dark { --g: #121211; --s: #272724; --i: #f4f4f4; box-shadow: inset 0 0 0 1px var(--line) }

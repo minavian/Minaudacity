@@ -3,7 +3,7 @@ import { icon, button, glide, menu } from './kit.js'
 import { row, switchRow, number, text, path, pick, segments, choices, cards, part, finder, tints } from './form.js'
 import { written } from './keys.js'
 import { DELETE, CLOSE_GAP } from './sheets.js'
-import { startCards } from './previews.js'
+import { startCards, digitCards } from './previews.js'
 
 const PASTE = [{ title: 'Lands on top of other clips', value: 0, picture: 'over' }, { title: 'Pushes other clips', value: 1, picture: 'push' }]
 const PUSH = [{ title: 'Only clips on the same track move', value: 0 }, { title: 'Clips on all tracks move', value: 1 }]
@@ -103,7 +103,7 @@ function look(model) {
     part('', switchRow('Simple mode', () => engine('api')?.simple, v => engine('api').$put('simple', v), { note: 'Only recording and the tracks, the rest waits behind the round button' }),
       switchRow('Animations', () => !engine('api')?.reducedMotion, v => engine('api').$put('reducedMotion', !v), { note: 'Only this switch counts, not the one in Windows' }),
       switchRow('Keep record in view', () => engine('api')?.buttonInView, v => engine('api').$put('buttonInView', v), { note: 'Slide the window partly off the screen and the record button moves to where you still see it', when: () => engine('api')?.simple })),
-    h('div.reveal', { class: () => engine('api')?.reducedMotion ? '' : 'open' }, h('div', part('Start animation', startCards()))),
+    h('div.reveal', { class: () => engine('api')?.reducedMotion ? '' : 'open' }, h('div', part('Start animation', startCards()), part('Number animation', digitCards()))),
     part('Theme', themes(l), row('Color', tints(), { note: 'Recording, the playhead and warnings' }),
       switchRow('Same as Windows', () => l()?.isFollowSystemTheme, v => l().$put('isFollowSystemTheme', v), { when: () => l()?.isFollowSystemThemeAvailable }),
       switchRow('High contrast', () => l()?.highContrastEnabled, v => l().$put('highContrastEnabled', v))),

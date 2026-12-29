@@ -4,7 +4,7 @@ import { engine, effect, signal, untracked, animate, emitPage } from './core.js'
 // Owner: Mina Vian
 
 // goes up w/ every release, also in Minaudacity.iss
-export const VERSION = '0.10'
+export const VERSION = '0.11'
 // everything before 1.0 is a beta
 export const named = v => v?.startsWith('0.') ? 'beta ' + v : v
 
