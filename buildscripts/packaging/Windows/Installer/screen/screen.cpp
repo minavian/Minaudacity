@@ -7,7 +7,7 @@
 // one, so it's one window all the way, see handover.h
 // started by hand while the app is open it asks here what isn't saved yet, and the app goes by itself
 // deleting it is the same window the other way round. the button eats the name from right to left, turns around and leaves "Bye" and a sad face behind.
-// it has the face of the logo on it, and that one gets sad when somebody points at Delete
+// there's a trash can on it instead of a word, and its lid opens when somebody points at it
 // Owner: Mina Vian. GPL-3.0, like the rest
 
 #define WIN32_LEAN_AND_MEAN
@@ -250,8 +250,9 @@ struct Screen {
     Spring pill { 0, 0, 9 }, path { 0, 0, 16 }, long_ { 0, 0, 11 }, onPill { 0, 0, 16 }, onX { 0, 0, 16 };
     // as big as the app 1, the button in the app's place 1, how much of it is seen, and the two answers next to the button
     Spring grow { 0, 0, 9 }, fly { 0, 0, 9 }, seen { 1, 1, 22 }, choice { 0, 0, 9 }, onNo { 0, 0, 16 }, onLater { 0, 0, 16 };
-    // the face on the button when it deletes, how sad it is, and the switch
-    Spring face { 0, 0, 11 }, sad { 0, 0, 13 }, kept { 1, 1, 15 }, sits { PILL, PILL, 10 };
+    // the switch when it deletes, where it sits, and how far the lid of the trash is open and how fast it goes, that one bounces
+    Spring kept { 1, 1, 15 }, sits { PILL, PILL, 10 };
+    float lid = 0, lidV = 0;
     Spring level { FULL, FULL, 5 }, rain { 0, 0, 7 }, number { 0, 0, 12 }, inner { 0, 0, 9 }, digits { 0, 0, 12 };
     std::wstring said, want, says_, where, whereTo;
 
@@ -748,11 +749,13 @@ struct Screen {
         moves |= long_.step(dt);
         onPill.to = overPill == 1 || downPill == 1 || (folder && GetFocus() == folder) ? 1.f : 0; moves |= onPill.step(dt);
         if (bye) {
-            const bool points = (over || down) && (state == READY || state == FAILED);
-            face.to = clock > .45f ? 1.f : 0; sad.to = points || run || title == L"Bye" ? 1.f : 0; kept.to = keeps ? 1.f : 0;
+            const float opens = state == READY && over ? down ? .45f : 1.f : 0;
+            for (int i = 0; i < 4; ++i) { lidV += ((opens - lid) * 300 - lidV * 15) * dt / 4; lid += lidV * dt / 4; }
+            if (std::fabs(lid - opens) < .002f && std::fabs(lidV) < .02f) { lid = opens; lidV = 0; } else moves = true;
+            kept.to = keeps ? 1.f : 0;
             // the answers need its place, so it goes one further down
             sits.to = questions() ? DOWN : PILL; if (pill.x <= 0) sits.jump(sits.to); moves |= sits.step(dt);
-            moves |= face.step(dt); moves |= sad.step(dt); moves |= kept.step(dt);
+            moves |= kept.step(dt);
         }
         choice.to = questions() && clock > 1.05f && !closing ? 1.f : 0; choice.k = choice.to > 0 ? 9.f : 18.f;
         onNo.to = overPill == 2 || downPill == 2 || (no && GetFocus() == no) ? 1.f : 0; onLater.to = overPill == 3 || downPill == 3 || (later && GetFocus() == later) ? 1.f : 0;
@@ -760,7 +763,7 @@ struct Screen {
         onX.to = overShut || downShut ? 1.f : 0; moves |= onX.step(dt);
         hover.to = (over || down) && (stops() || state == DONE) && state != RUNNING && !closing ? (down ? -.6f : 1.f) : 0; moves |= hover.step(dt);
         if (says_ != button() && label.x < .02f) says_ = button();
-        label.to = !run && !closing && !out && clock > .4f && fly.x < .3f && says_ == button() && !comes_() && disc.x > R - 9 && inner.x < .04f && number.x < .04f && level.x > 1 ? 1.f : 0; label.k = run || closing || out ? 34.f : 11.f; moves |= label.step(dt);
+        label.to = !run && !closing && !out && clock > .4f && fly.x < .3f && says_ == button() && !comes_() && disc.x > R - 9 && inner.x < .04f && number.x < .04f && level.x > 1 ? 1.f : 0; label.k = bye && run ? 9.f : run || closing || out ? 34.f : 11.f; moves |= label.step(dt);
 
         // ---- and every stroke of the name knows by itself what it wants to be
         for (Column& c : cols) {
@@ -861,12 +864,14 @@ struct Screen {
             paint(onPastel, hold(inner.x)); bar(X + j * 6 - w / 2, MID - h / 2, w, h);
         }
         if (label.x > .004f && !says_.empty()) {
-            const float size = bye ? 20.f : 22.f;
-            const auto t = text(says_, size, -.022f);
             paint(onPastel, hold(label.x));
-            g->DrawTextLayout({ X - (width(t.Get()) + .022f * size) / 2, Y + (bye ? 41 : 8) - base(t.Get()) }, t.Get(), brush.Get());
+            if (says_ == L"Delete") trash(X, Y, r);
+            else {
+            const float size = 22;
+            const auto t = text(says_, size, -.022f);
+            g->DrawTextLayout({ X - (width(t.Get()) + .022f * size) / 2, Y + 8 - base(t.Get()) }, t.Get(), brush.Get());
+            }
         }
-        if (bye) mood(X, Y, r);
         // running out at the side it's gone at the edge of the window
         if (layer) g->PopLayer();
         g->EndDraw();
@@ -888,32 +893,25 @@ struct Screen {
         to->EndFigure(D2D1_FIGURE_END_OPEN); to->Close();
         g->DrawGeometry(mouth.Get(), brush.Get(), 19 * k, round_());
     }
-    // the logo, dot w dot, and what's left of it when somebody wants to delete it. as big as the button lets it be
-    void mood(float X, float Y, float r)
+    // the trash can, on a grid of 24. all of it is one line, so nothing gets darker where two meet while it fades.
+    // the lid turns around its right end, and falling shut it bounces off the can instead of going into it
+    void trash(float X, float Y, float r)
     {
-        const float a = hold(face.x) * soft((r - 24) / 30), k = .37f * r / R, u = sad.x;
-        if (a < .004f) return;
-        static const D2D1_POINT_2F W_[] = { { 89, 111 }, { 91.3f, 134.4f }, { 96.8f, 150 }, { 108.5f, 150 }, { 120.2f, 150 }, { 118.2f, 100 }, { 128, 100 }, { 137.8f, 100 }, { 135.8f, 150 }, { 147.5f, 150 }, { 159.2f, 150 }, { 164.7f, 134.4f }, { 167, 111 } };
-        const auto at_ = [&](float x, float y) { return D2D1_POINT_2F { X + (x - 128) * k, Y + (y - 128) * k + 13 * -r / R }; };
-        paint(hex(0xffffff), a);
-        const float eye = mix(24, 22, u) * k, in = 7 * u, low = 2 * u;
-        for (float x : { 48 + in, 208 - in }) g->FillEllipse({ at_(x, 128 + low), eye, eye }, brush.Get());
-        // both mouths have the same number of points, so one bends into the other
-        ComPtr<ID2D1PathGeometry> mouth;
+        const float k = 2.5f * r / R, open = std::fabs(lid), a = open * .4f, c = std::cos(a), n = std::sin(a);
+        const auto can = [&](float x, float y) { return D2D1_POINT_2F { X + (x - 12) * k, Y + (y - 12.4f) * k }; };
+        const auto top = [&](float x, float y) { x -= 19.4f; y -= 6.6f; return can(19.4f + x * c - y * n, 6.6f + x * n + y * c - open * 1.1f); };
+        ComPtr<ID2D1PathGeometry> all;
         ComPtr<ID2D1GeometrySink> to;
-        factory->CreatePathGeometry(&mouth); mouth->Open(&to);
-        constexpr int N = 12;
-        for (int i = 0; i <= 4 * N; ++i) {
-            const int part = std::min(3, i / N);
-            const float t = float(i - part * N) / N, v = 1 - t, all = i / (4.f * N);
-            const auto* p = W_ + part * 3;
-            const float x = v * v * v * p[0].x + 3 * v * v * t * p[1].x + 3 * v * t * t * p[2].x + t * t * t * p[3].x, y = v * v * v * p[0].y + 3 * v * v * t * p[1].y + 3 * v * t * t * p[2].y + t * t * t * p[3].y;
-            const float e = all * 3.14159265f;
-            const D2D1_POINT_2F q = at_(mix(x, 128 - 33 * std::cos(e), u), mix(y, 154 - 34 * std::sin(e), u));
-            if (i) to->AddLine(q); else to->BeginFigure(q, D2D1_FIGURE_BEGIN_HOLLOW);
-        }
-        to->EndFigure(D2D1_FIGURE_END_OPEN); to->Close();
-        g->DrawGeometry(mouth.Get(), brush.Get(), 19 * k, round_());
+        factory->CreatePathGeometry(&all); all->Open(&to);
+        const auto from = [&](D2D1_POINT_2F p) { to->BeginFigure(p, D2D1_FIGURE_BEGIN_HOLLOW); };
+        const auto ends_ = [&] { to->EndFigure(D2D1_FIGURE_END_OPEN); };
+        from(can(6.3f, 6.6f)); to->AddLine(can(7, 18.1f)); to->AddBezier({ can(7.1f, 19.6f), can(8, 20.4f), can(9.4f, 20.4f) });
+        to->AddLine(can(14.6f, 20.4f)); to->AddBezier({ can(16, 20.4f), can(16.9f, 19.6f), can(17, 18.1f) }); to->AddLine(can(17.7f, 6.6f)); ends_();
+        for (float x : { 10.1f, 13.9f }) { from(can(x, 10.8f)); to->AddLine(can(x, 16.3f)); ends_(); }
+        from(top(4.6f, 6.6f)); to->AddLine(top(19.4f, 6.6f)); ends_();
+        from(top(9, 6.6f)); to->AddLine(top(9, 5.6f)); to->AddBezier({ top(9, 4.4f), top(9.7f, 3.8f), top(10.8f, 3.8f) }); to->AddLine(top(13.2f, 3.8f)); to->AddBezier({ top(14.3f, 3.8f), top(15, 4.4f), top(15, 5.6f) }); to->AddLine(top(15, 6.6f)); ends_();
+        to->Close();
+        g->DrawGeometry(all.Get(), brush.Get(), 1.5f * k, round_());
     }
     ComPtr<ID2D1PathGeometry> sheet;
     ComPtr<ID2D1StrokeStyle> ends;
