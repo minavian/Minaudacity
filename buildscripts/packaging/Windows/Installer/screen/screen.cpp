@@ -711,7 +711,7 @@ struct Screen {
         number.to = pours && in_ > 1.1f ? 1.f : 0; moves |= number.step(dt);
         inner.to = glass && run && !pours && level.x > 1 && number.x < .04f ? 1.f : 0; moves |= inner.step(dt);
         // nothing left of the name, so it turns around and says bye
-        if (bye && there && ended_) { go(DONE); title = L"Bye"; spell(true); tell(keeps ? L"Minaudacity is gone. Your sound files are still there." : L"Minaudacity and its settings are gone. Your sound files are still there."); return true; }
+        if (bye && there && ended_) { if (folder && GetFocus() == folder) SetFocus(key); go(DONE); title = L"Bye"; spell(true); tell(keeps ? L"Minaudacity is gone. Your sound files are still there." : L"Minaudacity and its settings are gone. Your sound files are still there."); return true; }
         const bool returns = bye && state == DONE && place.x < CX - 4;
         if (there && ended_ && (!glass || (level.x > 1.08f && in_ > 1.4f))) { go(DONE); if (!now) tell(L"It’s in. You’ll find it in the Start menu too."); }
         // nobody has to press it
@@ -1168,7 +1168,14 @@ struct Screen {
         hwnd = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_APPWINDOW, c.lpszClassName, L"Minaudacity", WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN, middle.x, middle.y, 10, 10, nullptr, nullptr, me, this);
         if (!hwnd) return false;
         // real buttons nobody sees, for the keyboard and for whoever has the screen read to them
-        const auto make = [&](const std::wstring& t, int id, bool there) { return CreateWindowExW(0, L"BUTTON", t.c_str(), WS_CHILD | WS_TABSTOP | (there ? WS_VISIBLE : 0) | (id == IDOK ? BS_DEFPUSHBUTTON : 0), 0, 0, 1, 1, hwnd, reinterpret_cast<HMENU>(UINT_PTR(id)), me, nullptr); };
+        // they are one pixel in the middle of what is drawn, for keys and screen readers. the pointer has to go through, on that pixel
+        // the window thought it had left
+        static WNDPROC plain = nullptr;
+        const auto make = [&](const std::wstring& t, int id, bool there) {
+            const HWND b = CreateWindowExW(0, L"BUTTON", t.c_str(), WS_CHILD | WS_TABSTOP | (there ? WS_VISIBLE : 0) | (id == IDOK ? BS_DEFPUSHBUTTON : 0), 0, 0, 1, 1, hwnd, reinterpret_cast<HMENU>(UINT_PTR(id)), me, nullptr);
+            plain = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(b, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(+[](HWND h, UINT m, WPARAM w, LPARAM l) -> LRESULT { return m == WM_NCHITTEST ? HTTRANSPARENT : CallWindowProcW(plain, h, m, w, l); })));
+            return b;
+        };
         key = make(L"", IDOK, true);
         if (!update) folder = make(L"Folder, " + app, 11, true);
         if (update || bye) { no = make(NO, 12, false); later = make(LATER, 13, false); }
