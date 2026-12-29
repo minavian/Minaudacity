@@ -6,7 +6,7 @@
 // the app's window, as big and w/ the button in the same place, and shrinks from there. in the end it grows into the window of the new
 // one, so it's one window all the way, see handover.h
 // started by hand while the app is open it asks here what isn't saved yet, and the app goes by itself
-// deleting it is the same window the other way round. the button eats the name from right to left, turns around and leaves "Bye." behind.
+// deleting it is the same window the other way round. the button eats the name from right to left, turns around and leaves "Bye" and a sad face behind.
 // it has the face of the logo on it, and that one gets sad when somebody points at Delete
 // Owner: Mina Vian. GPL-3.0, like the rest
 
@@ -252,7 +252,6 @@ struct Screen {
     Spring grow { 0, 0, 9 }, fly { 0, 0, 9 }, seen { 1, 1, 22 }, choice { 0, 0, 9 }, onNo { 0, 0, 16 }, onLater { 0, 0, 16 };
     // the face on the button when it deletes, how sad it is, and the switch
     Spring face { 0, 0, 11 }, sad { 0, 0, 13 }, kept { 1, 1, 15 }, sits { PILL, PILL, 10 };
-    float sadAt = -1;
     Spring level { FULL, FULL, 5 }, rain { 0, 0, 7 }, number { 0, 0, 12 }, inner { 0, 0, 9 }, digits { 0, 0, 12 };
     std::wstring said, want, says_, where, whereTo;
 
@@ -420,6 +419,7 @@ struct Screen {
         g->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         g->SetTarget(word.Get()); g->BeginDraw(); g->Clear(D2D1::ColorF(0, 0)); g->SetTransform(D2D1::Matrix3x2F::Scale(s, s));
         paint(ink); g->DrawTextLayout({ X0, MID + SIZE * .727f / 2 - base(name.Get()) }, name.Get(), brush.Get());
+        if (title == L"Bye") sigh(X0 + wide, MID + SIZE * .727f / 2);
         if (FAILED(g->EndDraw())) return false;
         g->SetTarget(nullptr);
         D2D1_MAPPED_RECT m;
@@ -710,7 +710,7 @@ struct Screen {
         number.to = pours && in_ > 1.1f ? 1.f : 0; moves |= number.step(dt);
         inner.to = glass && run && !pours && level.x > 1 && number.x < .04f ? 1.f : 0; moves |= inner.step(dt);
         // nothing left of the name, so it turns around and says bye
-        if (bye && there && ended_) { go(DONE); title = L"Bye."; spell(true); tell(keeps ? L"Minaudacity is gone. Your sound files are still there." : L"Minaudacity and its settings are gone. Your sound files are still there."); return true; }
+        if (bye && there && ended_) { go(DONE); title = L"Bye"; spell(true); tell(keeps ? L"Minaudacity is gone. Your sound files are still there." : L"Minaudacity and its settings are gone. Your sound files are still there."); return true; }
         const bool returns = bye && state == DONE && place.x < CX - 4;
         if (there && ended_ && (!glass || (level.x > 1.08f && in_ > 1.4f))) { go(DONE); if (!now) tell(L"It’s in. You’ll find it in the Start menu too."); }
         // nobody has to press it
@@ -749,13 +749,10 @@ struct Screen {
         onPill.to = overPill == 1 || downPill == 1 || (folder && GetFocus() == folder) ? 1.f : 0; moves |= onPill.step(dt);
         if (bye) {
             const bool points = (over || down) && (state == READY || state == FAILED);
-            face.to = clock > .45f ? 1.f : 0; sad.to = points || run || title == L"Bye." ? 1.f : 0; kept.to = keeps ? 1.f : 0;
+            face.to = clock > .45f ? 1.f : 0; sad.to = points || run || title == L"Bye" ? 1.f : 0; kept.to = keeps ? 1.f : 0;
             // the answers need its place, so it goes one further down
             sits.to = questions() ? DOWN : PILL; if (pill.x <= 0) sits.jump(sits.to); moves |= sits.step(dt);
             moves |= face.step(dt); moves |= sad.step(dt); moves |= kept.step(dt);
-            // a tear, but only when it had some time to get sad
-            if (sad.to < 1 || run || returns) sadAt = -1; else if (sadAt < 0) sadAt = clock;
-            moves |= sadAt >= 0 && !still;
         }
         choice.to = questions() && clock > 1.05f && !closing ? 1.f : 0; choice.k = choice.to > 0 ? 9.f : 18.f;
         onNo.to = overPill == 2 || downPill == 2 || (no && GetFocus() == no) ? 1.f : 0; onLater.to = overPill == 3 || downPill == 3 || (later && GetFocus() == later) ? 1.f : 0;
@@ -875,6 +872,22 @@ struct Screen {
         g->EndDraw();
         g->SetTarget(nullptr);
     }
+    // the face next to the word, the same strokes as the ones next to thank you on the website's button, only sad, and smaller,
+    // next to letters this thin it was louder than the word.
+    // it's part of the word, so it comes out of the sound like the letters
+    void sigh(float x, float y)
+    {
+        const float k = SIZE * .0062f;
+        const auto at_ = [&](float a, float b) { return D2D1_POINT_2F { x + .29f * SIZE + (a - 24) * k, y - .27f * SIZE + (b - 126) * k }; };
+        for (float e : { 48.f, 208.f }) g->FillEllipse({ at_(e, 128), 24 * k, 24 * k }, brush.Get());
+        ComPtr<ID2D1PathGeometry> mouth;
+        ComPtr<ID2D1GeometrySink> to;
+        factory->CreatePathGeometry(&mouth); mouth->Open(&to);
+        to->BeginFigure(at_(93, 152), D2D1_FIGURE_BEGIN_HOLLOW);
+        to->AddBezier({ at_(98, 104), at_(158, 104), at_(163, 152) });
+        to->EndFigure(D2D1_FIGURE_END_OPEN); to->Close();
+        g->DrawGeometry(mouth.Get(), brush.Get(), 19 * k, round_());
+    }
     // the logo, dot w dot, and what's left of it when somebody wants to delete it. as big as the button lets it be
     void mood(float X, float Y, float r)
     {
@@ -901,21 +914,6 @@ struct Screen {
         }
         to->EndFigure(D2D1_FIGURE_END_OPEN); to->Close();
         g->DrawGeometry(mouth.Get(), brush.Get(), 19 * k, round_());
-        // one tear, every now and then
-        const float w = sadAt < 0 || still ? -1 : std::fmod(clock - sadAt + 2.4f, 3.2f);
-        if (w >= 0 && clock - sadAt > .8f && w < 1.5f) {
-            const float p = w / 1.5f, size = mix(3, 9, soft(p * 2.6f)) * k * 1.15f, fall = p * p * 74;
-            const D2D1_POINT_2F c = at_(48 + in - 4, 128 + 27 + fall);
-            paint(hex(0xffffff), a * soft(p * 6) * soft((1 - p) * 3.2f));
-            ComPtr<ID2D1PathGeometry> tear;
-            to.Reset(); factory->CreatePathGeometry(&tear); tear->Open(&to);
-            to->BeginFigure({ c.x, c.y - size * 2.1f }, D2D1_FIGURE_BEGIN_FILLED);
-            to->AddBezier({ { c.x + size * .35f, c.y - size }, { c.x + size, c.y - size * .55f }, { c.x + size, c.y } });
-            to->AddArc({ { c.x - size, c.y }, { size, size }, 0, D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_ARC_SIZE_LARGE });
-            to->AddBezier({ { c.x - size, c.y - size * .55f }, { c.x - size * .35f, c.y - size }, { c.x, c.y - size * 2.1f } });
-            to->EndFigure(D2D1_FIGURE_END_CLOSED); to->Close();
-            g->FillGeometry(tear.Get(), brush.Get());
-        }
     }
     ComPtr<ID2D1PathGeometry> sheet;
     ComPtr<ID2D1StrokeStyle> ends;
