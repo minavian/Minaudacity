@@ -46,6 +46,8 @@ OutputBaseFilename=Minaudacity-Setup
 [Files]
 ; first, so it's there right away
 Source: "{#Root}\build\installer\screen.dll"; Flags: dontcopy
+; the same window says bye when it gets deleted
+Source: "{#Root}\build\installer\screen.dll"; DestDir: "{app}"; DestName: "uninstall.dll"; Flags: ignoreversion
 ; icuuc is windows' own, opengl32sw is a slow stand-in nobody needs next to direct3d
 Source: "{#Files}\*"; DestDir: "{app}"; Excludes: "*-open.exe,*-open.dll,*.pdb,icuuc.dll,opengl32sw.dll"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
 ; what the build doesn't put there by itself
@@ -55,6 +57,10 @@ Source: "licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesub
 ; what an older version had and this one doesn't
 Type: filesandordirs; Name: "{app}\bin"; Check: Ours
 Type: filesandordirs; Name: "{app}\qml"; Check: Ours
+
+[UninstallDelete]
+; old ones that stepped aside while the app was open
+Type: files; Name: "{app}\bin\Minaudacity4.*.bak"
 
 [Icons]
 Name: "{autoprograms}\Minaudacity"; Filename: "{app}\bin\{#Exe}"
@@ -177,11 +183,22 @@ begin
   Result := (Screen = 0) or (IsWindow(Screen) <> 0);
 end;
 
+{ what windows' list of apps starts, the plain /SILENT one next to it stays as it is }
+procedure SayBye;
+var
+  Key: String;
+begin
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7B0C6B1E-5B0E-4C55-9B1F-3D6A4E0C9A21}_is1';
+  if RegValueExists(HKCU, Key, 'UninstallString') then
+    RegWriteStringValue(HKCU, Key, 'UninstallString', '"' + ExpandConstant('{uninstallexe}') + '" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /bye=1');
+end;
+
 procedure CurStepChanged(Step: TSetupStep);
 var
   Code: Integer;
   Part: String;
 begin
+  if Step = ssPostInstall then SayBye;
   if (Step <> ssPostInstall) or not Lacking then Exit;
   Tell(0, 2);
   Part := ExpandConstant('{tmp}\webview2.exe');
@@ -202,4 +219,71 @@ procedure CurPageChanged(Page: Integer);
 begin
   { nothing to choose, so nothing to sum up }
   if Page = wpReady then WizardForm.ReadyMemo.Visible := False;
+end;
+
+{ ---- deleting it. windows starts the uninstaller silent and w/ /bye, see SayBye, so inno setup shows nothing itself and works behind this
+  window. it lies in the temp folder meanwhile, so its file can go too }
+var
+  Worked: Boolean;
+
+function ShowBye(Uninstaller, App: String): Longint;
+  external 'ShowBye@{tmp}\bye.dll stdcall uninstallonly delayload';
+function ByeToAll: Integer;
+  external 'ByeToAll@{tmp}\bye.dll stdcall uninstallonly delayload';
+procedure EndBye(Worked: Integer);
+  external 'EndBye@{tmp}\bye.dll stdcall uninstallonly delayload';
+
+function InitializeUninstall: Boolean;
+begin
+  Result := True;
+  if ExpandConstant('{param:bye|0}') <> '1' then Exit;
+  Screen := -1;
+  try
+    if FileCopy(ExpandConstant('{app}\uninstall.dll'), ExpandConstant('{tmp}\bye.dll'), False) then
+      Screen := ShowBye(ExpandConstant('{uninstallexe}'), ExpandConstant('{app}'));
+  except
+    Log(GetExceptionMessage);
+  end;
+  if Screen <> -1 then
+    Result := Screen <> 0
+  else
+  begin
+    Screen := 0;
+    Result := MsgBox('Delete Minaudacity from this PC? Your settings stay.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+  end;
+end;
+
+{ the browser part lets go of its folder a moment after the app is closed }
+procedure Drop(Folder: String);
+var
+  I: Integer;
+begin
+  for I := 1 to 12 do
+  begin
+    if not DirExists(Folder) or DelTree(Folder, True, True, True) then Exit;
+    Sleep(250);
+  end;
+end;
+
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+begin
+  if Step = usUninstall then Tell(300, 0);
+  if Step = usDone then Worked := True;
+  if (Step <> usPostUninstall) or (Screen = 0) then Exit;
+  Tell(900, 0);
+  if ByeToAll <> 1 then Exit;
+  { only the app's own folders, others can lie next to them }
+  Drop(ExpandConstant('{localappdata}\Minaudacity\Minaudacity'));
+  Drop(ExpandConstant('{userappdata}\Minaudacity\Minaudacity'));
+  DeleteFile(ExpandConstant('{userappdata}\Minaudacity\Minaudacity.ini'));
+  RemoveDir(ExpandConstant('{localappdata}\Minaudacity'));
+  RemoveDir(ExpandConstant('{userappdata}\Minaudacity'));
+end;
+
+{ everything is gone by now, the last words stay till somebody closes them }
+procedure DeinitializeUninstall;
+begin
+  if Screen = 0 then Exit;
+  EndBye(Ord(Worked));
+  UnloadDLL(ExpandConstant('{tmp}\bye.dll'));
 end;

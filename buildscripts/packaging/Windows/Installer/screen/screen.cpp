@@ -6,6 +6,8 @@
 // the app's window, as big and w/ the button in the same place, and shrinks from there. in the end it grows into the window of the new
 // one, so it's one window all the way, see handover.h
 // started by hand while the app is open it asks here what isn't saved yet, and the app goes by itself
+// deleting it is the same window the other way round. the button eats the name from right to left, turns around and leaves "Bye." behind.
+// it has the face of the logo on it, and that one gets sad when somebody points at Delete
 // Owner: Mina Vian. GPL-3.0, like the rest
 
 #define WIN32_LEAN_AND_MEAN
@@ -38,11 +40,13 @@ namespace {
 constexpr float W = 760, H = 412, EDGE = 48;            // the window, and the room around it for its shadow
 constexpr float X0 = 52, MID = 184, SIZE = 104;         // the name
 constexpr float CX = 628, R = 76, SMALL = 17;           // the button, and how small it gets while it records
-constexpr float PILL = 324, LEGAL = 374;                 // the folder, and the small print
+constexpr float PILL = 324, LEGAL = 374, DOWN = 368;     // the folder, the small print, and the switch when there is a question over it
 constexpr float LOUD = 132, TAIL = 96;                  // how high the sound goes, and how long it takes behind the button until it's a letter
 constexpr float SLIT = .16f;                            // up to here a stroke is still the letter, only the gaps open
 constexpr UINT TOLD = WM_APP + 1;                       // the setup says how far it is
 constexpr UINT TAKES = WM_APP + 2;                      // the app or the first window of the new one said where it is
+constexpr UINT GONE = WM_APP + 3;                       // the uninstaller is done, 0 when it didn't work
+constexpr float LEFT = X0 - 14, MOUTHFUL = 118;         // where the button turns around when it deletes, and from how far away it pulls the sound in
 constexpr float FULL = 1.12f;                           // the glass, a bit over the edge
 constexpr float ROOM = 76, ROUND = 36;                  // the app's window, its shadow and corners
 enum Part { FILES, FILES_FIRST, LOADING, SETTING, OFFLINE, REFUSED };
@@ -130,6 +134,23 @@ HWND appWindow(const std::wstring& exe, HWND but)
     return look.found;
 }
 
+// a recording that never got a name, it lies w/ the settings. the one that is open in the app right now gets asked about anyway
+bool unnamed()
+{
+    wchar_t in[MAX_PATH] = L"";
+    ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\Minaudacity\\Minaudacity\\SessionData\\", in, MAX_PATH);
+    WIN32_FIND_DATAW d;
+    const HANDLE h = FindFirstFileW((std::wstring(in) + L"*.aup4unsaved").c_str(), &d);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    bool any = false;
+    do {
+        const HANDLE f = CreateFileW((std::wstring(in) + d.cFileName).c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (f != INVALID_HANDLE_VALUE) { any = true; CloseHandle(f); }
+    } while (!any && FindNextFileW(h, &d));
+    FindClose(h);
+    return any;
+}
+
 // where it goes. always a folder of its own, what's in {app}\bin gets replaced by an update
 bool ours(const std::wstring& f) { return GetFileAttributesW((f + L"\\bin\\Minaudacity4.exe").c_str()) != INVALID_FILE_ATTRIBUTES; }
 bool taken(const std::wstring& f)
@@ -182,7 +203,11 @@ struct Column { int i; float x; std::vector<Run> runs; float ink = 0, near_ = 0,
 enum State { READY, RUNNING, DONE, FAILED, OPENING, GROWING, UNDER, CLOSING };
 
 struct Screen {
-    std::wstring setup, app;
+    std::wstring setup, app, title = L"Minaudacity";
+    // deleting it, and whether the settings stay
+    bool bye = false, keeps = true, unsaved = false, deletes = false;
+    HANDLE word_ = nullptr;
+    bool* all = nullptr;
     bool update = false, now = false, dark = true, still = false, film = false, shown = false, over = false, overShut = false, down = false, downShut = false, drag = false, quit = false;
     // hidden till the app says where it is. wants is when somebody pressed, sent when the app knows that it should go
     bool hidden = false, wants = false, asks = false, sent = false, covers = false, tells = false, pale = false, gone = false;
@@ -225,6 +250,9 @@ struct Screen {
     Spring pill { 0, 0, 9 }, path { 0, 0, 16 }, long_ { 0, 0, 11 }, onPill { 0, 0, 16 }, onX { 0, 0, 16 };
     // as big as the app 1, the button in the app's place 1, how much of it is seen, and the two answers next to the button
     Spring grow { 0, 0, 9 }, fly { 0, 0, 9 }, seen { 1, 1, 22 }, choice { 0, 0, 9 }, onNo { 0, 0, 16 }, onLater { 0, 0, 16 };
+    // the face on the button when it deletes, how sad it is, and the switch
+    Spring face { 0, 0, 11 }, sad { 0, 0, 13 }, kept { 1, 1, 15 }, sits { PILL, PILL, 10 };
+    float sadAt = -1;
     Spring level { FULL, FULL, 5 }, rain { 0, 0, 7 }, number { 0, 0, 12 }, inner { 0, 0, 9 }, digits { 0, 0, 12 };
     std::wstring said, want, says_, where, whereTo;
 
@@ -376,14 +404,18 @@ struct Screen {
         s = scale; cardW = int(std::round(W * s)); cardH = int(std::round(H * s));
         if (film && !wideW) { ox = oy = int(std::ceil(EDGE * s)); wideW = cardW + 2 * ox; wideH = cardH + 2 * oy; }
         P = std::max(4, int(std::round(SIZE * s / 28))); S = P - 2 * std::max(1, int(std::round(P * .17f)));
+        return surface() && spell();
+    }
+    // another word is a new one, it comes out of nothing. the same word again keeps what it was doing
+    bool spell(bool fresh = false)
+    {
         const auto kind = D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED);
         const D2D1_SIZE_U size { UINT32(cardW), UINT32(cardH) };
-        if (!surface()) return false;
         ComPtr<ID2D1Bitmap1> copy;
         word.Reset();
         if (FAILED(g->CreateBitmap(size, nullptr, 0, D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, kind), &word))) return false;
         if (FAILED(g->CreateBitmap(size, nullptr, 0, D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW, kind), &copy))) return false;
-        const auto name = text(L"Minaudacity", SIZE, -.055f, true);
+        const auto name = text(title, SIZE, -.055f, true);
         wide = width(name.Get()) + .055f * SIZE;
         g->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         g->SetTarget(word.Get()); g->BeginDraw(); g->Clear(D2D1::ColorF(0, 0)); g->SetTransform(D2D1::Matrix3x2F::Scale(s, s));
@@ -410,7 +442,7 @@ struct Screen {
             c.loud = std::max(.12f, VOICE[size_t(n * (4 / s) * P / 4 / 4.f) % sizeof VOICE] / 100.f);
             c.v.k = 12; c.amp.k = 15; c.seen.k = 18;
             c.v.jump(1); c.amp.jump(0); c.seen.jump(0);
-            if (!old.empty()) { const Column& o = old[std::min(old.size() - 1, n * old.size() / std::max<size_t>(1, size_t((CX - X0) * s / P)))]; c.v = o.v; c.amp = o.amp; c.seen = o.seen; }
+            if (!old.empty() && !fresh) { const Column& o = old[std::min(old.size() - 1, n * old.size() / std::max<size_t>(1, size_t((CX - X0) * s / P)))]; c.v = o.v; c.amp = o.amp; c.seen = o.seen; }
             cols.push_back(std::move(c));
         }
         copy->Unmap();
@@ -429,9 +461,13 @@ struct Screen {
     bool leaves() const { return state >= GROWING; }
     // from the app, everything is decided there and it goes on in a moment
     bool comes_() const { return from && state == READY && !asks; }
-    std::wstring greeting() const { return from ? L"Updating" : L"Record, cut and export sound."; }
+    std::wstring greeting() const
+    {
+        if (bye) return keeps ? L"Delete it from this PC?" : unsaved ? L"Your settings and unsaved recordings go too, for good." : L"Your settings go too, for good.";
+        return from ? L"Updating" : L"Record, cut and export sound.";
+    }
     bool questions() const { return asks && (state == READY || state == FAILED); }
-    std::wstring button() const { return state == DONE || state == OPENING ? L"Open" : questions() ? L"Save" : state == FAILED ? L"Again" : update ? L"Update" : L"Install"; }
+    std::wstring button() const { return bye && (state == DONE || (state == FAILED && deletes)) ? L"Close" : bye && state != FAILED && !questions() ? L"Delete" : state == DONE || state == OPENING ? L"Open" : questions() ? L"Save" : state == FAILED ? L"Again" : update ? L"Update" : L"Install"; }
     void tell(const std::wstring& t) { want = t; if (key) SetWindowTextW(key, (button() + L" Minaudacity. " + t).c_str()); }
     bool busy() const
     {
@@ -440,7 +476,13 @@ struct Screen {
         return GetLastError() == ERROR_SHARING_VIOLATION;
     }
     void go(State to) { state = to; since = clock; }
-    void place_(const std::wstring& f) { app = f; whereTo = brief(f); if (folder) SetWindowTextW(folder, (L"Folder, " + f).c_str()); }
+    void place_(const std::wstring& f)
+    {
+        app = f;
+        if (bye) { whereTo = unsaved ? L"Keep my settings and unsaved recordings" : L"Keep my settings"; if (folder) SetWindowTextW(folder, (whereTo + (keeps ? L", on" : L", off")).c_str()); return; }
+        whereTo = brief(f); if (folder) SetWindowTextW(folder, (L"Folder, " + f).c_str());
+    }
+    void flip() { if (state != READY) return; keeps = !keeps; place_(app); if (!asks) tell(greeting()); }
     void pick()
     {
         if (update || (state != READY && state != FAILED)) return;
@@ -463,10 +505,11 @@ struct Screen {
     }
     // ---- the app that is still open. a new one says what isn't saved there, so it's asked here and nobody has to go there.
     // one that doesn't know that yet, or has something open itself, comes to the front and asks by itself
+    std::wstring doing() const { return bye ? L"deleting?" : L"updating?"; }
     static float tick() { static const ULONGLONG t0 = GetTickCount64(); return (GetTickCount64() - t0) / 1000.f; }
     void watch()
     {
-        if (film || !update || hidden || covers || process || ended_ || (state != READY && state != RUNNING && state != FAILED)) return;
+        if (film || !(update || bye) || hidden || covers || process || deletes || ended_ || (state != READY && state != RUNNING && state != FAILED)) return;
         const HWND w = appWindow(app + L"\\bin\\Minaudacity4.exe", from);
         if (w != open_ || (sent && tick() - sentAt > 12)) { open_ = w; sent = false; how = 0; knocked = -1; }
         const LRESULT was = how;
@@ -474,7 +517,7 @@ struct Screen {
         const bool talks = open_ && !sent && (how & handover::KNOWS) && !(how & handover::BUSY), q = talks && (how & handover::UNSAVED);
         if (q != asks || (q && (was ^ how) & handover::RECORDS)) {
             asks = q;
-            if (asks) tell(how & handover::RECORDS ? L"It’s still recording. Stop and save before updating?" : L"Save before updating?");
+            if (asks) tell((how & handover::RECORDS ? L"It’s still recording. Stop and save before " : L"Save before ") + doing());
             else if (!sent) tell(greeting());
             for (HWND h : { no, later }) ShowWindow(h, asks ? SW_SHOWNA : SW_HIDE);
         }
@@ -496,7 +539,7 @@ struct Screen {
             if (knocked >= 0) SetForegroundWindow(hwnd);
             run();
         }
-        if (state == RUNNING && !process && !busy()) begin();
+        if (state == RUNNING && !process && !deletes && !busy()) begin();
     }
     // one that has no name yet gets it here
     bool named(std::wstring& path)
@@ -518,11 +561,11 @@ struct Screen {
         std::wstring path;
         if (save && (how & handover::NAMELESS) && !named(path)) return;
         if (!open_ || !wish(open_, hwnd, save ? handover::SAVE : handover::FORGET, path)) return watch();
-        asks = false; sent = wants = now = true; sentAt = tick();
+        asks = false; sent = wants = true; now = !bye; sentAt = tick();
         for (HWND h : { no, later }) ShowWindow(h, SW_HIDE);
         run();
     }
-    void stays() { sent = wants = false; asks = true; go(READY); tell(L"That didn’t get saved, so nothing was changed. Save before updating?"); for (HWND h : { no, later }) ShowWindow(h, SW_SHOWNA); }
+    void stays() { sent = wants = false; asks = true; go(READY); tell(L"That didn’t get saved, so nothing was changed. Save before " + doing()); for (HWND h : { no, later }) ShowWindow(h, SW_SHOWNA); }
 
     // the button starts to record, the setup itself starts once the app is gone
     void run()
@@ -530,12 +573,14 @@ struct Screen {
         if (!process && !ended_) { told = came = 0; phase = FILES; glass = false; first = begun = -1; }
         far_.jump(0);
         go(RUNNING);
-        tell(update ? L"Updating" : L"Installing");
+        tell(bye ? L"Deleting" : update ? L"Updating" : L"Installing");
     }
     void begin()
     {
         told = came = 0; phase = FILES; ended_ = glass = false; first = -1; begun = clock;
         if (film) return;
+        // this is the uninstaller already, it waits for the word and does it behind this window
+        if (bye) { ended_ = false; deletes = true; if (all) *all = !keeps; SetEvent(word_); return; }
         std::wstring line = L"\"" + setup + L"\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=\"" + app + L"\" /screen=" + std::to_wstring(reinterpret_cast<UINT_PTR>(hwnd));
         STARTUPINFOW si { sizeof si };
         PROCESS_INFORMATION pi {};
@@ -545,13 +590,14 @@ struct Screen {
     }
     void press()
     {
-        if (state == DONE) return launch();
-        if ((state != READY && state != FAILED) || clock < .5f) return;
+        if (bye ? state == DONE || (state == FAILED && deletes) : state == DONE) return bye ? go(CLOSING) : launch();
+        // nobody should delete it w/ the return key they still had down
+        if ((state != READY && state != FAILED) || clock < (bye ? 1.1f : .5f)) return;
         if (asks) return answer(true);
-        if (film || !update) { run(); return begin(); }
+        if (film || !(update || bye)) { run(); return begin(); }
         // the app was open, so it opens again by itself
         wants = true;
-        now = now || appWindow(app + L"\\bin\\Minaudacity4.exe", from);
+        if (!bye) now = now || appWindow(app + L"\\bin\\Minaudacity4.exe", from);
         watch();
     }
 
@@ -651,10 +697,10 @@ struct Screen {
         far_.k = (ended_ || phase >= LOADING) && t > 3 ? 6.5f : 3.2f;
         bool moves = far_.step(dt);
         const bool gone = run && t > .8f;
-        place.to = run ? mix(X0 + SMALL, CX, far_.x) : CX;
-        place.k = gone && t > 1.7f ? 16.f : 7.f;
+        place.to = run ? bye ? mix(CX, LEFT, far_.x) : mix(X0 + SMALL, CX, far_.x) : CX;
+        place.k = gone && t > 1.7f ? 16.f : bye && state == DONE ? 4.6f : 7.f;
         moves |= place.step(dt);
-        const bool there = run && far_.x > .999f && std::fabs(place.x - CX) < 1;
+        const bool there = run && (bye ? far_.x > .992f && place.x - LEFT < 7 : far_.x > .999f && std::fabs(place.x - CX) < 1);
         // ---- the glass. it empties, fills up w/ what comes in, and is the button again
         if (there && phase >= LOADING && !glass) { glass = true; poured = clock; }
         const float in_ = clock - poured;
@@ -663,6 +709,9 @@ struct Screen {
         rain.to = pours && in_ > .7f ? 1.f : 0; rain.k = rain.to > 0 ? 5.f : 10.f; moves |= rain.step(dt);
         number.to = pours && in_ > 1.1f ? 1.f : 0; moves |= number.step(dt);
         inner.to = glass && run && !pours && level.x > 1 && number.x < .04f ? 1.f : 0; moves |= inner.step(dt);
+        // nothing left of the name, so it turns around and says bye
+        if (bye && there && ended_) { go(DONE); title = L"Bye."; spell(true); tell(keeps ? L"Minaudacity is gone. Your sound files are still there." : L"Minaudacity and its settings are gone. Your sound files are still there."); return true; }
+        const bool returns = bye && state == DONE && place.x < CX - 4;
         if (there && ended_ && (!glass || (level.x > 1.08f && in_ > 1.4f))) { go(DONE); if (!now) tell(L"It’s in. You’ll find it in the Start menu too."); }
         // nobody has to press it
         if (now && state == READY && !wants && !asks && clock > 1.6f) press();
@@ -681,7 +730,7 @@ struct Screen {
         const bool same = std::fabs(1 - grow.x) * (appAt.right - appAt.left) * s < 2.5f;
         if (out && same) { grow.jump(1); fly.jump(1); go(UNDER); tells = true; return true; }
 
-        disc.to = closing && opened() <= 0 ? 0 : run && !glass ? SMALL : R;
+        disc.to = closing && opened() <= 0 ? 0 : (run && !glass) || returns ? SMALL : R;
         disc.k = run ? (glass ? 9.f : 7.5f) : closing ? 18.f : state == DONE ? 9.f : 14.f;
         moves |= disc.step(dt);
         card.to = closing ? 0 : from || clock > .2f ? 1.f : 0;
@@ -693,11 +742,21 @@ struct Screen {
         legal.to = clock > 1.18f && !closing && !out ? 1.f : 0; legal.k = closing || out ? 18.f : 8.f; moves |= legal.step(dt);
         shut.to = clock > 1.3f && !closing && stops() && !comes_() ? 1.f : 0; moves |= shut.step(dt);
         // ---- the folder, as wide as its words
-        pill.to = !update && clock > 1.05f && (state == READY || state == FAILED) ? 1.f : 0; pill.k = pill.to > 0 ? 9.f : 18.f; moves |= pill.step(dt);
+        pill.to = !update && clock > 1.05f && (state == READY || (state == FAILED && !deletes)) ? 1.f : 0; pill.k = pill.to > 0 ? 9.f : 18.f; moves |= pill.step(dt);
         path.to = where == whereTo ? 1.f : 0; moves |= path.step(dt);
-        if (where != whereTo && path.x < .02f) { where = whereTo; const float w = width(text(where, 13, -.004f).Get()) + 50; if (long_.x <= 0) long_.jump(w); else long_.to = w; moves = true; }
+        if (where != whereTo && path.x < .02f) { where = whereTo; const float w = width(text(where, 13, -.004f).Get()) + (bye ? 66 : 50); if (long_.x <= 0) long_.jump(w); else long_.to = w; moves = true; }
         moves |= long_.step(dt);
         onPill.to = overPill == 1 || downPill == 1 || (folder && GetFocus() == folder) ? 1.f : 0; moves |= onPill.step(dt);
+        if (bye) {
+            const bool points = (over || down) && (state == READY || state == FAILED);
+            face.to = clock > .45f ? 1.f : 0; sad.to = points || run || title == L"Bye." ? 1.f : 0; kept.to = keeps ? 1.f : 0;
+            // the answers need its place, so it goes one further down
+            sits.to = questions() ? DOWN : PILL; if (pill.x <= 0) sits.jump(sits.to); moves |= sits.step(dt);
+            moves |= face.step(dt); moves |= sad.step(dt); moves |= kept.step(dt);
+            // a tear, but only when it had some time to get sad
+            if (sad.to < 1 || run || returns) sadAt = -1; else if (sadAt < 0) sadAt = clock;
+            moves |= sadAt >= 0 && !still;
+        }
         choice.to = questions() && clock > 1.05f && !closing ? 1.f : 0; choice.k = choice.to > 0 ? 9.f : 18.f;
         onNo.to = overPill == 2 || downPill == 2 || (no && GetFocus() == no) ? 1.f : 0; onLater.to = overPill == 3 || downPill == 3 || (later && GetFocus() == later) ? 1.f : 0;
         moves |= digits.step(dt);
@@ -712,6 +771,20 @@ struct Screen {
             if (closing) { c.seen.to = 0; c.seen.k = 24; }
             // the name is sound again and gone, from the button on
             else if (out) { const float at = std::max(0.f, away) / 2600; if (t > at) { c.v.k = 26; c.v.to = c.amp.to = 1; } if (t > at + .07f) { c.seen.k = 24; c.seen.to = 0; } }
+            else if (bye && run) {
+                const float d = place.x - x;
+                c.v.k = 15;
+                if (t < .55f) { c.amp.to = .5f; }
+                else if (d < 0) { c.seen.k = 34; c.seen.to = 0; }
+                else if (d < MOUTHFUL) { c.v.to = c.amp.to = 1; }
+                else { c.v.to = 0; c.amp.to = .5f; }
+            } else if (bye && state == DONE) {
+                const float d = place.x - x;
+                c.v.k = 12; c.seen.k = 18;
+                if (returns && d < 0) { c.v.to = 1; c.amp.to = 0; }
+                else if (returns && d < TAIL) { c.v.to = c.seen.to = 1; c.amp.to = d > SMALL ? 1.f : .4f; }
+                else { c.v.to = 0; c.seen.to = 1; c.amp.to = .5f; }
+            }
             else if (glass) { c.v.to = 0; c.seen.to = 1; }
             else if (run) {
                 const float d = place.x - x, hit = std::max(0.f, away) / 1150;
@@ -783,7 +856,7 @@ struct Screen {
         }
         // ---- the button, it moves a little with what it records
         g->SetTransform(dip());
-        const float rec = state == RUNNING && !glass ? soft((clock - since - .9f) / .5f) * 2.4f * wander(77, clock * 7) : 0, big = mix(r + 3 * hover.x * soft((r - 40) / 30) + rec, br, hold(fly.x * 1.2f));
+        const float rec = state == RUNNING && !glass ? soft((clock - since - .9f) / .5f) * (bye ? 4.5f : 2.4f) * wander(77, clock * (bye ? 11 : 7)) : 0, big = mix(r + 3 * hover.x * soft((r - 40) / 30) + rec, br, hold(fly.x * 1.2f));
         if (level.x < FULL - .01f || rain.x > .004f || number.x > .004f) pour(X, big);
         else if (big > .3f) { paint(pastel); g->FillEllipse({ { X, Y }, big, big }, brush.Get()); }
         if (inner.x > .004f) for (int j = -8; j <= 8; ++j) {
@@ -791,14 +864,58 @@ struct Screen {
             paint(onPastel, hold(inner.x)); bar(X + j * 6 - w / 2, MID - h / 2, w, h);
         }
         if (label.x > .004f && !says_.empty()) {
-            const auto t = text(says_, 22, -.022f);
+            const float size = bye ? 20.f : 22.f;
+            const auto t = text(says_, size, -.022f);
             paint(onPastel, hold(label.x));
-            g->DrawTextLayout({ X - (width(t.Get()) + .022f * 22) / 2, Y + 8 - base(t.Get()) }, t.Get(), brush.Get());
+            g->DrawTextLayout({ X - (width(t.Get()) + .022f * size) / 2, Y + (bye ? 41 : 8) - base(t.Get()) }, t.Get(), brush.Get());
         }
+        if (bye) mood(X, Y, r);
         // running out at the side it's gone at the edge of the window
         if (layer) g->PopLayer();
         g->EndDraw();
         g->SetTarget(nullptr);
+    }
+    // the logo, dot w dot, and what's left of it when somebody wants to delete it. as big as the button lets it be
+    void mood(float X, float Y, float r)
+    {
+        const float a = hold(face.x) * soft((r - 24) / 30), k = .37f * r / R, u = sad.x;
+        if (a < .004f) return;
+        static const D2D1_POINT_2F W_[] = { { 89, 111 }, { 91.3f, 134.4f }, { 96.8f, 150 }, { 108.5f, 150 }, { 120.2f, 150 }, { 118.2f, 100 }, { 128, 100 }, { 137.8f, 100 }, { 135.8f, 150 }, { 147.5f, 150 }, { 159.2f, 150 }, { 164.7f, 134.4f }, { 167, 111 } };
+        const auto at_ = [&](float x, float y) { return D2D1_POINT_2F { X + (x - 128) * k, Y + (y - 128) * k + 13 * -r / R }; };
+        paint(hex(0xffffff), a);
+        const float eye = mix(24, 22, u) * k, in = 7 * u, low = 2 * u;
+        for (float x : { 48 + in, 208 - in }) g->FillEllipse({ at_(x, 128 + low), eye, eye }, brush.Get());
+        // both mouths have the same number of points, so one bends into the other
+        ComPtr<ID2D1PathGeometry> mouth;
+        ComPtr<ID2D1GeometrySink> to;
+        factory->CreatePathGeometry(&mouth); mouth->Open(&to);
+        constexpr int N = 12;
+        for (int i = 0; i <= 4 * N; ++i) {
+            const int part = std::min(3, i / N);
+            const float t = float(i - part * N) / N, v = 1 - t, all = i / (4.f * N);
+            const auto* p = W_ + part * 3;
+            const float x = v * v * v * p[0].x + 3 * v * v * t * p[1].x + 3 * v * t * t * p[2].x + t * t * t * p[3].x, y = v * v * v * p[0].y + 3 * v * v * t * p[1].y + 3 * v * t * t * p[2].y + t * t * t * p[3].y;
+            const float e = all * 3.14159265f;
+            const D2D1_POINT_2F q = at_(mix(x, 128 - 33 * std::cos(e), u), mix(y, 154 - 34 * std::sin(e), u));
+            if (i) to->AddLine(q); else to->BeginFigure(q, D2D1_FIGURE_BEGIN_HOLLOW);
+        }
+        to->EndFigure(D2D1_FIGURE_END_OPEN); to->Close();
+        g->DrawGeometry(mouth.Get(), brush.Get(), 19 * k, round_());
+        // one tear, every now and then
+        const float w = sadAt < 0 || still ? -1 : std::fmod(clock - sadAt + 2.4f, 3.2f);
+        if (w >= 0 && clock - sadAt > .8f && w < 1.5f) {
+            const float p = w / 1.5f, size = mix(3, 9, soft(p * 2.6f)) * k * 1.15f, fall = p * p * 74;
+            const D2D1_POINT_2F c = at_(48 + in - 4, 128 + 27 + fall);
+            paint(hex(0xffffff), a * soft(p * 6) * soft((1 - p) * 3.2f));
+            ComPtr<ID2D1PathGeometry> tear;
+            to.Reset(); factory->CreatePathGeometry(&tear); tear->Open(&to);
+            to->BeginFigure({ c.x, c.y - size * 2.1f }, D2D1_FIGURE_BEGIN_FILLED);
+            to->AddBezier({ { c.x + size * .35f, c.y - size }, { c.x + size, c.y - size * .55f }, { c.x + size, c.y } });
+            to->AddArc({ { c.x - size, c.y }, { size, size }, 0, D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_ARC_SIZE_LARGE });
+            to->AddBezier({ { c.x - size, c.y - size * .55f }, { c.x - size * .35f, c.y - size }, { c.x, c.y - size * 2.1f } });
+            to->EndFigure(D2D1_FIGURE_END_CLOSED); to->Close();
+            g->FillGeometry(tear.Get(), brush.Get());
+        }
     }
     ComPtr<ID2D1PathGeometry> sheet;
     ComPtr<ID2D1StrokeStyle> ends;
@@ -849,9 +966,13 @@ struct Screen {
         else {
             const float mid = MID * s, t = clock * 9.5f;
             for (const Column& c : cols) {
-                const float u = hold(c.v.x), center = (c.x + P / 2.f) / s, a = hold(c.seen.x) * soft((std::fabs(center - X) - r - 3) / 7);
+                const float u = hold(c.v.x), center = (c.x + P / 2.f) / s;
+                const bool eats = bye && state == RUNNING && u > SLIT;
+                const float a = hold(c.seen.x) * (eats ? center < X ? 1.f : 0.f : soft((std::fabs(center - X) - r - 3) / 7));
                 if (a < .003f) continue;
-                const float bx = c.x + (P - S) / 2;
+                // close to the button it gets thin and quick, like going down a drain
+                const float near_ = eats ? hold(1 - (X - center - r * .4f) / 74) : 0, pull = near_ * near_;
+                const float at0 = c.x + (P - S) / 2, bx = eats ? std::min(at0 + pull * 20 * s, X * s - S / 2.f) : at0;
                 if (u < SLIT) {
                     if (!c.ink && c.runs.empty() && u <= 0) { g->DrawBitmap(word.Get(), D2D1_RECT_F { c.x, 0, c.x + P, float(cardH) }, a, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_RECT_F { c.x, 0, c.x + P, float(cardH) }); continue; }
                     const float w = mix(float(P), float(S), soft(u / SLIT)), x = c.x + (P - w) / 2;
@@ -861,7 +982,8 @@ struct Screen {
                 }
                 paint(ink, a);
                 const float e = soft((u - SLIT) / .52f), m = soft((u - SLIT) / .84f);
-                const float sound = LOUD * s * c.loud * (.3f + .7f * wander(c.i, t)) * hold(c.amp.x), h = mix(c.ink ? mix(c.ink, c.near_, e) : 0, std::max(sound, float(S)), m);
+                const float most = mix(float(cardH), r * 1.1f * s, soft(near_ * 1.15f));
+                const float sound = LOUD * s * c.loud * (.3f + .7f * wander(c.i, t)) * hold(c.amp.x), h = std::min(most, mix(c.ink ? mix(c.ink, c.near_, e) : 0, std::max(sound, float(S)), m));
                 if (c.ink && e < .985f) {
                     for (size_t j = 0; j < c.runs.size(); ++j) {
                         const Run& q = c.runs[j];
@@ -876,13 +998,22 @@ struct Screen {
         // ---- the words, and the way out
         g->SetTransform(dip());
         if (line.x > .004f) { const auto t = text(said, 16, -.011f); paint(ink2, hold(line.x)); g->DrawTextLayout({ X0 + 5, 282 - base(t.Get()) }, t.Get(), brush.Get()); }
-        if (legal.x > .004f) {
+        if (legal.x > .004f && !bye) {
             const auto t = text(L"Free. A modified version of Audacity® by Mina Vian, not made or endorsed by the Audacity Team. GNU GPL 3.", 12, -.002f);
             paint(ink3, hold(legal.x)); g->DrawTextLayout({ X0 + 5, LEGAL - base(t.Get()) }, t.Get(), brush.Get());
         }
         if (pill.x > .004f && long_.x > 1) {
-            const float a = hold(pill.x), l = X0 + 4, w = long_.x, h = 15, x = l + 13, y = PILL - 5.5f;
-            lift(onPill.x, a); g->FillRoundedRectangle({ { l, PILL - h, l + w, PILL + h }, h, h }, brush.Get());
+            // whole pixels, or the words in it shiver on the way
+            const float at_ = bye ? std::round(sits.x * s) / s : PILL;
+            const float a = hold(pill.x), l = X0 + 4, w = long_.x, h = 15, x = l + 13, y = at_ - 5.5f;
+            lift(onPill.x, a); g->FillRoundedRectangle({ { l, at_ - h, l + w, at_ + h }, h, h }, brush.Get());
+            if (bye) {
+                // a switch, full while the settings stay
+                const float on = hold(kept.x), left = l + 10, r_ = 8;
+                paint({ mix(mix(ground.r, ink.r, .26f), pastel.r, on), mix(mix(ground.g, ink.g, .26f), pastel.g, on), mix(mix(ground.b, ink.b, .26f), pastel.b, on) }, a);
+                g->FillRoundedRectangle({ { left, at_ - r_, left + 27, at_ + r_ }, r_, r_ }, brush.Get());
+                paint(hex(0xffffff), a); g->FillEllipse({ { left + r_ + 11 * on, at_ }, r_ - 2.2f, r_ - 2.2f }, brush.Get());
+            }
             if (!sheet) {
                 factory->CreatePathGeometry(&sheet);
                 ComPtr<ID2D1GeometrySink> k; sheet->Open(&k);
@@ -890,9 +1021,9 @@ struct Screen {
                 k->BeginFigure({ 0, 2 }, D2D1_FIGURE_BEGIN_HOLLOW); corner(0, 0, 2, 0); k->AddLine({ 4.6f, 0 }); corner(5.4f, 0, 5.9f, .6f); k->AddLine({ 7, 2 }); k->AddLine({ 12, 2 }); corner(14, 2, 14, 4);
                 k->AddLine({ 14, 9 }); corner(14, 11, 12, 11); k->AddLine({ 2, 11 }); corner(0, 11, 0, 9); k->EndFigure(D2D1_FIGURE_END_CLOSED); k->Close();
             }
-            g->SetTransform(D2D1::Matrix3x2F::Translation(x, y) * dip()); paint(ink2, a); g->DrawGeometry(sheet.Get(), brush.Get(), 1.3f, round_()); g->SetTransform(dip());
+            if (!bye) g->SetTransform(D2D1::Matrix3x2F::Translation(x, y) * dip()), paint(ink2, a), g->DrawGeometry(sheet.Get(), brush.Get(), 1.3f, round_()); g->SetTransform(dip());
             const auto t = text(where, 13, -.004f);
-            paint({ mix(ink2.r, ink.r, onPill.x), mix(ink2.g, ink.g, onPill.x), mix(ink2.b, ink.b, onPill.x) }, a * hold(path.x)); g->DrawTextLayout({ l + 34, PILL + 4.7f - base(t.Get()) }, t.Get(), brush.Get());
+            paint({ mix(ink2.r, ink.r, onPill.x), mix(ink2.g, ink.g, onPill.x), mix(ink2.b, ink.b, onPill.x) }, a * hold(path.x)); g->DrawTextLayout({ l + (bye ? 47 : 34), at_ + 4.7f - base(t.Get()) }, t.Get(), brush.Get());
         }
         // ---- the other two answers
         if (choice.x > .004f) for (int i : { 2, 3 }) {
@@ -925,13 +1056,12 @@ struct Screen {
     // 1 the folder, 2 not saving, 3 not now
     int onRow(POINT p)
     {
-        const float x = dipX(p), y = std::fabs(dipY(p) - PILL);
-        if (y > 17 || (state != READY && state != FAILED)) return 0;
-        if (!update) return x > X0 + 4 && x < X0 + 4 + long_.x;
-        if (questions()) for (int i : { 2, 3 }) { const D2D1_RECT_F q = answerAt(i); if (x > q.left && x < q.right) return i; }
-        return 0;
+        const float x = dipX(p), y = dipY(p);
+        if (state != READY && state != FAILED) return 0;
+        if (questions() && std::fabs(y - PILL) <= 17) for (int i : { 2, 3 }) { const D2D1_RECT_F q = answerAt(i); if (x > q.left && x < q.right) return i; }
+        return !update && !deletes && std::fabs(y - (questions() ? DOWN : PILL)) <= 17 && x > X0 + 4 && x < X0 + 4 + long_.x;
     }
-    void row(int i) { if (i == 1) pick(); else if (i == 2) answer(false); else if (i == 3) go(CLOSING); }
+    void row(int i) { if (i == 1) bye ? flip() : pick(); else if (i == 2) answer(false); else if (i == 3) go(CLOSING); }
     LRESULT got(UINT m, WPARAM w, LPARAM l)
     {
         switch (m) {
@@ -994,6 +1124,10 @@ struct Screen {
             return TRUE;
         }
         case TAKES: take(); return 0;
+        case GONE:
+            if (state == RUNNING && w && !ours(app)) ended_ = true;
+            else if (state == RUNNING) { go(FAILED); tell(L"That didn’t work. Restart Windows, then delete it once more."); }
+            return 0;
         case WM_ERASEBKGND: return 1;
         case WM_PAINT: ValidateRect(hwnd, nullptr); return 0;
         case TOLD:
@@ -1028,7 +1162,7 @@ struct Screen {
         RegisterClassExW(&c);
         POINT p; GetCursorPos(&p);
         // over the app when that is open, else in the middle of the screen the pointer is on
-        const HWND of = from ? from : update ? appWindow(app + L"\\bin\\Minaudacity4.exe", nullptr) : nullptr;
+        const HWND of = from ? from : update || bye ? appWindow(app + L"\\bin\\Minaudacity4.exe", nullptr) : nullptr;
         RECT a;
         if (!of || IsIconic(of) || !GetWindowRect(of, &a)) {
             MONITORINFO info { sizeof info }; GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY), &info);
@@ -1041,7 +1175,7 @@ struct Screen {
         const auto make = [&](const std::wstring& t, int id, bool there) { return CreateWindowExW(0, L"BUTTON", t.c_str(), WS_CHILD | WS_TABSTOP | (there ? WS_VISIBLE : 0) | (id == IDOK ? BS_DEFPUSHBUTTON : 0), 0, 0, 1, 1, hwnd, reinterpret_cast<HMENU>(UINT_PTR(id)), me, nullptr); };
         key = make(L"", IDOK, true);
         if (!update) folder = make(L"Folder, " + app, 11, true);
-        else { no = make(NO, 12, false); later = make(LATER, 13, false); }
+        if (update || bye) { no = make(NO, 12, false); later = make(LATER, 13, false); }
         // the app says it when it doesn't want it anymore
         if (from) { hidden = true; if (!ask(from, handover::WAITS, reinterpret_cast<LPARAM>(hwnd), 3000)) return false; }
         return arrange(middle, GetDpiForWindow(hwnd));
@@ -1080,7 +1214,7 @@ struct Screen {
     std::vector<float>* gaps = nullptr;
 };
 
-struct Ask { const wchar_t *setup, *app; int update, out; };
+struct Ask { std::wstring setup, app; int update, out; bool bye = false; HANDLE word = nullptr; HWND hwnd = nullptr; bool all = false; };
 DWORD WINAPI run(void* p)
 {
     Ask& ask = *static_cast<Ask*>(p);
@@ -1089,6 +1223,7 @@ DWORD WINAPI run(void* p)
     {
         auto it = std::make_unique<Screen>();
         it->setup = ask.setup; it->app = ask.app; it->update = ask.update != 0; it->now = ask.update == 2;
+        it->bye = ask.bye; it->word_ = ask.word; it->unsaved = it->bye && unnamed();
         // only when they are off in the app, windows' own switch doesn't count
         it->still = setting(L"ui", L"application\\reducedMotion") == L"true";
         const wchar_t* const of = wcsstr(GetCommandLineW(), L"/from=");
@@ -1096,7 +1231,7 @@ DWORD WINAPI run(void* p)
         it->colors();
         // the app isn't there anymore, or it changed its mind. then there is nothing to do, also not for the plain wizard
         const bool there = !it->gone && it->open() && it->show();
-        if (there) { it->place_(it->app); it->tell(it->want.empty() ? it->greeting() : it->want); it->said = it->want; ask.out = it->loop(); }
+        if (there) { it->place_(it->app); it->tell(it->want.empty() ? it->greeting() : it->want); it->said = it->want; ask.hwnd = it->hwnd; it->all = &ask.all; ask.out = it->loop(); }
         else {
             ask.out = it->gone || it->hidden ? 0 : 1;
             if (it->hwnd) DestroyWindow(it->hwnd);
@@ -1105,6 +1240,15 @@ DWORD WINAPI run(void* p)
     CoUninitialize();
     return 0;
 }
+// till one of them is there, and the thread that waits goes on answering windows
+int waits(const HANDLE* h, DWORD n)
+{
+    DWORD got;
+    while ((got = MsgWaitForMultipleObjects(n, h, FALSE, INFINITE, QS_ALLINPUT)) == WAIT_OBJECT_0 + n) { MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); } }
+    return int(got - WAIT_OBJECT_0);
+}
+Ask bye;
+HANDLE byes = nullptr;
 }
 
 // 0 when it was shown and is closed again, anything else means the plain wizard has to do it
@@ -1116,9 +1260,44 @@ extern "C" __declspec(dllexport) int __stdcall ShowScreen(const wchar_t* setup, 
     Ask ask { setup, app, update, 1 };
     const HANDLE t = CreateThread(nullptr, 0, run, &ask, 0, nullptr);
     if (!t) return 1;
-    while (MsgWaitForMultipleObjects(1, &t, FALSE, INFINITE, QS_ALLINPUT) != WAIT_OBJECT_0) { MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); } }
+    waits(&t, 1);
     CloseHandle(t);
     return ask.out;
+}
+// the same for deleting it. comes back as soon as somebody pressed Delete and the app is closed, w/ the window, that one stays open.
+// 0 when they changed their mind, -1 when it can't be shown
+extern "C" __declspec(dllexport) int __stdcall ShowBye(const wchar_t* uninstaller, const wchar_t* app)
+{
+#ifdef _M_IX86
+#pragma comment(linker, "/EXPORT:ShowBye=_ShowBye@8")
+#endif
+    bye.setup = uninstaller; bye.app = app; bye.update = 0; bye.out = 1; bye.bye = true;
+    bye.word = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    byes = CreateThread(nullptr, 0, run, &bye, 0, nullptr);
+    if (!byes) return -1;
+    const HANDLE both[] { bye.word, byes };
+    if (waits(both, 2) == 0) return int(reinterpret_cast<INT_PTR>(bye.hwnd));
+    CloseHandle(byes); byes = nullptr;
+    return bye.out ? -1 : 0;
+}
+// 1 when the settings go too
+extern "C" __declspec(dllexport) int __stdcall ByeToAll()
+{
+#ifdef _M_IX86
+#pragma comment(linker, "/EXPORT:ByeToAll=_ByeToAll@0")
+#endif
+    return bye.all;
+}
+// it's gone, or it isn't. comes back when the window is closed
+extern "C" __declspec(dllexport) void __stdcall EndBye(int worked)
+{
+#ifdef _M_IX86
+#pragma comment(linker, "/EXPORT:EndBye=_EndBye@4")
+#endif
+    if (!byes) return;
+    PostMessageW(bye.hwnd, GONE, WPARAM(worked), 0);
+    waits(&byes, 1);
+    CloseHandle(byes); byes = nullptr;
 }
 
 // 1 when the file is signed by microsoft and nobody changed it
