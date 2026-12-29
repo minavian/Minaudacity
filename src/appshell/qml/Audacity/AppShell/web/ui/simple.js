@@ -1,5 +1,5 @@
 import { h, effect, engine, signal, untracked, animate, motion, still, onCleanup, emitPage, scope } from './core.js'
-import { icon, button, slider, menu, popup, closePopups, clamp, prettyKeys, popupOpen, movesWindow, loads } from './kit.js'
+import { icon, button, slider, menu, popup, closePopups, clamp, prettyKeys, popupOpen, turn, movesWindow, loads } from './kit.js'
 import { dispatch, does } from './actions.js'
 import { stage, live, addTrack } from './stage.js'
 import { side, effectItems } from './side.js'
@@ -8,7 +8,6 @@ import { pick } from './form.js'
 import { rain } from './drop.js'
 import { drip } from './drip.js'
 import { STARTS, startOf } from './starts.js'
-import { dial } from './digits.js'
 import { whole } from './letters.js'
 import { stands } from './hush.js'
 import { sheetOpen } from './sheets.js'
@@ -64,10 +63,29 @@ export function key(s) {
   })
 }
 
-// ---- the time
+// ---- the time, minutes and up only when there are some
 function clock() {
-  const { el, set } = dial({ role: 'timer', 'aria-label': 'Time' })
-  const draw = () => set(live.runs ? live.time : untracked(() => api()?.playPosition) ?? 0)
+  const el = h('div.time.num', { role: 'timer', 'aria-label': 'Time' })
+  let cells = [], last = '', shape = '', shown = '', was = 0
+  const draw = () => {
+    const t = Math.max(0, live.runs ? live.time : untracked(() => api()?.playPosition) ?? 0) + 1e-6
+    const p = (v, n) => String(Math.floor(v)).padStart(n, '0')
+    const text = (t >= 3600 ? p(t / 3600, 1) + ':' + p(t / 60 % 60, 2) : p(t / 60, 1)) + ':' + p(t % 60, 2) + '.' + p(t * 1000 % 1000, 3)
+    if (text === last) return
+    last = text
+    const now = text.replace(/\d/g, '0')
+    if (now !== shape) {
+      shape = now
+      const dot = text.indexOf('.')
+      cells = [...text].map((c, i) => h(i > dot ? 'b.small' : i === dot ? 's.small' : /\d/.test(c) ? 'b' : 's', c))
+      el.replaceChildren(...cells)
+      shown = text
+    }
+    const up = t >= was
+    was = t
+    for (let i = 0; i < text.length; ++i) if (shown[i] !== text[i]) cells[i].tagName === 'B' ? turn(cells[i], text[i], up) : cells[i].textContent = text[i]
+    shown = text
+  }
   effect(() => { api()?.playPosition; draw() })
   live.fns.add(draw)
   onCleanup(() => live.fns.delete(draw))

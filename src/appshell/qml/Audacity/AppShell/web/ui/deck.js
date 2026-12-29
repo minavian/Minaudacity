@@ -1,8 +1,7 @@
 import { h, effect, each, engine, signal, untracked, onCleanup } from './core.js'
-import { icon, button, slider, toggle, menu, popup, engineMenu, textField, follow, timeParts, words, timeText, readTime, TIME_FORMATS, clamp, prettyKeys, playGlyph } from './kit.js'
+import { icon, button, slider, toggle, menu, popup, engineMenu, textField, follow, timeParts, turn, words, timeText, readTime, TIME_FORMATS, clamp, prettyKeys, playGlyph } from './kit.js'
 import { action, dispatch } from './actions.js'
 import { live } from './stage.js'
-import { turn } from './digits.js'
 import { scope } from './core.js'
 
 export const item = id => engine('transport')?.$rows.map(r => r.item ?? r.itemRole).find(i => i?.id === id)

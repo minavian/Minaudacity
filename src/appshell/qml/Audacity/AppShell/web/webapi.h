@@ -59,7 +59,6 @@ class WebApi : public QObject, public muse::Contextable, public muse::async::Asy
     Q_PROPERTY(bool wordsWritten READ wordsWritten CONSTANT)
     Q_PROPERTY(bool greeted READ greeted WRITE setGreeted NOTIFY greetedChanged)
     Q_PROPERTY(QString startAnimation READ startAnimation WRITE setStartAnimation NOTIFY startAnimationChanged)
-    Q_PROPERTY(QString numberAnimation READ numberAnimation WRITE setNumberAnimation NOTIFY numberAnimationChanged)
     Q_PROPERTY(bool buttonInView READ buttonInView WRITE setButtonInView NOTIFY buttonInViewChanged)
     Q_PROPERTY(bool recordingPaused READ recordingPaused NOTIFY recordingChanged)
     Q_PROPERTY(QVariantMap gainPreview READ gainPreviewState NOTIFY gainPreviewChanged)
@@ -126,10 +125,6 @@ public:
     QString startAnimation() const;
     void setStartAnimation(const QString& name);
 
-    //! NOTE how a digit of the time turns into the next one, see digits.js
-    QString numberAnimation() const;
-    void setNumberAnimation(const QString& name);
-
     //! NOTE the record button stays in the part of the window that is on the screen
     bool buttonInView() const;
     void setButtonInView(bool on);
@@ -172,7 +167,6 @@ signals:
     void simpleChanged();
     void greetedChanged();
     void startAnimationChanged();
-    void numberAnimationChanged();
     void buttonInViewChanged();
     void recordingChanged();
     void gainPreviewChanged();

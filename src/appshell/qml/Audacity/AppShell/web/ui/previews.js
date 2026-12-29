@@ -1,9 +1,8 @@
 import { h, effect, engine, signal, untracked, still, onCleanup } from './core.js'
 import { cards } from './form.js'
 import { STARTS, startOf } from './starts.js'
-import { DIGITS, digitsOf, dial } from './digits.js'
 
-// the starts to choose from, small films of the real thing, and how the time counts, that one is real. only one plays at a time, the one under the pointer or else the picked one
+// the starts to choose from, small films of the real thing. only one plays at a time, the one under the pointer or else the picked one
 
 const WAITS = { hush: .93, move: 1.1, ink: 1.03, aperture: 1, breath: 1.33 }     // s, what is shown of it while it waits
 const api = () => engine('api')
@@ -48,31 +47,15 @@ function film(name, plays) {
   return el
 }
 
-// the time itself, running. it begins shortly before the tens turn too
-function clock(it, plays) {
-  const { el, set } = dial({}, it)
-  let t = 8.2, last = 0, frame = 0
-  const step = now => { t += Math.min(100, now - last) / 1000; last = now; set(t); frame = requestAnimationFrame(step) }
-  set(t)
-  effect(() => {
-    cancelAnimationFrame(frame)
-    if (plays()) { last = performance.now(); frame = requestAnimationFrame(step) }
-  })
-  onCleanup(() => cancelAnimationFrame(frame))
-  return h('div.picture.counts', { 'aria-hidden': 'true' }, el)
-}
-
-export const startCards = () => moving('Start animation', STARTS, film, () => startOf(api()?.startAnimation).value, v => api().$put('startAnimation', v))
-export const digitCards = () => moving('Number animation', DIGITS, (value, plays) => clock(digitsOf(value), plays), () => digitsOf(api()?.numberAnimation).value, v => api().$put('numberAnimation', v))
-
-function moving(label, all, draw, get, set) {
-  const over = signal(''), seen = signal(false)
-  const host = cards(label, all.map(({ title, value }) => ({ title, value, draw: () => draw(value, () => seen() && !still() && (over() || get()) === value) })), get, set)
+export function startCards() {
+  const over = signal(''), seen = signal(false), get = () => startOf(api()?.startAnimation).value
+  const host = cards('Start animation', STARTS.map(({ title, value }) => ({ title, value, draw: () => film(value, () => seen() && !still() && (over() || get()) === value) })), get, v => api().$put('startAnimation', v))
+  host.classList.add('films')
   ;[...host.children].forEach((c, i) => {
-    c.addEventListener('pointerenter', () => over(all[i].value))
+    c.addEventListener('pointerenter', () => over(STARTS[i].value))
     c.addEventListener('pointerleave', () => over(''))
   })
-  const watch = new IntersectionObserver(it => seen(it.at(-1).isIntersecting))
+  const watch = new IntersectionObserver(all => seen(all.at(-1).isIntersecting))
   watch.observe(host)
   onCleanup(() => watch.disconnect())
   return host

@@ -390,6 +390,24 @@ export function comes(el) {
   Object.assign(el.style, { position: '', left: '', right: '', top: '' })
 }
 
+// ---- a digit that turns over to the next one, too quick for the eye it only changes
+export function turn(cell, c, up = true) {
+  const now = performance.now(), since = now - (cell.$turned ?? -1e9)
+  let face = cell.$face
+  if (!face) { face = cell.$face = h('i', cell.textContent); cell.replaceChildren(face) }
+  if (face.textContent === c) return
+  cell.$turned = now
+  if (since < 85 || still.peek() || !cell.isConnected) { face.textContent = c; return }
+  const old = face, d = up ? 1 : -1, time = since < 240 ? 95 : 300
+  for (const x of cell.querySelectorAll('[data-gone]')) x.remove()
+  old.dataset.gone = ''
+  cell.$face = face = h('i', c)
+  cell.append(face)
+  animate(old, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${-.42 * d}em)` }], time * .45, { easing: 'linear', fill: 'both' }).finished.then(() => old.remove(), () => old.remove())
+  animate(face, time < 100 ? [{ opacity: .1, transform: `translateY(${.6 * d}em)` }, { opacity: 1, transform: 'none' }]
+    : [{ opacity: 0, transform: `translateY(${.5 * d}em)` }, { opacity: 0, transform: `translateY(${.36 * d}em)`, offset: .14 }, { opacity: 1, transform: `translateY(${-.05 * d}em)`, offset: .66 }, { opacity: 1, transform: 'none' }], time, time < 100 ? { easing: 'linear' } : {})
+}
+
 // rows that are still on their way would jump if their card came to rest before them
 export const settled = el => Promise.allSettled(el.getAnimations({ subtree: true }).filter(a => !(a instanceof CSSTransition) && a.effect.getComputedTiming().endTime < Infinity).map(a => a.finished))
 
