@@ -1896,7 +1896,8 @@ function headPanel({ simple, onmenu, heads, headList, tracks, resize, request, s
     { title: 'Mono track', enabled: true, run: () => model().$do('addTrack', TYPE.mono) },
     { title: 'Stereo track', enabled: true, run: () => model().$do('addTrack', TYPE.stereo) },
     { title: 'Label track', enabled: true, run: () => model().$do('addTrack', TYPE.label) }
-  ], add, { side: 'end' }), { enabled: () => model()?.isAddingAvailable !== false })
+    // only off while it records, the engine's own flag stays off when the first track comes into an empty project
+  ], add, { side: 'end' }), { enabled: () => !engine('playback')?.isRecording })
   const line = h('div.drop-line', { style: 'opacity:0' })
   headList.append(line)
 
