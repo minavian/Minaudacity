@@ -121,6 +121,7 @@ ExportPreferencesModel::~ExportPreferencesModel()
 void ExportPreferencesModel::init()
 {
     configuration()->startEditSettings();
+    m_editing = true;
 
     exportConfiguration()->processTypeChanged().onNotify(this, [this] {
         emit currentProcessChanged();
@@ -208,12 +209,20 @@ void ExportPreferencesModel::init()
 
 void ExportPreferencesModel::apply()
 {
-    configuration()->applySettings();
+    // done w/ them once is enough, after that they can belong to the preferences
+    if (m_editing) {
+        configuration()->applySettings();
+        m_editing = false;
+    }
     m_resetSampleRate = false;
 }
 
 void ExportPreferencesModel::cancel()
 {
+    if (!m_editing) {
+        return;
+    }
+    m_editing = false;
     auto defaultMetadata = exportConfiguration()->defaultMetadata();
     configuration()->rollbackSettings();
 

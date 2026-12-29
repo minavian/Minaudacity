@@ -27,6 +27,9 @@ Item {
     required property var bridge
     required property var pageApi
 
+    // only one can have the settings open, the export of the round button has to be done w/ them first
+    signal preferencesWanted
+
     // page can't load, windows have to do
     property bool failed: false
     onFailedChanged: {
@@ -418,6 +421,7 @@ Item {
             }
 
             Component.onCompleted: {
+                root.preferencesWanted()
                 main.load(params.currentPageId ?? "")
                 general.load()
                 ffmpeg.init()

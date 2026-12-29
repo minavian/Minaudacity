@@ -196,5 +196,6 @@ private:
     QString m_fileNamePrefix;
     std::vector<std::pair<int, QString> > m_sampleRateMapping;
     bool m_resetSampleRate = true;
+    bool m_editing = false;
 };
 }

@@ -224,7 +224,8 @@ export function knob(pickMenu) {
     if (sheetOpen() || tuning.peek()) { body.speed.x += 900; body.to({ x: 0 }); return }
     const has = untracked(audible)
     if (has) for (let i = 0; i < 40 && !untracked(() => engine('exporter')?.main); ++i) await new Promise(ok => setTimeout(ok, 10))
-    if (shown || sheetOpen()) return
+    if (shown) return
+    if (sheetOpen()) return emitPage('export.done')
     const model = has ? untracked(() => engine('exporter')) : null, plain = untracked(() => !!api()?.simple)
     let sent = false, card = null
     const out = model && quickExport(model, {
@@ -268,7 +269,8 @@ export function knob(pickMenu) {
         ball.classList.remove('open')
         ball.setAttribute('aria-expanded', 'false')
         // a folder may still be picked
-        if (model && !sent) out.$busy.with ? out.$busy.with.then(() => emitPage('export.done')) : emitPage('export.done')
+        // on a slow pc the export can come after the panel, it has to go too
+        if (!sent) out?.$busy.with ? out.$busy.with.then(() => emitPage('export.done')) : emitPage('export.done')
       }
     })
   }

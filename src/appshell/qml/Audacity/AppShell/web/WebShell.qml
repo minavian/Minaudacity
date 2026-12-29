@@ -142,6 +142,7 @@ Item {
         bridge: webBridge
         pageApi: webApi
         failed: webView.error !== ""
+        onPreferencesWanted: root.closeExporter(false)
     }
 
     QtObject {
