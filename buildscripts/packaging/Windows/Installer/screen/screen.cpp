@@ -44,7 +44,7 @@ constexpr float SLIT = .16f;                            // up to here a stroke i
 constexpr UINT TOLD = WM_APP + 1;                       // the setup says how far it is
 constexpr UINT TAKES = WM_APP + 2;                      // the app or the first window of the new one said where it is
 constexpr float FULL = 1.12f;                           // the glass, a bit over the edge
-constexpr float ROOM = 76, ROUND = 36, TIP = 7;         // the app's window, its shadow and corners, and how small the button is when it runs in there
+constexpr float ROOM = 76, ROUND = 36;                  // the app's window, its shadow and corners
 enum Part { FILES, FILES_FIRST, LOADING, SETTING, OFFLINE, REFUSED };
 
 // how loud somebody is, taken from a real recording
@@ -193,7 +193,7 @@ struct Screen {
     handover::Place taken {};
     HANDLE process = nullptr;
     State state = READY;
-    float s = 1, clock = 0, since = 0, told = 0, came = 0, poured = 0, first = -1, begun = -1, lost = -1, knocked = -1, sentAt = 0, shownAt = 0;
+    float s = 1, clock = 0, since = 0, told = 0, came = 0, poured = 0, first = -1, begun = -1, lost = -1, knocked = -1, sentAt = 0, shownAt = 0, opensAt = 0;
     bool ended_ = false, glass = false;
     int phase = FILES, P = 4, S = 2, cardW = 0, cardH = 0;
     // the window is as big as the app's, ox and oy are where the card is in it
@@ -558,7 +558,7 @@ struct Screen {
     // ---- the new app. it says where its window comes up, this one grows till both are the same, and then it's over it
     void launch()
     {
-        go(OPENING);
+        go(OPENING); opensAt = tick();
         if (film) return;
         const std::wstring exe = app + L"\\bin\\Minaudacity4.exe", in = app + L"\\bin";
         RECT me; GetWindowRect(hwnd, &me);
@@ -594,8 +594,8 @@ struct Screen {
         } else if (state == OPENING) {
             if (!reach(grown(w, int(std::ceil(ROOM * s))))) return go(CLOSING);
             at(taken);
-            // the button runs out at the left and comes back in there, along the line the app draws first
-            appRound = ROUND; br = TIP; bx = appAt.left - 280; by = appAt.top + taken.y / s;
+            // the button goes straight to its place in there, and the app's words come out of it
+            appRound = ROUND; br = taken.radius / s; bx = appAt.left + taken.x / s; by = appAt.top + taken.y / s;
             go(GROWING);
             grow.to = 1; edges();
         }
@@ -670,16 +670,16 @@ struct Screen {
         if (from && state == READY && !asks && begun >= 0 && clock > 1.6f) this->run();
         if (now && state == DONE && t > .45f) press();
         moves |= (now && (state == READY || state == DONE)) || state == OPENING;
-        if (state == OPENING && t > 8) go(CLOSING);
+        if (state == OPENING && tick() - opensAt > 8) go(CLOSING);
         // ---- from the app's window and into the new one
         const bool out = state == GROWING;
-        fly.to = out ? 1.f : 0; fly.k = out ? 6.5f : 12.f; grow.k = out ? 11 + 12 * hold(grow.x) : 8.f; // it comes in quickly, the last pixels would take as long as all the others
+        fly.to = out ? 1.f : 0; fly.k = out ? 9 + 12 * hold(fly.x) : 12.f; grow.k = out ? 9 + 12 * hold(grow.x) : 8.f; // it comes in quickly, the last pixels would take as long as all the others
         const bool goes = grow.step(dt);
         moves |= goes; moves |= fly.step(dt); moves |= choice.step(dt); moves |= onNo.step(dt); moves |= onLater.step(dt);
         if (roomy && !out && !goes && grow.x <= 0) edges();
         // close enough that nobody sees the rest, or it's an empty window for a while
-        const bool same = std::fabs(1 - grow.x) * (appAt.right - appAt.left) * s < 1;
-        if (out && same && buttonX() < appAt.left - 2 * TIP) { grow.jump(1); go(UNDER); tells = true; return true; }
+        const bool same = std::fabs(1 - grow.x) * (appAt.right - appAt.left) * s < 2.5f;
+        if (out && same) { grow.jump(1); fly.jump(1); go(UNDER); tells = true; return true; }
 
         disc.to = closing && opened() <= 0 ? 0 : run && !glass ? SMALL : R;
         disc.k = run ? (glass ? 9.f : 7.5f) : closing ? 18.f : state == DONE ? 9.f : 14.f;
@@ -710,8 +710,8 @@ struct Screen {
         for (Column& c : cols) {
             const float x = (c.x + P / 2.f) / s, away = CX - R - x;
             if (closing) { c.seen.to = 0; c.seen.k = 24; }
-            // the button takes the name along, it's sound again right before it gets there
-            else if (out) { const float d = buttonX() - x; c.v.k = 20; c.v.to = d < 210 ? 1.f : c.v.to; c.amp.to = 1; if (d < 0) { c.seen.k = 40; c.seen.to = 0; } }
+            // the name is sound again and gone, from the button on
+            else if (out) { const float at = std::max(0.f, away) / 2600; if (t > at) { c.v.k = 26; c.v.to = c.amp.to = 1; } if (t > at + .07f) { c.seen.k = 24; c.seen.to = 0; } }
             else if (glass) { c.v.to = 0; c.seen.to = 1; }
             else if (run) {
                 const float d = place.x - x, hit = std::max(0.f, away) / 1150;

@@ -73,16 +73,18 @@ static bool isArrived(const MSG& message)
 }
 
 // it hears where this window will be and comes there, w/o it or when it takes too long the window just comes up
-static void meetSetup()
+static bool meetSetup()
 {
-    handover::Place place { s_place.x, s_place.y, s_place.x + s_size.cx, s_place.y + s_size.cy, 0, s_look->line(), 0, 0 };
+    const auto [x, y, radius] = s_look->place();
+    handover::Place place { s_place.x, s_place.y, s_place.x + s_size.cx, s_place.y + s_size.cy, x, y, radius, 0 };
     COPYDATASTRUCT data { handover::PLACE, sizeof(place), &place };
     DWORD_PTR comes = 0;
     if (!SendMessageTimeoutW(s_setup, WM_COPYDATA, WPARAM(s_window), LPARAM(&data), SMTO_ABORTIFHUNG, 1500, &comes) || !comes) {
-        return;
+        return false;
     }
     const ULONGLONG end = GetTickCount64() + 3000;
-    for (bool there = false; !there && !s_closes && IsWindow(s_setup) && GetTickCount64() < end;) {
+    bool there = false;
+    while (!there && !s_closes && IsWindow(s_setup) && GetTickCount64() < end) {
         MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT);
         MSG message;
         while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
@@ -90,6 +92,7 @@ static void meetSetup()
             DispatchMessageW(&message);
         }
     }
+    return there;
 }
 
 static bool create()
@@ -201,14 +204,22 @@ public:
             m_since = time;
         }
         const bool ready = loaded >= 1;
+        // it came pink from the setup and stays like that. only when the app takes longer than the words it shows how far that is
+        if (m_landed && (ready || time < s_look->done() + 0.4f)) {
+            m_before = time;
+            return m_full = 1;
+        }
         const float goal = ready ? 1 : std::min(loaded + 0.2f * (1 - std::exp((m_since - time) / 0.5f)), 0.9f);
-        const float takes = ready ? std::clamp((s_look->done() - time) / 5, FILLS_FOR / 5, 0.1f) : 0.1f;
+        const float takes = ready ? std::clamp((s_look->done() - time) / 5, FILLS_FOR / 5, 0.1f) : m_landed ? 0.25f : 0.1f;
         m_full = goal - (goal - m_full) * std::exp((m_before - time) / takes);
         m_before = time;
         return m_full;
     }
 
+    void landed() { m_landed = true; }
+
 private:
+    bool m_landed = false;
     float m_full = 0, m_before = 0, m_loaded = 0, m_since = 0;
 };
 
@@ -224,9 +235,16 @@ static DWORD WINAPI run(void*)
     if (!there) {
         return 0;
     }
+    Filling filling;
     // the app loads meanwhile
     if (s_setup) {
-        meetSetup();
+        if (meetSetup() && s_look->plays()) {
+            // the button is already where it belongs
+            s_look->lands();
+            s_look->paint(0, 1, s_look->moving(0, 0));
+            present(1, nullptr);
+            filling.landed();
+        }
         show();
         now();
         DwmFlush();
@@ -234,7 +252,6 @@ static DWORD WINAPI run(void*)
     }
 
     Clock clock;
-    Filling filling;
     float before = 0;
     while (!s_closes) {
         MSG message;

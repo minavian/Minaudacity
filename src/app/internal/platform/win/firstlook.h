@@ -24,7 +24,14 @@ public:
 
     bool plays() const { return !m_words.mask.empty(); }
     float done() const { return m_words.done; }         // all of it is written and the button is there, in seconds
-    float line() const { return plays() ? m_words.top + m_words.y : m_size.cy / 2.0f; }  // how far down the button runs in
+
+    struct Button {
+        float x, y, radius;
+    };
+    // where the button ends up. no radius when there is none, then it's the middle
+    Button place() const { return plays() ? Button { m_words.bx, m_words.top + m_words.by, m_words.br } : Button { m_size.cx / 2.0f, m_size.cy / 2.0f, 0 }; }
+    // right after an update the button is there already, it came over from the setup. so it doesn't run in, the words come out of it
+    void lands();
 
     // what is different at these two moments
     Area moving(float before, float time) const;
@@ -53,10 +60,6 @@ private:
         std::vector<float> passed;      // when the line gets to a stroke
         float landed = 0, done = 0;
     };
-    struct Button {
-        float x, y, radius;
-    };
-
     void read(bool words);
     void followTheme();
     void guess();
@@ -73,4 +76,5 @@ private:
     // light like the app when it's new, till the app has said something else
     Color m_ground { 252, 252, 252 }, m_ink { 22, 22, 22 }, m_picked { 255, 169, 198 };
     Words m_words;
+    bool m_lands = false;
 };

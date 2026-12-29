@@ -42,8 +42,8 @@ enum Answer : LRESULT {
 // WM_COPYDATA, dwData
 constexpr ULONG_PTR PLACE = 0x4d696e61, WISH = 0x4d696e62;
 
-// where a window of the app is on the screen, all in pixels. x, y and radius are its record button, or a height and no radius
-// where the first look draws its line. seen from the window's corner
+// where a window of the app is on the screen, all in pixels. x, y and radius are its record button seen from the window's corner,
+// no radius when it has none
 struct Place {
     LONG left, top, right, bottom;
     float x, y, radius, round;

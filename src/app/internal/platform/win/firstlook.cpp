@@ -59,7 +59,7 @@ static float between(float a, float b, float part)
 }
 
 static constexpr float SLIT = 80, FORM = 210, MOVE_AT = 40, MOVE = 270, CALM_AT = 50, CALM = 260, WHOLE = SLIT + CALM_AT + CALM, WRITE = 0.86f;
-static constexpr float LINE = 0.8f, TIP = 7, OUTSIDE = -24;
+static constexpr float LINE = 0.8f, TIP = 7, OUTSIDE = -24, SPREAD = 1100; // the last one in dip a second, when the words come out of the button
 
 // how far the button is, 0 to 1
 static float runs(float time)
@@ -342,6 +342,25 @@ void FirstLook::cut()
     }
 }
 
+// the sound starts at the button and goes both ways, every stroke swells up where its letter is
+void FirstLook::lands()
+{
+    if (!plays()) {
+        return;
+    }
+    Words& w = m_words;
+    m_lands = true;
+    w.landed = w.done = 0;
+    for (int i = 0; i < w.count; ++i) {
+        const float away = std::abs(w.start + (i + 0.5f) * w.pitch - w.bx) - w.br;
+        w.passed[i] = animated() ? std::max(away, 0.0f) / w.scale / SPREAD : -WHOLE / WRITE / 1000;
+        if (w.rows[0].ink[i] > 0 || w.rows[1].ink[i] > 0) {
+            w.done = std::max(w.done, w.passed[i] + WHOLE / WRITE / 1000);
+        }
+        w.rows[0].line[i] = w.rows[1].line[i] = 0;
+    }
+}
+
 // ---- painting
 
 // the empty window w/ its thin line, like html::before in style.css
@@ -429,8 +448,9 @@ FirstLook::Area FirstLook::moving(float before, float time) const
         add(int(b.x) - reach, int(b.y) - reach, int(b.x) + reach, int(b.y) + reach);
     }
     // the strokes that are on their way, one that lies in its letter stays there
-    const auto from = std::lower_bound(w.passed.begin(), w.passed.end(), before - WHOLE / WRITE / 1000);
-    const auto to = std::upper_bound(w.passed.begin(), w.passed.end(), time);
+    const auto moves = [&](float passed) { return passed >= before - WHOLE / WRITE / 1000 && passed <= time; };
+    const auto from = std::find_if(w.passed.begin(), w.passed.end(), moves);
+    const auto to = std::find_if(w.passed.rbegin(), w.passed.rend(), moves).base();
     if (from < to) {
         add(w.start + int(from - w.passed.begin()) * w.pitch, w.top, w.start + int(to - w.passed.begin()) * w.pitch, w.top + w.height);
     }
@@ -475,9 +495,9 @@ void FirstLook::paint(float time, float full, const Area& area)
             const float ink = row.ink[i], fast = calms(v, FORM * 0.62f), c = calms(v - CALM_AT, CALM), e = calms(v, FORM), middle = x + w.pitch / 2.0f;
             const float way = std::abs(middle - w.bx) / w.pitch;
             const float h = between(between(row.near_[i], row.wide[i], c) * (1 - e * 0.55f * (0.5f - 0.5f * std::cos(way / 1.3f + beat / 26))), row.line[i], c);
-            const float mid = between(row.mid, w.y, between(calms(v - MOVE_AT, MOVE), 1, row.down[i]));
+            const float mid = m_lands ? row.mid : between(row.mid, w.y, between(calms(v - MOVE_AT, MOVE), 1, row.down[i]));
             const float line = LINE * w.scale, stroke = float(w.stroke);
-            const float thin = r ? std::max(std::clamp(std::abs(mid - w.y) / (line * 3), 0.0f, 1.0f), std::clamp((h - line) / stroke, 0.0f, 1.0f)) : 1;
+            const float thin = r && !m_lands ? std::max(std::clamp(std::abs(mid - w.y) / (line * 3), 0.0f, 1.0f), std::clamp((h - line) / stroke, 0.0f, 1.0f)) : 1;
             if (thin < 0.03f) {
                 continue;
             }
