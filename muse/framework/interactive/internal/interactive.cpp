@@ -22,6 +22,8 @@
 
 #include "interactive.h"
 
+#include <algorithm>
+
 #include <QColorDialog>
 #include <QDialog>
 #include <QDir>
@@ -733,13 +735,17 @@ Promise<Val>::BodyResolveReject Interactive::openFunc(const UriQuery& q)
 Promise<Val>::BodyResolveReject Interactive::openFunc(const UriQuery& q, const QVariantMap& params)
 {
     auto func = [this, q, params](Promise<Val>::Resolve resolve, Promise<Val>::Reject reject) {
-        IF_ASSERT_FAILED(!m_openingObject.objectId.isValid()) {
+        const ContainerMeta openMeta = uriRegister()->meta(q.uri());
+        const bool isPage = openMeta.type == ContainerMeta::PrimaryPage;
+        ObjectInfo& opening = isPage ? m_openingPage : m_openingObject;
+
+        IF_ASSERT_FAILED(!opening.objectId.isValid()) {
             LOGE() << "The opening of the previous object has not been completed"
-                   << ", objectId: " << m_openingObject.objectId.toString()
-                   << ", query: " << m_openingObject.query.toString();
+                   << ", objectId: " << opening.objectId.toString()
+                   << ", query: " << opening.query.toString();
         }
 
-        m_openingObject = { q, resolve, reject, QVariant(), nullptr };
+        opening = { q, resolve, reject, QVariant(), nullptr, isPage };
 
         RetVal<OpenData> openedRet;
 
@@ -750,7 +756,6 @@ Promise<Val>::BodyResolveReject Interactive::openFunc(const UriQuery& q, const Q
         //! (first check for the presence of an extension with this uri,
         //! and if it is found, then open it)
 
-        ContainerMeta openMeta = uriRegister()->meta(q.uri());
         switch (openMeta.type) {
         case ContainerMeta::QWidgetDialog:
             openedRet = openWidgetDialog(q.uri(), params);
@@ -1268,46 +1273,50 @@ void Interactive::onOpen(const QVariant& type, const QVariant& objectId, QObject
         containerMeta = ContainerMeta::QmlDialog;
     }
 
-    m_openingObject.objectId = objectId;
-    m_openingObject.window = window;
-    if (!m_openingObject.window) {
-        m_openingObject.window = (containerMeta == ContainerMeta::PrimaryPage) ? mainWindow()->qWindow() : qApp->focusWindow();
+    const bool isPage = containerMeta == ContainerMeta::PrimaryPage;
+    ObjectInfo& opening = isPage ? m_openingPage : m_openingObject;
+    opening.isPage = isPage;
+    opening.objectId = objectId;
+    opening.window = window;
+    if (!opening.window) {
+        opening.window = (containerMeta == ContainerMeta::PrimaryPage) ? mainWindow()->qWindow() : qApp->focusWindow();
     }
 
-    if (m_openingObject.query.param("floating").toBool()) {
-        m_floatingObjects.push_back(m_openingObject);
-        m_openingObject = ObjectInfo(); // clear
+    if (opening.query.param("floating").toBool()) {
+        m_floatingObjects.push_back(opening);
+        opening = ObjectInfo(); // clear
         return;
     }
 
     if (ContainerMeta::PrimaryPage == containerMeta) {
-        // Replace bottom item of the stack, because that always reflects the current PrimaryPage
-        if (m_stack.empty()) {
-            m_stack.push(m_openingObject);
+        // there is only one page, the new one takes its place. what else is open stays, or closing it later crashes
+        auto page = std::find_if(m_stack.begin(), m_stack.end(), [](const ObjectInfo& info) { return info.isPage; });
+        if (page == m_stack.end()) {
+            m_stack.prepend(opening);
         } else {
-            m_stack[0] = m_openingObject;
+            *page = opening;
         }
     } else if (ContainerMeta::QmlDialog == containerMeta) {
-        m_stack.push(m_openingObject);
+        m_stack.push(opening);
     } else if (ContainerMeta::QWidgetDialog == containerMeta) {
-        m_stack.push(m_openingObject);
+        m_stack.push(opening);
     } else {
         IF_ASSERT_FAILED_X(false, "unknown page type") {
-            m_stack.push(m_openingObject);
+            m_stack.push(opening);
         }
     }
 
     notifyAboutCurrentUriChanged();
 
-    if (ContainerMeta::PrimaryPage == containerMeta && m_openingObject.resolve) {
-        auto resolve = m_openingObject.resolve;
+    if (ContainerMeta::PrimaryPage == containerMeta && opening.resolve) {
+        auto resolve = opening.resolve;
         Async::call(this, [resolve]() {
             (void)resolve(Val(true));
         });
     }
 
-    Uri uri = m_openingObject.query.uri();
-    m_openingObject = ObjectInfo(); // clear
+    Uri uri = opening.query.uri();
+    opening = ObjectInfo(); // clear
 
     Async::call(this, [this, uri]() {
         m_opened.send(uri);
@@ -1340,7 +1349,9 @@ void Interactive::onClose(const QString& objectId, const QVariant& jsrv)
         }
     }
 
-    DO_ASSERT(obj.objectId.isValid());
+    IF_ASSERT_FAILED(obj.objectId.isValid()) {
+        return;
+    }
 
     if (rv.ret) {
         (void)obj.resolve(rv.val);

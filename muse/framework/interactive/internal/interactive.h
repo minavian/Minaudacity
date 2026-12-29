@@ -152,6 +152,7 @@ private:
         async::Promise<Val>::Reject reject;
         QVariant objectId;
         QObject* window = nullptr;
+        bool isPage = false;
     };
 
     async::Promise<Val> openAsync(const UriQuery& uri);
@@ -200,6 +201,8 @@ private:
                                           const ButtonDatas& buttons, int defBtn, const Options& options, const std::string& dialogTitle);
 
     ObjectInfo m_openingObject;
+    // the first page answers late, a question opened before that used to wipe it
+    ObjectInfo m_openingPage;
 
     QStack<ObjectInfo> m_stack;
     std::vector<ObjectInfo> m_floatingObjects;
