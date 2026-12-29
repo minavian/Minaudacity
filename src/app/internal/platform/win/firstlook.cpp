@@ -171,8 +171,18 @@ void FirstLook::guess()
     w.size = size * m_scale;
     w.left = (std::clamp(0.064f * width, 28.0f, 170.0f) - 0.06f * size) * m_scale;
     if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, factory.GetAddressOf()))
-        || FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), &write))
-        || FAILED(write->CreateTextFormat(usual ? L"Segoe UI Variable Display" : font.c_str(), nullptr, DWRITE_FONT_WEIGHT_LIGHT, DWRITE_FONT_STYLE_NORMAL,
+        || FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), &write))) {
+        return;
+    }
+    // windows 10 only has the plain one, the page takes that too then
+    const wchar_t* newer = L"Segoe UI Variable Display";
+    ComPtr<IDWriteFontCollection> fonts;
+    UINT32 at = 0;
+    BOOL there = FALSE;
+    if (SUCCEEDED(write->GetSystemFontCollection(&fonts))) {
+        fonts->FindFamilyName(newer, &at, &there);
+    }
+    if (FAILED(write->CreateTextFormat(usual ? (there ? newer : L"Segoe UI") : font.c_str(), nullptr, DWRITE_FONT_WEIGHT_LIGHT, DWRITE_FONT_STYLE_NORMAL,
                                           DWRITE_FONT_STRETCH_NORMAL, w.size, L"", &format))
         || FAILED(factory->CreateDCRenderTarget(&look, &target))) {
         return;

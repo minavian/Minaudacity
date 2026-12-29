@@ -25,8 +25,8 @@ DefaultDirName={localappdata}\Programs\Minaudacity
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-; windows 11
-MinVersion=10.0.22000
+; windows 10 from the end of 2018 (1809), qt and webview2 don't run on anything older
+MinVersion=10.0.17763
 ; the window asks for the folder, only the plain wizard needs its page
 DisableDirPage=no
 DisableProgramGroupPage=yes
@@ -70,6 +70,7 @@ Root: HKCU; Subkey: "Software\Classes\.aup4\OpenWithProgids"; ValueType: string;
 Filename: "{app}\bin\{#Exe}"; Description: "Open Minaudacity"; Flags: postinstall nowait skipifsilent
 
 [Messages]
+WinVersionTooLowError=Minaudacity needs Windows 10 version 1809 (from the end of 2018) or newer. Windows Update may have a newer version for this PC.
 SetupAppTitle=Minaudacity
 SetupWindowTitle=Minaudacity
 WizardReady=Minaudacity

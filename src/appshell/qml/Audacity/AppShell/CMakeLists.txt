@@ -130,7 +130,7 @@ elseif(OS_IS_WIN)
     )
 
     # the interface, a web page in webview2
-    # sdk comes from the nuget cache if it's there, downloaded if not, runtime is part of windows 11
+    # sdk comes from the nuget cache if it's there, downloaded if not, runtime is part of windows 11, the installer gets it on 10 if it's missing
     set(WEBVIEW2_VERSION "1.0.4370.26")
     set(WEBVIEW2_SDK_DIR "$ENV{USERPROFILE}/.nuget/packages/microsoft.web.webview2/${WEBVIEW2_VERSION}" CACHE PATH "webview2 sdk")
     if (NOT EXISTS "${WEBVIEW2_SDK_DIR}/build/native/include/WebView2.h")
