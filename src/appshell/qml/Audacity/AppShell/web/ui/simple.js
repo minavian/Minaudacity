@@ -4,7 +4,8 @@ import { dispatch, does } from './actions.js'
 import { stage, live, addTrack } from './stage.js'
 import { side, effectItems } from './side.js'
 import { item, isRecording, playButton, bar, PLAY } from './deck.js'
-import { pick, computerSound } from './form.js'
+import { pick } from './form.js'
+import { computerSound } from './slide.js'
 import { rain } from './drop.js'
 import { drip } from './drip.js'
 import { STARTS, startOf } from './starts.js'
@@ -127,10 +128,9 @@ function sound() {
       h('div.line', icon('mic', 22), device('Microphone', 'recordingDeviceMenu')),
       h('div.how', h('div.meter', { 'aria-hidden': 'true' }, bar(() => r?.leftChannelPressure, () => r?.leftRecentPeak)),
         r ? slider({ label: 'Microphone loudness', min: -60, max: 0, reset: 0, curve: 1.6, show: v => Math.round((v + 60) / .6) + '%', get: () => r.level, set: v => r.$put('level', v) }) : null),
-      h('div.line', icon('screen', 22), computerSound()),
       h('div.line', icon('sound', 22), device('Speakers', 'playbackDeviceMenu')),
       h('div.how', h('div.meter', { 'aria-hidden': 'true' }, bar(() => Math.max(master()?.leftChannelPressure ?? -60, master()?.rightChannelPressure ?? -60))),
-        slider({ label: 'Speaker loudness', min: -60, max: 0, reset: 0, curve: 1.6, show: v => Math.round((v + 60) / .6) + '%', get: () => master()?.level ?? 0, set: v => master()?.$do('volumeLevelChangeRequested', v) }))))
+        slider({ label: 'Speaker loudness', min: -60, max: 0, reset: 0, curve: 1.6, show: v => Math.round((v + 60) / .6) + '%', get: () => master()?.level ?? 0, set: v => master()?.$do('volumeLevelChangeRequested', v) })), computerSound()))
     popup(s.value, b, { side: 'end', dispose: s.dispose, onclose: () => { opened(false); shown(null) } })
     shown('sound')
   }

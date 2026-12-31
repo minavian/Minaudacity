@@ -567,11 +567,22 @@ input.typing::selection { background: transparent; color: transparent }
 .pick.two b { font: 400 14.5px/1.3 var(--text) }
 .pick.two small { font-size: 12px; line-height: 1.3; color: var(--ink3) }
 .pick.two small:empty { display: none }
-.ears .line .entry { flex: 1; gap: 14px; padding: 0; color: var(--ink) }
-.ears .line .entry .label, .too .entry .label { flex: 1 1 0 }
-.menu .too { padding: 0 12px }
-.menu .too .entry { gap: 14px }
-.ears .line + .line { margin-top: 26px }
+.slideover { position: relative; display: block; width: 100%; height: 48px; padding: 0; border-radius: 24px; background: var(--hover); color: var(--ink); text-align: left; cursor: grab; touch-action: none; overflow: hidden }
+.slideover:active { cursor: grabbing }
+.slideover b { position: absolute; top: 0; font: 500 14px/48px var(--text); white-space: nowrap }
+.slideover .off { left: 54px }
+.slideover .ways { position: absolute; right: 16px; top: 17px; display: flex; color: var(--ink) }
+.slideover .ways .icon { margin-left: -6px; opacity: .7 }
+.slideover .ways .icon:nth-child(1) { opacity: .2 }
+.slideover .ways .icon:nth-child(2) { opacity: .42 }
+.slideover .fill { position: absolute; inset: 0; background: var(--pastel); color: var(--on-pastel); opacity: 0 }
+.slideover .fill b { left: 20px }
+.slideover canvas { position: absolute; top: 12px; height: 24px }
+.slideover .grip { position: absolute; left: 6px; top: 6px; width: 36px; height: 36px; display: grid; place-items: center; color: var(--ground); will-change: transform }
+.slideover .grip i { position: absolute; inset: 0; border-radius: 50%; background: var(--ink) }
+.slideover .grip .icon { position: relative }
+.hub .slideover { margin-top: 8px }
+.ears .slideover { margin-top: 24px }
 .ears .how { display: grid; gap: 6px; margin: 14px 0 0 34px }
 .ears .how + .line { margin-top: 26px }
 .ears .meter { width: 100%; height: 10px }

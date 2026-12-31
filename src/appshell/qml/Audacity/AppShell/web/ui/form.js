@@ -159,7 +159,7 @@ export function row(label, control, { note, when, tall = false } = {}) {
   return el
 }
 export const switchRow = (label, get, set, more) => row(label, toggle(label, get, set), more)
-export const computerSound = () => switchRow('Record computer sound', () => engine('api')?.computerSound, v => engine('api').$put('computerSound', v), { note: 'Videos, music and calls, on their own track' })
+export const computerSound = () => switchRow('Record computer sound', () => engine('api')?.computerSound, v => engine('api').$put('computerSound', v))
 
 export function part(title, ...rows) {
   return h('section.part', title ? h('h2', title) : null, rows)
