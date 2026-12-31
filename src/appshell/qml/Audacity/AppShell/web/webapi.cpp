@@ -59,6 +59,7 @@ void WebApi::init()
     muse::settings()->valueChanged(START_KEY).onReceive(this, [this](const muse::Val&) { emit startAnimationChanged(); });
     muse::settings()->setDefaultValue(IN_VIEW_KEY, muse::Val(true));
     muse::settings()->valueChanged(IN_VIEW_KEY).onReceive(this, [this](const muse::Val&) { emit buttonInViewChanged(); });
+    recordConfiguration()->isSystemSoundOnChanged().onNotify(this, [this]() { emit computerSoundChanged(); });
     recordController()->isRecordingChanged().onNotify(this, [this]() { emit recordingChanged(); });
     gainPreview()->changed().onNotify(this, [this]() { emit gainPreviewChanged(); });
 
@@ -75,6 +76,7 @@ void WebApi::init()
     emit greetedChanged();
     emit startAnimationChanged();
     emit buttonInViewChanged();
+    emit computerSoundChanged();
 }
 
 // delete closes the gap and backspace leaves it, a setup saved before had both keys on one action. once only, after that it's up to them
@@ -331,6 +333,16 @@ bool WebApi::buttonInView() const
 void WebApi::setButtonInView(bool on)
 {
     muse::settings()->setSharedValue(IN_VIEW_KEY, muse::Val(on));
+}
+
+bool WebApi::computerSound() const
+{
+    return recordConfiguration()->isSystemSoundOn();
+}
+
+void WebApi::setComputerSound(bool on)
+{
+    recordConfiguration()->setIsSystemSoundOn(on);
 }
 
 QVariantMap WebApi::gainPreviewState() const

@@ -2,7 +2,7 @@ import { h, effect, engine, untracked, animate, motion, still, spring, emitPage,
 import { icon, button, menu, bloom, clamp, popupOpen, whole, FAINT, face } from './kit.js'
 import { mina, logo } from './mina.js'
 import { action, dispatch, does } from './actions.js'
-import { tints } from './form.js'
+import { tints, computerSound } from './form.js'
 import { quickExport, sheetOpen, closeAll } from './sheets.js'
 import { tune, tuning } from './tune.js'
 import { news, updates, report } from './update.js'
@@ -252,6 +252,8 @@ export function knob(pickMenu) {
       ...(!plain && past ? [past, '-'] : []),
       ...(plain ? [...(has || past ? [{ ...does('Undo', 'action://undo'), enabled: can('action://undo') }, { ...does('Redo', 'action://redo'), enabled: can('action://redo') }, past, '-'] : []),
         { title: 'All tools', enabled: true, subitems: untracked(() => (engine('menu')?.items ?? []).filter(i => i?.id)) }] : []),
+      // the empty start has no Sound button, here it's found before the first take
+      ...(plain && !has ? [{ node: h('div.too', computerSound()) }, '-'] : []),
       does('Preferences', 'preference-dialog', { enabled: true }),
       { title: plain ? 'Advanced mode' : 'Simple mode', enabled: true, run: () => api().$put('simple', !plain) }, '-',
       updates(), report(),

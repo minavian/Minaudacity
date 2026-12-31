@@ -19,6 +19,10 @@ public:
     MOCK_METHOD(void, setIsInputMonitoringOn, (bool), (override));
     MOCK_METHOD(muse::async::Notification, isInputMonitoringOnChanged, (), (const, override));
 
+    MOCK_METHOD(bool, isSystemSoundOn, (), (const, override));
+    MOCK_METHOD(void, setIsSystemSoundOn, (bool), (override));
+    MOCK_METHOD(muse::async::Notification, isSystemSoundOnChanged, (), (const, override));
+
     MOCK_METHOD(double, leadInTimeDuration, (), (const, override));
     MOCK_METHOD(void, setLeadInTimeDuration, (double), (override));
     MOCK_METHOD(muse::async::Notification, leadInTimeDurationChanged, (), (const, override));

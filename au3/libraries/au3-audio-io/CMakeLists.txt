@@ -22,6 +22,8 @@ set( SOURCES
    ProjectAudioIO.h
    RingBuffer.cpp
    RingBuffer.h
+   SystemSound.cpp
+   SystemSound.h
 )
 set( LIBRARIES
    PRIVATE
@@ -32,6 +34,10 @@ set( LIBRARIES
    au3-realtime-effects
    au3-strings-interface
    wxBase
+   $<$<PLATFORM_ID:Windows>:avrt>
+   $<$<PLATFORM_ID:Windows>:mmdevapi>
+   $<$<PLATFORM_ID:Windows>:ole32>
+   $<$<PLATFORM_ID:Windows>:runtimeobject>
 )
 audacity_library( ${TARGET} "${SOURCES}" "${LIBRARIES}"
    "" ""

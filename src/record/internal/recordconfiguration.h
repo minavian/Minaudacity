@@ -24,6 +24,10 @@ public:
     void setIsInputMonitoringOn(bool enable) override;
     muse::async::Notification isInputMonitoringOnChanged() const override;
 
+    bool isSystemSoundOn() const override;
+    void setIsSystemSoundOn(bool enable) override;
+    muse::async::Notification isSystemSoundOnChanged() const override;
+
     double leadInTimeDuration() const override;
     void setLeadInTimeDuration(double seconds) override;
     muse::async::Notification leadInTimeDurationChanged() const override;
@@ -35,6 +39,7 @@ public:
 private:
     muse::async::Notification m_isMicMeteringOnChanged;
     muse::async::Notification m_isInputMonitoringOnChanged;
+    muse::async::Notification m_isSystemSoundOnChanged;
     muse::async::Notification m_leadInTimeDurationChanged;
     muse::async::Notification m_crossfadeDurationChanged;
 };

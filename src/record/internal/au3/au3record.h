@@ -26,6 +26,12 @@ struct TransportSequences;
 struct AudioIOStartStreamOptions;
 
 namespace au::record {
+//! NOTE what the computer plays, w/o a track it gets a new one
+struct SystemSoundTarget {
+    bool on = false;
+    std::shared_ptr<au3::Au3WaveTrack> track;
+};
+
 class Au3Record : public IRecord, public muse::async::Asyncable, public muse::Contextable
 {
     muse::GlobalInject<au::audio::IAudioEngine> audioEngine;
@@ -74,7 +80,7 @@ private:
 
     muse::Ret doRecord(au3::Au3Project& project, const TransportSequences& sequences, double t0, double t1, bool altAppearance,
                        const double audioStreamSampleRate, double leadInTime = 0.0,
-                       std::vector<std::vector<float> >* crossfadeData = nullptr);
+                       std::vector<std::vector<float> >* crossfadeData = nullptr, const SystemSoundTarget& systemSound = {});
     void cancelRecording();
     void commitRecording();
 

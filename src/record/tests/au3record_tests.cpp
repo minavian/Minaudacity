@@ -162,6 +162,59 @@ public:
     bool m_engineBusy = false;
 };
 
+TEST_F(Au3RecordTests, ComputerSoundGetsItsOwnTrack)
+{
+    //! [GIVEN] An empty project and the computer's sound switched on
+    ON_CALL(*m_recordConfiguration, isSystemSoundOn())
+    .WillByDefault(Return(true));
+    ON_CALL(*m_playbackState, playbackPosition())
+    .WillByDefault(Return(muse::secs_t(0.0)));
+
+    TransportSequences sequences;
+    EXPECT_CALL(*m_audioEngine, startStream(_, _, _, _, _, _))
+    .Times(2)
+    .WillRepeatedly(DoAll(SaveArg<0>(&sequences), Return(1)));
+
+    //! [WHEN] Recording starts
+    EXPECT_TRUE(m_record->start());
+
+    //! [THEN] The last track is a stereo one for the computer, the voice comes before it
+    auto& tracks = Au3TrackList::Get(projectRef());
+    const auto count = tracks.Any<Au3WaveTrack>().size();
+    ASSERT_GE(count, 2u);
+    EXPECT_TRUE(sequences.systemSound);
+    ASSERT_EQ(sequences.captureSequences.size(), count);
+    EXPECT_EQ(sequences.captureSequences.back()->NChannels(), 2u);
+    EXPECT_EQ((*tracks.Any<Au3WaveTrack>().rbegin())->GetName(), wxString("Computer"));
+
+    //! [WHEN] The next take starts
+    PendingTracks::Get(projectRef()).ClearPendingTracks();
+    EXPECT_TRUE(m_record->start());
+
+    //! [THEN] Both go on in the tracks they have
+    EXPECT_EQ(tracks.Any<Au3WaveTrack>().size(), count);
+    EXPECT_EQ(sequences.captureSequences.size(), count);
+}
+
+TEST_F(Au3RecordTests, VoiceNeverGoesIntoTheComputerTrack)
+{
+    //! [GIVEN] Only the computer's track is there and the switch is off again
+    auto track = Au3WaveTrackFactory::Get(projectRef()).Create(2, sampleFormat::floatSample, TEST_SAMPLE_RATE);
+    track->SetName("Computer");
+    Au3TrackList::Get(projectRef()).Add(track);
+
+    TransportSequences sequences;
+    EXPECT_CALL(*m_audioEngine, startStream(_, _, _, _, _, _))
+    .WillOnce(DoAll(SaveArg<0>(&sequences), Return(1)));
+
+    //! [WHEN] Recording starts
+    EXPECT_TRUE(m_record->start());
+
+    //! [THEN] The voice gets a new track
+    EXPECT_FALSE(sequences.systemSound);
+    EXPECT_GE(Au3TrackList::Get(projectRef()).Any<Au3WaveTrack>().size(), 2u);
+}
+
 TEST_F(Au3RecordTests, LeadInRecordingStartsAtPlayheadPosition)
 {
     //! [GIVEN] A selected track, the playhead at 8s and a stale selection start at 5s

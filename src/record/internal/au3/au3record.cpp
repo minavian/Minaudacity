@@ -71,6 +71,18 @@ PropertiesOfSelected GetPropertiesOfSelected(const Au3Project& proj)
     return result;
 }
 
+// found again by its name, renamed it's a track like any other
+static wxString systemSoundTrackName()
+{
+    //: name of the track with the sound the computer plays, recorded next to the voice
+    return au::au3::wxFromString(muse::mtrc("record", "Computer"));
+}
+
+static bool isSystemSoundTrack(const Au3WaveTrack& track)
+{
+    return track.GetName() == systemSoundTrackName();
+}
+
 WritableSampleTrackArray ChooseExistingRecordingTracks(Au3Project& proj, const bool selectedOnly, const double targetRate)
 {
     auto p = &proj;
@@ -105,6 +117,11 @@ WritableSampleTrackArray ChooseExistingRecordingTracks(Au3Project& proj, const b
     const auto range = trackList.Any<Au3WaveTrack>();
     for (auto candidate : selectedOnly ? range + &Au3Track::IsSelected : range) {
         if (targetRate != RATE_NOT_SELECTED && candidate->GetRate() != targetRate) {
+            continue;
+        }
+
+        // the voice never goes in there
+        if (isSystemSoundTrack(*candidate)) {
             continue;
         }
 
@@ -406,6 +423,17 @@ muse::Ret Au3Record::start()
         }
     }
 
+    SystemSoundTarget systemSound;
+    systemSound.on = recordConfiguration()->isSystemSoundOn();
+    if (systemSound.on) {
+        for (const auto track : Au3TrackList::Get(project).Any<Au3WaveTrack>()) {
+            if (isSystemSoundTrack(*track) && track->NChannels() == 2 && track->GetRate() == projectRate) {
+                systemSound.track = track->SharedPointer<Au3WaveTrack>();
+                break;
+            }
+        }
+    }
+
     bool useDuplex = true;
     // gPrefs->Read(wxT("/AudioIO/Duplex"), &useDuplex, true); // todo
 
@@ -416,7 +444,11 @@ muse::Ret Au3Record::start()
         /* TODO: set up stereo tracks if that is how the user has set up
           * their preferences, and choose sample format based on prefs */
         transportTracks = MakeTransportTracks(Au3TrackList::Get(project), false, true);
-        for (const auto& wt : existingTracks) {
+        WritableSampleTrackArray targets = existingTracks;
+        if (systemSound.track) {
+            targets.push_back(systemSound.track);
+        }
+        for (const auto& wt : targets) {
             auto end = transportTracks.playbackSequences.end();
             auto it = std::find_if(
                 transportTracks.playbackSequences.begin(), end,
@@ -441,7 +473,7 @@ muse::Ret Au3Record::start()
 
     audioEngine()->stopMonitoring();
 
-    return doRecord(project, transportTracks, t0, t1, altAppearance, projectRate);
+    return doRecord(project, transportTracks, t0, t1, altAppearance, projectRate, 0.0, nullptr, systemSound);
 }
 
 muse::Ret Au3Record::pause()
@@ -678,7 +710,8 @@ Ret Au3Record::doRecord(Au3Project& project,
                         bool altAppearance,
                         const double audioStreamSampleRate,
                         double leadInTime,
-                        std::vector<std::vector<float> >* crossfadeData)
+                        std::vector<std::vector<float> >* crossfadeData,
+                        const SystemSoundTarget& systemSound)
 {
     //! NOTE: copied fromProjectAudioManager::DoRecord
 
@@ -738,10 +771,10 @@ Ret Au3Record::doRecord(Au3Project& project,
     auto& pendingTracks = PendingTracks::Get(project);
     const bool deferClipCreation = (leadInTime > 0.0);
 
-    if (appendRecord) {
+    const auto recordIntoExisting = [&](const RecordableSequences& targets) {
         // Append recording:
         // Pad selected/all wave tracks to make them all the same length
-        for (const auto& sequence : sequences.captureSequences) {
+        for (const auto& sequence : targets) {
             Au3WaveTrack* wt{};
             if (!(wt = dynamic_cast<Au3WaveTrack*>(sequence.get()))) {
                 assert(false);
@@ -826,17 +859,19 @@ Ret Au3Record::doRecord(Au3Project& project,
             }
         }
         pendingTracks.UpdatePendingTracks();
+    };
+
+    if (appendRecord) {
+        recordIntoExisting(sequences.captureSequences);
     }
 
-    if (transportSequences.captureSequences.empty()) {
+    const auto recordIntoNew = [&](const int recordingChannels, const wxString& ownName) {
         // recording to NEW track(s).
         bool recordingNameCustom, useTrackNumber, useDateStamp, useTimeStamp;
         wxString defaultTrackName, defaultRecordingTrackName;
 
         // Count the tracks.
         auto numTracks = trackList.Any<const Au3WaveTrack>().size();
-
-        auto recordingChannels = std::max(1, AudioIORecordChannels.Read());
 
         gPrefs->Read(wxT("/GUI/TrackNames/RecordingNameCustom"), &recordingNameCustom, false);
         gPrefs->Read(wxT("/GUI/TrackNames/TrackNumber"), &useTrackNumber, false);
@@ -892,7 +927,9 @@ Ret Au3Record::doRecord(Au3Project& project,
             // ISO standard would be nice, but ":" is unsafe for file name.
             nameSuffix.Replace(wxT(":"), wxT("-"));
 
-            if (baseTrackName.empty()) {
+            if (!ownName.empty()) {
+                newTrack->SetName(ownName);
+            } else if (baseTrackName.empty()) {
                 newTrack->SetName(nameSuffix);
             } else if (nameSuffix.empty()) {
                 newTrack->SetName(baseTrackName);
@@ -943,6 +980,20 @@ Ret Au3Record::doRecord(Au3Project& project,
             prj->notifyAboutClipAdded(DomConverter::clip(newTrack.get(), newClip.get()));
         }
         pendingTracks.UpdatePendingTracks();
+    };
+
+    if (transportSequences.captureSequences.empty()) {
+        recordIntoNew(std::max(1, AudioIORecordChannels.Read()), wxString());
+    }
+
+    if (systemSound.on) {
+        // always the last one, that's how the engine knows it
+        if (systemSound.track) {
+            recordIntoExisting({ systemSound.track });
+        } else {
+            recordIntoNew(2, systemSoundTrackName());
+        }
+        transportSequences.systemSound = true;
     }
 
     au::audio::IAudioEngine::StartStreamOptions options;

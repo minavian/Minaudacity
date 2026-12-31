@@ -11,6 +11,7 @@ using namespace au::record;
 namespace {
 const muse::Settings::Key MIC_METERING_KEY("record", "record/micMetering");
 const muse::Settings::Key INPUT_MONITORING_KEY("record", "record/inputMonitoring");
+const muse::Settings::Key SYSTEM_SOUND_KEY("record", "record/systemSound");
 const muse::Settings::Key LEAD_IN_TIME_DURATION_KEY("record", "record/leadInTimeDuration");
 const muse::Settings::Key CROSSFADE_DURATION_KEY("record", "record/crossfadeDuration");
 }
@@ -25,6 +26,11 @@ void RecordConfiguration::init()
     muse::settings()->setDefaultValue(INPUT_MONITORING_KEY, muse::Val(false));
     muse::settings()->valueChanged(INPUT_MONITORING_KEY).onReceive(nullptr, [this](const muse::Val&) {
         m_isInputMonitoringOnChanged.notify();
+    });
+
+    muse::settings()->setDefaultValue(SYSTEM_SOUND_KEY, muse::Val(false));
+    muse::settings()->valueChanged(SYSTEM_SOUND_KEY).onReceive(nullptr, [this](const muse::Val&) {
+        m_isSystemSoundOnChanged.notify();
     });
 
     muse::settings()->setDefaultValue(LEAD_IN_TIME_DURATION_KEY, muse::Val(2.0));
@@ -66,6 +72,21 @@ void RecordConfiguration::setIsInputMonitoringOn(bool enable)
 muse::async::Notification RecordConfiguration::isInputMonitoringOnChanged() const
 {
     return m_isInputMonitoringOnChanged;
+}
+
+bool RecordConfiguration::isSystemSoundOn() const
+{
+    return muse::settings()->value(SYSTEM_SOUND_KEY).toBool();
+}
+
+void RecordConfiguration::setIsSystemSoundOn(bool enable)
+{
+    muse::settings()->setSharedValue(SYSTEM_SOUND_KEY, muse::Val(enable));
+}
+
+muse::async::Notification RecordConfiguration::isSystemSoundOnChanged() const
+{
+    return m_isSystemSoundOnChanged;
 }
 
 double RecordConfiguration::leadInTimeDuration() const

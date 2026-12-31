@@ -23,6 +23,7 @@
 #include "effects/effects_base/igainpreview.h"
 #include "project/ithumbnailcreator.h"
 #include "projectscene/iprojectsceneconfiguration.h"
+#include "record/irecordconfiguration.h"
 #include "record/irecordcontroller.h"
 #include "trackedit/iprojecthistory.h"
 #include "trackedit/itrackeditconfiguration.h"
@@ -60,6 +61,7 @@ class WebApi : public QObject, public muse::Contextable, public muse::async::Asy
     Q_PROPERTY(bool greeted READ greeted WRITE setGreeted NOTIFY greetedChanged)
     Q_PROPERTY(QString startAnimation READ startAnimation WRITE setStartAnimation NOTIFY startAnimationChanged)
     Q_PROPERTY(bool buttonInView READ buttonInView WRITE setButtonInView NOTIFY buttonInViewChanged)
+    Q_PROPERTY(bool computerSound READ computerSound WRITE setComputerSound NOTIFY computerSoundChanged)
     Q_PROPERTY(bool recordingPaused READ recordingPaused NOTIFY recordingChanged)
     Q_PROPERTY(QVariantMap gainPreview READ gainPreviewState NOTIFY gainPreviewChanged)
 
@@ -68,6 +70,7 @@ class WebApi : public QObject, public muse::Contextable, public muse::async::Asy
     muse::GlobalInject<effects::IGainPreview> gainPreview;
     muse::GlobalInject<effects::IEffectInstancesRegister> effectInstances;
     muse::GlobalInject<trackedit::ITrackeditConfiguration> trackeditConfiguration;
+    muse::GlobalInject<record::IRecordConfiguration> recordConfiguration;
 
     muse::ContextInject<muse::actions::IActionsDispatcher> dispatcher { this };
     muse::ContextInject<muse::ui::IUiActionsRegister> actionsRegister { this };
@@ -129,6 +132,10 @@ public:
     bool buttonInView() const;
     void setButtonInView(bool on);
 
+    //! NOTE what the computer plays is recorded too, on its own track
+    bool computerSound() const;
+    void setComputerSound(bool on);
+
     bool recordingPaused() const;
 
     //! NOTE what amplify would do to the sound while its window is open
@@ -168,6 +175,7 @@ signals:
     void greetedChanged();
     void startAnimationChanged();
     void buttonInViewChanged();
+    void computerSoundChanged();
     void recordingChanged();
     void gainPreviewChanged();
 

@@ -92,6 +92,9 @@ struct MIXER_API TransportSequences final {
 
     // This is a subset of playbackSequences
     ConstPlayableSequences leadInTimeSequences;
+
+    // the last of captureSequences gets what the computer plays, not the microphone
+    bool systemSound = false;
 };
 
 #endif

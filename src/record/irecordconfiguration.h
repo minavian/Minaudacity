@@ -23,6 +23,11 @@ public:
     virtual void setIsInputMonitoringOn(bool enable) = 0;
     virtual muse::async::Notification isInputMonitoringOnChanged() const = 0;
 
+    //! NOTE what the computer plays goes on its own track next to the voice
+    virtual bool isSystemSoundOn() const = 0;
+    virtual void setIsSystemSoundOn(bool enable) = 0;
+    virtual muse::async::Notification isSystemSoundOnChanged() const = 0;
+
     virtual double leadInTimeDuration() const = 0;
     virtual void setLeadInTimeDuration(double seconds) = 0;
     virtual muse::async::Notification leadInTimeDurationChanged() const = 0;
