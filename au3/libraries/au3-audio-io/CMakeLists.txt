@@ -38,6 +38,7 @@ set( LIBRARIES
    $<$<PLATFORM_ID:Windows>:mmdevapi>
    $<$<PLATFORM_ID:Windows>:ole32>
    $<$<PLATFORM_ID:Windows>:runtimeobject>
+   $<$<PLATFORM_ID:Linux>:pulse>
 )
 audacity_library( ${TARGET} "${SOURCES}" "${LIBRARIES}"
    "" ""

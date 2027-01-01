@@ -38,6 +38,8 @@ public:
     //! capture side, also used by the tests
     void push(const float* interleaved, size_t frames);
 
+    bool stopRequested() const { return m_stop.load(); }
+
 private:
     void run();
 

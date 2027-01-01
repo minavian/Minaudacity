@@ -5,8 +5,14 @@
 #include "SystemSound.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <string>
+#include <thread>
+
+#ifdef __linux__
+#include <pulse/pulseaudio.h>
+#endif
 
 #ifdef _WIN32
 #define NOMINMAX
@@ -73,7 +79,7 @@ SystemSound::~SystemSound()
 
 void SystemSound::start()
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__linux__)
     if (!m_thread.joinable()) {
         m_stop = false;
         m_thread = std::thread([this]() { run(); });
@@ -346,6 +352,138 @@ void SystemSound::run()
     }
     if (SUCCEEDED(com)) {
         CoUninitialize();
+    }
+}
+
+#elif defined(__linux__)
+
+namespace {
+struct LinuxCapture {
+    SystemSound* sound = nullptr;
+    bool serverChanged = false;
+    std::string sink;
+
+    static void read(pa_stream* stream, size_t, void* userdata)
+    {
+        auto* capture = static_cast<LinuxCapture*>(userdata);
+        while (capture && !capture->sound->stopRequested()) {
+            const void* data = nullptr;
+            size_t bytes = 0;
+            if (pa_stream_peek(stream, &data, &bytes) < 0 || bytes == 0) {
+                break;
+            }
+            const size_t frames = bytes / (sizeof(float) * SystemSound::CHANNELS);
+            if (frames > 0) {
+                capture->sound->push(data ? static_cast<const float*>(data) : nullptr, frames);
+            }
+            pa_stream_drop(stream);
+            if (!data) {
+                break;
+            }
+        }
+    }
+
+    static void serverInfo(pa_context*, const pa_server_info* info, void* userdata)
+    {
+        auto* capture = static_cast<LinuxCapture*>(userdata);
+        if (capture && info && info->default_sink_name) {
+            capture->sink = info->default_sink_name;
+        }
+    }
+
+    static void subscribe(pa_context*, pa_subscription_event_type_t, uint32_t, void* userdata)
+    {
+        auto* capture = static_cast<LinuxCapture*>(userdata);
+        if (capture) {
+            capture->serverChanged = true;
+        }
+    }
+};
+}
+
+void SystemSound::run()
+{
+    while (!m_stop) {
+        pa_mainloop* loop = pa_mainloop_new();
+        pa_context* context = loop ? pa_context_new(pa_mainloop_get_api(loop), "Minaudacity") : nullptr;
+        pa_stream* stream = nullptr;
+        LinuxCapture capture;
+        capture.sound = this;
+
+        if (!loop || !context || pa_context_connect(context, nullptr, PA_CONTEXT_NOFLAGS, nullptr) < 0) {
+            if (context) pa_context_unref(context);
+            if (loop) pa_mainloop_free(loop);
+            for (int i = 0; i < 25 && !m_stop; ++i) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+            continue;
+        }
+
+        bool ready = false;
+        for (int i = 0; i < 400 && !m_stop; ++i) {
+            pa_mainloop_iterate(loop, 0, nullptr);
+            const pa_context_state_t state = pa_context_get_state(context);
+            if (state == PA_CONTEXT_READY) {
+                ready = true;
+                break;
+            }
+            if (!PA_CONTEXT_IS_GOOD(state)) {
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        if (!ready) {
+            pa_context_disconnect(context);
+            pa_context_unref(context);
+            pa_mainloop_free(loop);
+            continue;
+        }
+
+        pa_context_set_subscribe_callback(context, &LinuxCapture::subscribe, &capture);
+        pa_context_subscribe(context, PA_SUBSCRIPTION_MASK_SERVER, nullptr, nullptr);
+        pa_context_get_server_info(context, &LinuxCapture::serverInfo, &capture);
+        for (int i = 0; i < 100 && capture.sink.empty() && !m_stop; ++i) {
+            pa_mainloop_iterate(loop, 0, nullptr);
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        const std::string monitor = (capture.sink.empty() ? std::string("@DEFAULT_SINK@") : capture.sink) + ".monitor";
+
+        pa_sample_spec spec {};
+        spec.format = PA_SAMPLE_FLOAT32LE;
+        spec.rate = uint32_t(std::lround(m_rate));
+        spec.channels = SystemSound::CHANNELS;
+        stream = pa_stream_new(context, "Computer", &spec, nullptr);
+        if (stream) {
+            pa_stream_set_read_callback(stream, &LinuxCapture::read, &capture);
+            if (pa_stream_connect_record(stream, monitor.c_str(), nullptr, PA_STREAM_AUTO_TIMING_UPDATE) < 0) {
+                pa_stream_disconnect(stream);
+                pa_stream_unref(stream);
+                stream = nullptr;
+            }
+        }
+
+        while (!m_stop && stream && !capture.serverChanged) {
+            pa_mainloop_iterate(loop, 0, nullptr);
+            const pa_stream_state_t state = pa_stream_get_state(stream);
+            if (!PA_STREAM_IS_GOOD(state)) {
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+
+        if (stream) {
+            pa_stream_set_read_callback(stream, nullptr, nullptr);
+            pa_stream_disconnect(stream);
+            pa_stream_unref(stream);
+        }
+        pa_context_set_subscribe_callback(context, nullptr, nullptr);
+        pa_context_disconnect(context);
+        pa_context_unref(context);
+        pa_mainloop_free(loop);
+
+        for (int i = 0; i < 5 && !m_stop; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
     }
 }
 
