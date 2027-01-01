@@ -23,16 +23,16 @@ elseif(OS_IS_WIN)
 
 elseif(OS_IS_LIN)
     foreach(SIZE 16 24 32 48 64 96 128 512)
-        install(FILES AppIcon/AU4_AppIcon_${SIZE}x${SIZE}.png 
-                RENAME audacity${MUSE_APP_INSTALL_SUFFIX}.png 
+        install(FILES AppIcon/AU4_AppIcon_${SIZE}x${SIZE}.png
+                RENAME minaudacity${MUSE_APP_INSTALL_SUFFIX}.png
                 DESTINATION share/icons/hicolor/${SIZE}x${SIZE}/apps)
     endforeach()
 
-    install(FILES AupIcon/AU4_AupIcon_512x512.png 
-            RENAME application-x-audacity${MUSE_APP_INSTALL_SUFFIX}.png
+    install(FILES AupIcon/AU4_AupIcon_512x512.png
+            RENAME application-x-minaudacity${MUSE_APP_INSTALL_SUFFIX}.png
             DESTINATION share/icons/hicolor/512x512/mimetypes)
-    install(FILES AupIcon/AU4_AupIcon.svg 
-            RENAME application-x-audacity${MUSE_APP_INSTALL_SUFFIX}.svg
+    install(FILES AupIcon/AU4_AupIcon.svg
+            RENAME application-x-minaudacity${MUSE_APP_INSTALL_SUFFIX}.svg
             DESTINATION share/icons/hicolor/scalable/mimetypes)
 
     # Note: Must now run "gtk-update-icon-cache" to set the new icons.

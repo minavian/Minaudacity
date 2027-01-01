@@ -4,12 +4,16 @@ if(NOT(OS_IS_LIN OR OS_IS_FBSD))
     return()
 endif()
 
-set(DESKTOP_LAUNCHER_NAME "${MUSE_APP_NAME_VERSION} Portable")
+if (AU4_BUILD_CONFIGURATION STREQUAL "app-portable")
+    set(DESKTOP_LAUNCHER_NAME "${MUSE_APP_NAME_HUMAN_READABLE} Portable")
+else()
+    set(DESKTOP_LAUNCHER_NAME "${MUSE_APP_NAME_HUMAN_READABLE}")
+endif()
 
 # Identify App's main window so that it receives the correct name
 # and icon in the OS dock / taskbar. Run `xprop WM_CLASS` and click on
 # App's main window to find out what string to use here.
-set(WINDOW_MANAGER_CLASS ${MUSE_APP_NAME_VERSION})
+set(WINDOW_MANAGER_CLASS ${MUSE_APP_NAME})
 
 if (AU4_BUILD_CONFIGURATION STREQUAL "app-portable")
     # Build portable AppImage as per https://github.com/probonopd/AppImageKit
@@ -31,8 +35,8 @@ if (AU4_BUILD_CONFIGURATION STREQUAL "app-portable")
 endif()
 
 # Install desktop file (perform variable substitution first)
-configure_file(${CMAKE_CURRENT_LIST_DIR}/org.audacityteam.Audacity.desktop.in org.audacityteam.Audacity${MUSE_APP_INSTALL_SUFFIX}.desktop)
-install(FILES ${PROJECT_BINARY_DIR}/org.audacityteam.Audacity${MUSE_APP_INSTALL_SUFFIX}.desktop DESTINATION share/applications)
+configure_file(${CMAKE_CURRENT_LIST_DIR}/io.github.minavian.Minaudacity.desktop.in io.github.minavian.Minaudacity${MUSE_APP_INSTALL_SUFFIX}.desktop)
+install(FILES ${PROJECT_BINARY_DIR}/io.github.minavian.Minaudacity${MUSE_APP_INSTALL_SUFFIX}.desktop DESTINATION share/applications)
 
 # Install appdata file (perform variable substitution first)
 if("${MUSE_APP_INSTALL_SUFFIX}" MATCHES "-")
@@ -43,11 +47,11 @@ if("${MUSE_APP_INSTALL_SUFFIX}" MATCHES "-")
     )
 endif()
 
-configure_file(${CMAKE_CURRENT_LIST_DIR}/org.audacityteam.Audacity.appdata.xml.in org.audacityteam.Audacity${MUSE_APP_INSTALL_SUFFIX}.appdata.xml)
-install(FILES ${PROJECT_BINARY_DIR}/org.audacityteam.Audacity${MUSE_APP_INSTALL_SUFFIX}.appdata.xml DESTINATION share/metainfo)
+configure_file(${CMAKE_CURRENT_LIST_DIR}/io.github.minavian.Minaudacity.appdata.xml.in io.github.minavian.Minaudacity${MUSE_APP_INSTALL_SUFFIX}.appdata.xml)
+install(FILES ${PROJECT_BINARY_DIR}/io.github.minavian.Minaudacity${MUSE_APP_INSTALL_SUFFIX}.appdata.xml DESTINATION share/metainfo)
 
 # Add .AUP4 to MIME database (informs system that filetypes .AUP4 are Audacity files)
-configure_file(${CMAKE_CURRENT_LIST_DIR}/audacity.xml.in audacity${MUSE_APP_INSTALL_SUFFIX}.xml)
-install(FILES ${PROJECT_BINARY_DIR}/audacity${MUSE_APP_INSTALL_SUFFIX}.xml DESTINATION share/mime/packages COMPONENT doc)
+configure_file(${CMAKE_CURRENT_LIST_DIR}/minaudacity.xml.in minaudacity${MUSE_APP_INSTALL_SUFFIX}.xml)
+install(FILES ${PROJECT_BINARY_DIR}/minaudacity${MUSE_APP_INSTALL_SUFFIX}.xml DESTINATION share/mime/packages COMPONENT doc)
 
 # Note: Must now run "update-mime-database" to apply changes.

@@ -5,10 +5,10 @@ Name=@DESKTOP_LAUNCHER_NAME@
 Type=Application
 # Version of Desktop Entry Spec, not Audacity version. Don't upgrade prematurely.
 Version=1.0
-Icon=audacity@MUSE_APP_INSTALL_SUFFIX@
-Exec=audacity@MUSE_APP_INSTALL_SUFFIX@ %U
+Icon=minaudacity@MUSE_APP_INSTALL_SUFFIX@
+Exec=minaudacity@MUSE_APP_INSTALL_SUFFIX@ %U
 Terminal=false
-MimeType=application/x-audacity;
+MimeType=application/x-minaudacity;
 StartupNotify=true
 StartupWMClass=@WINDOW_MANAGER_CLASS@
 
