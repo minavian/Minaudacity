@@ -36,7 +36,7 @@ static std::shared_ptr<WaveClip> findClip(const std::shared_ptr<au::project::IAu
 
     auto* au3Project = reinterpret_cast<au::au3::Au3Project*>(project->au3ProjectPtr());
     WaveTrack* track = au3Project ? au::au3::DomAccessor::findWaveTrack(*au3Project, TrackId(trackId)) : nullptr;
-    return track ? au::au3::DomAccessor::findWaveClip(track, itemId) : nullptr;
+    return track ? au::au3::DomAccessor::findWaveClip(track, static_cast<int64_t>(itemId)) : nullptr;
 }
 
 WavePeaks::WavePeaks(QObject* parent)

@@ -53,6 +53,10 @@ static void crashCallback(int signum)
 #include "winleaktracker.h"
 #endif
 
+#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+#include "appshell/startwindow.h"
+#endif
+
 #ifdef _MSC_VER
 #include "appshell/startwindow.h"
 
@@ -207,6 +211,12 @@ int main(int argc, char** argv)
 #ifdef Q_OS_WIN
     if (commandLineParser.options()->app.memoryLeakReport) {
         au::app::winleaktracker::install();
+    }
+#endif
+
+#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+    if (commandLineParser.runMode() != muse::IApplication::RunMode::AudioPluginRegistration) {
+        au::appshell::prepareWebEngine();
     }
 #endif
 

@@ -22,8 +22,10 @@
 #include "framework/global/log.h"
 #include "framework/global/settings.h"
 
+#ifdef Q_OS_WIN
 #define NOMINMAX
 #include "handover.h"
+#endif
 
 using namespace au::appshell;
 
@@ -75,13 +77,17 @@ AppUpdate::AppUpdate(QObject* parent)
     muse::settings()->setDefaultValue(KNOWN_KEY, muse::Val(std::string()));
 
     m_leaving.setInterval(50);
+#ifdef Q_OS_WIN
     connect(&m_leaving, &QTimer::timeout, this, &AppUpdate::watch);
     qApp->installNativeEventFilter(this);
+#endif
 }
 
 AppUpdate::~AppUpdate()
 {
+#ifdef Q_OS_WIN
     qApp->removeNativeEventFilter(this);
+#endif
     if (m_loading) {
         m_loading->disconnect(this);
         m_loading->abort();
@@ -116,6 +122,7 @@ void AppUpdate::start(const QString& mine)
     }
     m_mine = mine;
 
+#ifdef Q_OS_WIN
     // what the last update left behind
     if (multiwindowsProvider()->windowCount() == 1) {
         QDir(folder()).removeRecursively();
@@ -126,6 +133,7 @@ void AppUpdate::start(const QString& mine)
         m_version = known;
         setState("found");
     }
+#endif
 
     const qint64 now = QDateTime::currentSecsSinceEpoch(), last = muse::settings()->value(LAST_KEY).toQString().toLongLong();
     // a clock that was wrong once doesn't stop it for good
@@ -135,10 +143,14 @@ void AppUpdate::start(const QString& mine)
 
     // by itself it only ever says something when there is something new
     askLatest([this](const QString& version) {
+#ifdef Q_OS_WIN
         if (newer(version, m_mine) && (m_state.isEmpty() || m_state == "found")) {
             m_version = version;
             setState("found");
         }
+#else
+        Q_UNUSED(version)
+#endif
     });
 }
 
@@ -154,7 +166,11 @@ void AppUpdate::look()
             return setState("offline");
         }
         m_version = version;
+#ifdef Q_OS_WIN
         setState(newer(version, m_mine) ? "found" : "newest");
+#else
+        setState("newest");
+#endif
     });
 }
 
@@ -163,6 +179,11 @@ void AppUpdate::load()
     if (m_state == "looking" || m_state == "loading" || m_state == "asking" || m_state == "leaving") {
         return;
     }
+
+#ifndef Q_OS_WIN
+    setState("newest");
+    return;
+#endif
 
     m_progress = 0;
     emit progressChanged();
@@ -311,6 +332,7 @@ QWindow* AppUpdate::window() const
 // ---- the update from inside of the app. the setup starts while the question is still open, it takes a moment and waits out of sight
 void AppUpdate::install()
 {
+#ifdef Q_OS_WIN
     QWindow* window = this->window();
     if (m_state != "ready" || recordController()->isRecording() || !window) {
         return;
@@ -340,17 +362,25 @@ void AppUpdate::install()
         m_waited = 0;
         m_leaving.start();
     }, Qt::QueuedConnection);
+#endif
 }
 
 void AppUpdate::covered(double x, double y, double radius)
 {
+#ifdef Q_OS_WIN
     if (m_state != "leaving" || m_button.there) {
         return;
     }
     m_button = { true, false, float(x), float(y), float(radius) };
     handOver();
+#else
+    Q_UNUSED(x)
+    Q_UNUSED(y)
+    Q_UNUSED(radius)
+#endif
 }
 
+#ifdef Q_OS_WIN
 bool AppUpdate::waits(HWND__* setup)
 {
     if (m_state != "asking" && m_state != "leaving") {
@@ -436,7 +466,8 @@ long long AppUpdate::howItIs() const
     const project::IAudacityProjectPtr project = globalContext()->currentProject();
     const QWindow* window = this->window();
     // a project in the cloud has questions of its own
-    if (m_state == "asking" || m_state == "leaving" || (window && window->property("asking").toBool()) || (project && project->isCloudProject())) {
+    if (m_state == "asking" || m_state == "leaving" || (window && window->property("asking").toBool())
+        || (project && project->isCloudProject())) {
         is |= handover::BUSY;
     }
     if (recordController()->isRecording()) {
@@ -518,3 +549,5 @@ bool AppUpdate::nativeEventFilter(const QByteArray& type, void* message, qintptr
         return false;
     }
 }
+
+#endif

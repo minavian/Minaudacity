@@ -30,7 +30,11 @@ class QUrl;
 class QWindow;
 
 namespace au::appshell {
-class AppUpdate : public QObject, public QAbstractNativeEventFilter, public muse::Contextable
+class AppUpdate : public QObject,
+#ifdef Q_OS_WIN
+    public QAbstractNativeEventFilter,
+#endif
+    public muse::Contextable
 {
     Q_OBJECT
     QML_ELEMENT
@@ -78,8 +82,8 @@ private:
     void get(const QByteArray& hash);
     void apart(std::function<bool()> work, std::function<void(bool)> then);
 
+#ifdef Q_OS_WIN
     bool nativeEventFilter(const QByteArray& type, void* message, qintptr* result) override;
-    QWindow* window() const;
     long long howItIs() const;
     bool waits(HWND__* setup);
     void handOver();
@@ -87,6 +91,8 @@ private:
     void leave();
     void stay(const QString& state);
     void wish(unsigned keep, const QString& path, HWND__* setup, int waited = 0);
+#endif
+    QWindow* window() const;
 
     QString m_mine;
     QString m_state;
@@ -98,7 +104,9 @@ private:
     QPointer<QNetworkReply> m_loading;
     QTimer m_leaving;
     int m_waited = 0;
+#ifdef Q_OS_WIN
     HWND__* m_setup = nullptr;
+#endif
     struct {
         bool there = false, given = false;
         float x = 0, y = 0, radius = 0;

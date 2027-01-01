@@ -92,7 +92,7 @@ Interactive::Interactive(const muse::modularity::ContextPtr& ctx)
     });
 
     connect(qApp, &QGuiApplication::focusObjectChanged, this, [this](QObject* obj) {
-        auto widget = dynamic_cast<QWidget*>(obj);
+        auto widget = qobject_cast<QWidget*>(obj);
 
         if (widget && widget->isWindow()) {
             raiseWindowInStack(widget);
@@ -834,7 +834,7 @@ void Interactive::raise(const UriQuery& uri)
         ContainerMeta openMeta = uriRegister()->meta(objectInfo.query.uri());
         switch (openMeta.type) {
         case ContainerMeta::QWidgetDialog: {
-            if (auto window = dynamic_cast<QWidget*>(objectInfo.window)) {
+            if (auto window = qobject_cast<QWidget*>(objectInfo.window)) {
                 window->raise();
                 window->activateWindow();
             }
@@ -923,7 +923,7 @@ Promise<Ret> Interactive::closeObjects(const std::vector<ObjectInfo>& objs)
             ContainerMeta meta = uriRegister()->meta(obj.query.uri());
             switch (meta.type) {
                 case ContainerMeta::QWidgetDialog: {
-                    if (auto window = dynamic_cast<QWidget*>(obj.window)) {
+                    if (auto window = qobject_cast<QWidget*>(obj.window)) {
                         ok = window->close();
                     } else {
                         ok = false;

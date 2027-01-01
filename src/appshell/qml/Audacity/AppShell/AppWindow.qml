@@ -46,6 +46,7 @@ ApplicationWindow {
     visible: false
 
     color: ui.theme.backgroundPrimaryColor
+    property bool dropAreaEnabled: true
 
     Component.onCompleted: {
         ui.rootItem = root.contentItem
@@ -79,6 +80,7 @@ ApplicationWindow {
 
     WindowDropArea {
         anchors.fill: parent
+        enabled: root.dropAreaEnabled
     }
 
     ToastProvider {}

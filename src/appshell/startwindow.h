@@ -22,4 +22,7 @@ inline StartWindow startWindow;
 
 // the browser takes the longest, so it wakes up while the rest of the app loads. stops by itself once the page is there
 void warmUpWebView();
+#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+void prepareWebEngine();
+#endif
 }

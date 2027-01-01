@@ -23,6 +23,12 @@
 #include "framelesswindowmodel.h"
 
 #include <QWindow>
+#if defined(Q_OS_LINUX)
+#include <QGuiApplication>
+#include <qguiapplication_platform.h>
+#include <xcb/xcb.h>
+#include <cstdlib>
+#endif
 
 #include "startwindow.h"
 
@@ -105,4 +111,32 @@ bool FramelessWindowModel::startWindow() const
 bool FramelessWindowModel::snapped() const
 {
     return m_controller->isSnapped();
+}
+
+bool FramelessWindowModel::composited() const
+{
+#if defined(Q_OS_LINUX)
+    if (QGuiApplication::platformName() == "xcb") {
+        auto* app = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+        if (!app || !app->connection()) {
+            return false;
+        }
+        xcb_connection_t* connection = app->connection();
+        const QByteArray atomName = QByteArrayLiteral("_NET_WM_CM_S0");
+        xcb_intern_atom_reply_t* atom = xcb_intern_atom_reply(
+            connection, xcb_intern_atom(connection, 0, uint16_t(atomName.size()), atomName.constData()), nullptr);
+        if (!atom) {
+            return false;
+        }
+        xcb_get_selection_owner_reply_t* owner = xcb_get_selection_owner_reply(
+            connection, xcb_get_selection_owner(connection, atom->atom), nullptr);
+        const bool result = owner && owner->owner != XCB_NONE;
+        std::free(owner);
+        std::free(atom);
+        return result;
+    }
+    return QGuiApplication::platformName() != "offscreen";
+#else
+    return true;
+#endif
 }

@@ -39,6 +39,7 @@ class FramelessWindowModel : public QObject
     Q_PROPERTY(double radius READ radius WRITE setRadius NOTIFY radiusChanged)
     Q_PROPERTY(QSizeF exactSize READ exactSize NOTIFY exactSizeChanged)
     Q_PROPERTY(bool snapped READ snapped NOTIFY snappedChanged)
+    Q_PROPERTY(bool composited READ composited CONSTANT)
     //! the exe has an empty window up behind this one
     Q_PROPERTY(bool startWindow READ startWindow CONSTANT)
 
@@ -56,6 +57,7 @@ public:
 
     QSizeF exactSize() const;
     bool snapped() const;
+    bool composited() const;
     bool startWindow() const;
 
 public slots:

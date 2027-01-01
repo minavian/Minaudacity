@@ -45,6 +45,7 @@ Changed on 2026-12-23:
 Changed on 2026-12-24:
 
 - The interface on Windows is redesigned and rebuilt as a web page shown with Microsoft Edge WebView2. The page is part of the app and nothing in it is loaded from the internet. The audio engine underneath is still Audacity's.
+- On Linux the same web page is shown with Qt WebEngine, using the Qt installation it is built against. Computer sound recording uses the default output monitor through PulseAudio.
 - The plugin manager, the label editor and a few other windows still use Qt, with a new look.
 - New tracks start in a neutral color, and spectrograms start in gray. Both can be changed in the app.
 - On Windows the "Restore the default layout" menu item is gone, since there are no movable panels.
@@ -64,6 +65,7 @@ The app is built with these. Their license texts are in the `licenses` folder of
 | Part | Source | License |
 | --- | --- | --- |
 | Qt 6.10.1, unmodified | https://download.qt.io/official_releases/qt/6.10/6.10.1/ | used here under the GNU GPL version 3. What Qt itself is made of is listed at https://doc.qt.io/qt-6/licenses-used-in-qt.html |
+| qwebchannel.js, in `src/appshell/qml/Audacity/AppShell/web/ui` | https://github.com/qt/qtwebchannel | 6.11.1, unmodified; GNU GPL version 3 or GNU LGPL version 3 |
 | KDDockWidgets, in `muse/framework/dockwindow/thirdparty` | https://github.com/KDAB/KDDockWidgets | GNU GPL version 3 |
 | tft and loop-tempo-estimator | see `muse_deps/recipes` | GNU GPL version 3 |
 | Steinberg VST 3 SDK and ASIO SDK | see `muse_deps/recipes` | used here under the GNU GPL version 3, parts of the VST 3 SDK under a BSD license |

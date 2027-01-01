@@ -176,7 +176,41 @@ elseif(OS_IS_LIN OR OS_IS_FREEBSD)
     qt_target_qml_sources(appshell_qml
         QML_FILES
             platform/linux/Main.qml
+            web/WebProject.qml
+            web/WebSheets.qml
+            web/WebShell.qml
     )
+
+    target_sources(appshell_qml PRIVATE
+        web/appupdate.cpp
+        web/appupdate.h
+        web/webapi.cpp
+        web/webapi.h
+        web/webbridge.cpp
+        web/webbridge.h
+        web/weblink.h
+        web/webview.h
+        web/webview_linux.cpp
+    )
+    set_source_files_properties(web/webview_linux.cpp web/appupdate.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON SKIP_PRECOMPILE_HEADERS ON)
+
+    find_package(Qt6 REQUIRED COMPONENTS WebEngineQuick WebEngineCore WebChannel WebChannelQuick WebEngineQuickPrivate)
+    target_link_libraries(appshell_qml PUBLIC
+        Qt6::WebEngineQuick
+        Qt6::WebEngineCore
+        Qt6::WebChannel
+        Qt6::WebChannelQuick
+        Qt6::WebEngineQuickPrivate
+        xcb
+    )
+
+    if (MUSE_LOAD_QML_FROM_SOURCE)
+        set_source_files_properties(web/webview_linux.cpp PROPERTIES
+            COMPILE_DEFINITIONS "MINAUDACITY_WEB_SOURCE_DIR=\"${CMAKE_CURRENT_LIST_DIR}/web/ui\"")
+    endif()
+
+    file(GLOB WEB_UI_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/web/ui/*")
+    qt_add_resources(appshell_qml webui_resources PREFIX "/web" BASE "${CMAKE_CURRENT_LIST_DIR}/web/ui" FILES ${WEB_UI_FILES})
 else()
     message(FATAL_ERROR "Unsupported OS")
 endif()
