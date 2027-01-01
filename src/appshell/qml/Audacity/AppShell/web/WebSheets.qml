@@ -127,7 +127,7 @@ Item {
     }
 
     function make(uri, params) {
-        const key = uri.toString()
+        const key = uri.toString();
         // may come before the page has loaded, it shows as soon as it has
         if (root.failed || !root.visible) {
             return null
@@ -185,7 +185,8 @@ Item {
                 closed()
             }
 
-            function raise() {}
+            function raise() {
+            }
 
             function answer(value) {
                 ret = {

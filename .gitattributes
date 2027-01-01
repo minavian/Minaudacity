@@ -9,6 +9,8 @@
 *.webm -text
 *.au -text
 *.ico -text
+*.ttf -text
+*.otf -text
 # and weird stuff in lib-src
 *.ttl text=auto
 *.aps text=auto

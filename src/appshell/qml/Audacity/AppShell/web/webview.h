@@ -23,7 +23,7 @@ class WebView : public QQuickItem
     Q_OBJECT
     QML_ELEMENT
 
-    Q_PROPERTY(au::appshell::WebBridge * bridge READ bridge WRITE setBridge NOTIFY bridgeChanged)
+    Q_PROPERTY(au::appshell::WebBridge* bridge READ bridge WRITE setBridge NOTIFY bridgeChanged)
     Q_PROPERTY(QObject * waves READ waves WRITE setWaves NOTIFY wavesChanged)
     Q_PROPERTY(double zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
     //! size of the window to the pixel, and the size the page got in pixels of the screen, "width height"

@@ -91,7 +91,8 @@ void WinFramelessWindowController::init()
     // right over the one that is up already
     RECT place;
     if (startWindow.handle && GetWindowRect(static_cast<HWND>(startWindow.handle), &place)) {
-        SetWindowPos(m_hwnd, nullptr, place.left, place.top, place.right - place.left, place.bottom - place.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(m_hwnd, nullptr, place.left, place.top, place.right - place.left, place.bottom - place.top,
+                     SWP_NOZORDER | SWP_NOACTIVATE);
         startWindow.loaded(0.5f);
     }
 }

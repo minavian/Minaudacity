@@ -50,7 +50,9 @@ struct Place {
 };
 
 // the app should go. what happens to the things that aren't saved, and where they go when they have no name yet
-enum Keep : DWORD { NOTHING_TO_KEEP, SAVE, FORGET };
+enum Keep : DWORD {
+    NOTHING_TO_KEEP, SAVE, FORGET
+};
 struct Wish {
     DWORD keep;
     wchar_t path[1024];

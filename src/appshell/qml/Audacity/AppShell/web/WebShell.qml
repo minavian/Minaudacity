@@ -165,8 +165,7 @@ Item {
                 root.appWindow.startSystemMove()
                 break
             case "window.resize":
-                root.appWindow.startSystemResize((data.includes("t") ? Qt.TopEdge : 0) | (data.includes("b") ? Qt.BottomEdge : 0)
-                                                 | (data.includes("l") ? Qt.LeftEdge : 0) | (data.includes("r") ? Qt.RightEdge : 0))
+                root.appWindow.startSystemResize((data.includes("t") ? Qt.TopEdge : 0) | (data.includes("b") ? Qt.BottomEdge : 0) | (data.includes("l") ? Qt.LeftEdge : 0) | (data.includes("r") ? Qt.RightEdge : 0))
                 break
             case "window.minimize":
                 root.minimize()

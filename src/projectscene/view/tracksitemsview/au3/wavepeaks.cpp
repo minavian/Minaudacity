@@ -133,7 +133,9 @@ QVariantMap WavePeaks::fresh(qlonglong trackId, qlonglong itemId, double fromSam
     const size_t channels = clip->NChannels();
     int64_t total = std::numeric_limits<int64_t>::max();
     for (size_t channel = 0; channel < channels; ++channel) {
-        total = std::min(total, int64_t(clip->GetSequence(channel)->GetNumSamples().as_long_long()) + int64_t(clip->GetAppendBufferLen(channel)));
+        total
+            = std::min(total,
+                       int64_t(clip->GetSequence(channel)->GetNumSamples().as_long_long()) + int64_t(clip->GetAppendBufferLen(channel)));
     }
 
     const int64_t step = int64_t(1) << level;

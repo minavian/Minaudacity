@@ -39,7 +39,7 @@ muse::Ret make_ret(Err err, const muse::io::path_t& filePath)
     case Err::AudacityExceptionError:
         title = muse::mtrc("project", "Minaudacity exception occurred");
         body = muse::mtrc("project", "A Minaudacity exception occurred while trying to open the project file:\n“%1”").arg(muse::io::toNativeSeparators(
-                                                                                                                            filePath).toString());
+                                                                                                                              filePath).toString());
         break;
     case Err::DatabaseError:
         title = muse::mtrc("project", "Database error");

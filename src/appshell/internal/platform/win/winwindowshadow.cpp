@@ -191,7 +191,8 @@ void WinWindowShadow::draw(const RECT& window, double scale)
             double light = 1.0;
             for (const Layer& layer : LAYERS) {
                 const double blur = layer.blur * scale, round = std::min(radius + blur * 0.6, std::min(width, height) / 2.0);
-                light *= 1.0 - layer.strength * 0.5 * std::erfc(distance(x, y - layer.down * scale, width, height, round) / (blur * 1.41421356));
+                light *= 1.0 - layer.strength * 0.5
+                         * std::erfc(distance(x, y - layer.down * scale, width, height, round) / (blur * 1.41421356));
             }
             // nothing of it is left where it ends
             const double edge = std::min({ px + 0.5, py + 0.5, wide - px - 0.5, high - py - 0.5 }) / (margin * 0.5);

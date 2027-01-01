@@ -51,18 +51,40 @@ Item {
         onContextMenuRequested: root.bridge.emitToPage("timeline.menu")
     }
 
-    TimelineContextMenuModel { id: timelineMenu }
-    CanvasContextMenuModel { id: canvasMenu }
-    SelectionContextMenuModel { id: selectionMenu }
-    ClipContextMenuModel { id: clipMenu }
-    MultiClipContextMenuModel { id: multiClipMenu }
-    LabelContextMenuModel { id: labelMenu }
-    TrackContextMenuModel { id: trackMenu }
+    TimelineContextMenuModel {
+        id: timelineMenu
+    }
+    CanvasContextMenuModel {
+        id: canvasMenu
+    }
+    SelectionContextMenuModel {
+        id: selectionMenu
+    }
+    ClipContextMenuModel {
+        id: clipMenu
+    }
+    MultiClipContextMenuModel {
+        id: multiClipMenu
+    }
+    LabelContextMenuModel {
+        id: labelMenu
+    }
+    TrackContextMenuModel {
+        id: trackMenu
+    }
 
-    PlaybackStateModel { id: playbackState }
-    PlayRegionModel { id: playRegion }
-    LeadInRecordingIndicatorModel { id: leadIn }
-    TracksViewStateModel { id: tracksViewState }
+    PlaybackStateModel {
+        id: playbackState
+    }
+    PlayRegionModel {
+        id: playRegion
+    }
+    LeadInRecordingIndicatorModel {
+        id: leadIn
+    }
+    TracksViewStateModel {
+        id: tracksViewState
+    }
 
     PlayCursorController {
         id: playCursor
@@ -105,29 +127,65 @@ Item {
         onEscapePressed: root.bridge.emitToPage("escape")
     }
 
-    PanelTracksListModel { id: trackHeaders }
-    PlaybackToolBarModel { id: transport }
-    PlaybackToolBarCustomiseModel { id: transportSetup }
-    UndoRedoToolBarModel { id: undoRedo }
-    ProjectToolBarModel { id: projectBar }
-    WorkspacesToolBarModel { id: workspaces }
-    SelectionStatusModel { id: selectionStatus }
-    HistoryPanelModel { id: history }
-    PlaybackMeterModel { id: meter }
-    PlaybackMeterPanelModel { id: master }
-    AudioSetupContextMenuModel { id: audioSetupMenu }
-    RealtimeEffectListItemMenuModel { id: effectMenu }
-    DropController { id: dropController }
+    PanelTracksListModel {
+        id: trackHeaders
+    }
+    PlaybackToolBarModel {
+        id: transport
+    }
+    PlaybackToolBarCustomiseModel {
+        id: transportSetup
+    }
+    UndoRedoToolBarModel {
+        id: undoRedo
+    }
+    ProjectToolBarModel {
+        id: projectBar
+    }
+    WorkspacesToolBarModel {
+        id: workspaces
+    }
+    SelectionStatusModel {
+        id: selectionStatus
+    }
+    HistoryPanelModel {
+        id: history
+    }
+    PlaybackMeterModel {
+        id: meter
+    }
+    PlaybackMeterPanelModel {
+        id: master
+    }
+    AudioSetupContextMenuModel {
+        id: audioSetupMenu
+    }
+    RealtimeEffectListItemMenuModel {
+        id: effectMenu
+    }
+    DropController {
+        id: dropController
+    }
 
     // gain curve of the clip under the pointer
-    ClipGainModel { id: gain }
+    ClipGainModel {
+        id: gain
+    }
 
-    TrackSpectrogramContextMenuModel { id: spectralMenu }
+    TrackSpectrogramContextMenuModel {
+        id: spectralMenu
+    }
 
-    RealtimeEffectSectionModel { id: effectsSection }
+    RealtimeEffectSectionModel {
+        id: effectsSection
+    }
 
-    RealtimeEffectListModel { id: trackEffects }
-    AddEffectMenuModel { id: addTrackEffect }
+    RealtimeEffectListModel {
+        id: trackEffects
+    }
+    AddEffectMenuModel {
+        id: addTrackEffect
+    }
 
     RealtimeEffectListModel {
         id: masterEffects
@@ -287,8 +345,7 @@ Item {
         }
 
         function hitOf(spectro) {
-            return spectro ? SpectrogramHitFactory.createSpectrogramHit(spectro.trackId, spectro.channel, spectro.top, spectro.height)
-                           : SpectrogramHitFactory.createNullSpectrogramHit()
+            return spectro ? SpectrogramHitFactory.createSpectrogramHit(spectro.trackId, spectro.channel, spectro.top, spectro.height) : SpectrogramHitFactory.createNullSpectrogramHit()
         }
 
         function frequencyStart(spectro, top) {
@@ -428,48 +485,48 @@ Item {
     }
 
     readonly property var published: ({
-        "timeline": timelineContext,
-        "gestures": gestures,
-        "gain": gain,
-        "spectralMenu": spectralMenu,
-        "timelineMenu": timelineMenu,
-        "canvasMenu": canvasMenu,
-        "selectionMenu": selectionMenu,
-        "clipMenu": clipMenu,
-        "multiClipMenu": multiClipMenu,
-        "labelMenu": labelMenu,
-        "trackMenu": trackMenu,
-        "playback": playbackState,
-        "playRegion": playRegion,
-        "playRegionController": playRegionController,
-        "leadIn": leadIn,
-        "tracksView": tracksViewState,
-        "playCursor": playCursor,
-        "splitTool": splitTool,
-        "selection": selection,
-        "mover": mover,
-        "tracks": tracks,
-        "trackHeaders": trackHeaders,
-        "transport": transport,
-        "transportSetup": transportSetup,
-        "undoRedo": undoRedo,
-        "projectBar": projectBar,
-        "workspaces": workspaces,
-        "selectionStatus": selectionStatus,
-        "history": history,
-        "meter": meter,
-        "master": master,
-        "audioSetupMenu": audioSetupMenu,
-        "effectMenu": effectMenu,
-        "effectsSection": effectsSection,
-        "trackEffects": trackEffects,
-        "addTrackEffect": addTrackEffect,
-        "masterEffects": masterEffects,
-        "addMasterEffect": addMasterEffect
-    })
+            "timeline": timelineContext,
+            "gestures": gestures,
+            "gain": gain,
+            "spectralMenu": spectralMenu,
+            "timelineMenu": timelineMenu,
+            "canvasMenu": canvasMenu,
+            "selectionMenu": selectionMenu,
+            "clipMenu": clipMenu,
+            "multiClipMenu": multiClipMenu,
+            "labelMenu": labelMenu,
+            "trackMenu": trackMenu,
+            "playback": playbackState,
+            "playRegion": playRegion,
+            "playRegionController": playRegionController,
+            "leadIn": leadIn,
+            "tracksView": tracksViewState,
+            "playCursor": playCursor,
+            "splitTool": splitTool,
+            "selection": selection,
+            "mover": mover,
+            "tracks": tracks,
+            "trackHeaders": trackHeaders,
+            "transport": transport,
+            "transportSetup": transportSetup,
+            "undoRedo": undoRedo,
+            "projectBar": projectBar,
+            "workspaces": workspaces,
+            "selectionStatus": selectionStatus,
+            "history": history,
+            "meter": meter,
+            "master": master,
+            "audioSetupMenu": audioSetupMenu,
+            "effectMenu": effectMenu,
+            "effectsSection": effectsSection,
+            "trackEffects": trackEffects,
+            "addTrackEffect": addTrackEffect,
+            "masterEffects": masterEffects,
+            "addMasterEffect": addMasterEffect
+        })
 
     Component.onCompleted: {
-        tracksNavModel.init(tracksSection)
+        tracksNavModel.init(tracksSection);
 
         // same order as the old canvas, tracks go last since they are the heavy part
         timelineContext.init(1000)

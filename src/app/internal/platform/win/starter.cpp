@@ -39,7 +39,8 @@ static bool present(float seen, const RECT* part)
 {
     POINT from {};
     const BLENDFUNCTION blend { AC_SRC_OVER, 0, BYTE(seen * 255 + 0.5f), AC_SRC_ALPHA };
-    const UPDATELAYEREDWINDOWINFO info { sizeof(UPDATELAYEREDWINDOWINFO), nullptr, &s_place, &s_size, s_dc, &from, 0, &blend, ULW_ALPHA, part };
+    const UPDATELAYEREDWINDOWINFO info { sizeof(UPDATELAYEREDWINDOWINFO), nullptr, &s_place, &s_size, s_dc, &from, 0, &blend, ULW_ALPHA,
+                                         part };
     return UpdateLayeredWindowIndirect(s_window, &info);
 }
 
@@ -331,7 +332,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
         Sleep(200);
         module = LoadLibraryW(app.c_str());
     }
-    const auto start = module ? reinterpret_cast<int (*)(const au::appshell::StartWindow*)>(GetProcAddress(module, "minaudacity")) : nullptr;
+    const auto start
+        = module ? reinterpret_cast<int (*)(const au::appshell::StartWindow*)>(GetProcAddress(module, "minaudacity")) : nullptr;
     if (!start) {
         const std::wstring text = L"Minaudacity can't start, " + app + L" is missing or broken (" + std::to_wstring(GetLastError()) + L").";
         MessageBoxW(nullptr, text.c_str(), L"Minaudacity", MB_ICONERROR);

@@ -29,7 +29,11 @@ public:
         float x, y, radius;
     };
     // where the button ends up. no radius when there is none, then it's the middle
-    Button place() const { return plays() ? Button { m_words.bx, m_words.top + m_words.by, m_words.br } : Button { m_size.cx / 2.0f, m_size.cy / 2.0f, 0 }; }
+    Button place() const
+    {
+        return plays() ? Button { m_words.bx, m_words.top + m_words.by, m_words.br } : Button { m_size.cx / 2.0f, m_size.cy / 2.0f, 0 };
+    }
+
     // right after an update the button is there already, it came over from the setup. so it doesn't run in, the words come out of it
     void lands();
 

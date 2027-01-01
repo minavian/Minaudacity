@@ -71,7 +71,8 @@ void au::appshell::warmUpWebView()
         s_warm = GetCurrentThreadId();
 
         const QString folder = webviewFolder();
-        const HWND nowhere = CreateWindowExW(0, L"Static", L"", WS_POPUP, 0, 0, 0, 0, HWND_MESSAGE, nullptr, GetModuleHandleW(nullptr), nullptr);
+        const HWND nowhere
+            = CreateWindowExW(0, L"Static", L"", WS_POPUP, 0, 0, 0, 0, HWND_MESSAGE, nullptr, GetModuleHandleW(nullptr), nullptr);
         ComPtr<ICoreWebView2Controller> hidden;
         CreateCoreWebView2EnvironmentWithOptions(
             folder.isEmpty() ? nullptr : wide(folder), wide(data), browserOptions().Get(),
@@ -148,7 +149,8 @@ static QString webviewFolder()
         for (const QString& name : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
             const QVersionNumber number = QVersionNumber::fromString(name);
             const QString folder = dir.filePath(name);
-            if (number > newest && QFile::exists(folder + "/msedgewebview2.exe") && QFile::exists(folder + "/EBWebView/x64/EmbeddedBrowserWebView.dll")) {
+            if (number > newest && QFile::exists(folder + "/msedgewebview2.exe")
+                && QFile::exists(folder + "/EBWebView/x64/EmbeddedBrowserWebView.dll")) {
                 newest = number;
                 best = folder;
             }
@@ -262,7 +264,9 @@ void WebView::keepNormalPlace()
     connect(m_watchedWindow, &QWindow::heightChanged, this, tell);
     connect(m_watchedWindow, &QWindow::windowStateChanged, this, tell, Qt::QueuedConnection);
     // a screen came, went or changed, or the taskbar did
-    const auto watch = [this, tell](QScreen* screen) { connect(screen, &QScreen::availableGeometryChanged, this, tell, Qt::QueuedConnection); };
+    const auto watch = [this, tell](QScreen* screen) {
+        connect(screen, &QScreen::availableGeometryChanged, this, tell, Qt::QueuedConnection);
+    };
     for (QScreen* screen : QGuiApplication::screens()) {
         watch(screen);
     }
@@ -298,7 +302,8 @@ void WebView::tellCut(bool again)
         at = screen.rcWork;
     }
     const RECT work = screen.rcWork, full = screen.rcMonitor;
-    const long x = std::clamp((at.left + at.right) / 2, full.left, full.right - 1), y = std::clamp((at.top + at.bottom) / 2, full.top, full.bottom - 1);
+    const long x = std::clamp((at.left + at.right) / 2, full.left, full.right - 1), y = std::clamp((at.top + at.bottom) / 2, full.top,
+                                                                                                   full.bottom - 1);
     const auto cut = [](long past, long nextX, long nextY) {
         return past > 0 && !MonitorFromPoint({ nextX, nextY }, MONITOR_DEFAULTTONULL) ? past : 0L;
     };
@@ -500,7 +505,8 @@ void WebView::updateBounds()
     // from the real edges of the window
     const QSizeF frame = m_frame.isEmpty() ? QSizeF(window()->size()) : m_frame;
     const long left = std::lround(rect.left() * ratio), top = std::lround(rect.top() * ratio);
-    const long right = std::lround((window()->width() - rect.right()) * ratio), bottom = std::lround((window()->height() - rect.bottom()) * ratio);
+    const long right = std::lround((window()->width() - rect.right()) * ratio), bottom = std::lround(
+        (window()->height() - rect.bottom()) * ratio);
     const RECT bounds { left, top, std::lround(frame.width() * ratio) - right, std::lround(frame.height() * ratio) - bottom };
     // its first picture is painted next to the window, else the desktop shows through for a moment
     const long aside = m_shown ? 0 : bounds.right;

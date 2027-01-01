@@ -58,7 +58,8 @@ static float between(float a, float b, float part)
     return a + (b - a) * part;
 }
 
-static constexpr float SLIT = 80, FORM = 210, MOVE_AT = 40, MOVE = 270, CALM_AT = 50, CALM = 260, WHOLE = SLIT + CALM_AT + CALM, WRITE = 0.86f;
+static constexpr float SLIT = 80, FORM = 210, MOVE_AT = 40, MOVE = 270, CALM_AT = 50, CALM = 260, WHOLE = SLIT + CALM_AT + CALM,
+                       WRITE = 0.86f;
 static constexpr float LINE = 0.8f, TIP = 7, OUTSIDE = -24, SPREAD = 1100; // the last one in dip a second, when the words come out of the button
 
 // how far the button is, 0 to 1
@@ -126,7 +127,8 @@ void FirstLook::read(bool words)
     numbers >> w.width >> w.height >> w.top >> w.scale >> w.size >> w.y >> w.x0 >> w.x1 >> w.left >> w.bx >> w.by >> w.br
     >> w.rows[0].base >> w.rows[0].end >> w.rows[1].base >> w.rows[1].end;
     // another screen or another size of it, then it stands somewhere else
-    if (!numbers || all.size() != end + 1 + size_t(w.width) * w.height || std::abs(w.width - m_size.cx) > 4 || std::abs(w.scale - m_scale) > 0.001f
+    if (!numbers || all.size() != end + 1 + size_t(w.width) * w.height || std::abs(w.width - m_size.cx) > 4
+        || std::abs(w.scale - m_scale) > 0.001f
         || w.top < 0 || w.top + w.height > m_size.cy || w.size < 20) {
         guess();
         return;
@@ -162,10 +164,13 @@ void FirstLook::guess()
     ComPtr<ID2D1DCRenderTarget> target;
     ComPtr<IDWriteRenderingParams> plain;
     ComPtr<ID2D1SolidColorBrush> white;
-    const auto look = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE));
+    const auto look
+        = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+                                       D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE));
 
     const float width = m_size.cx / m_scale, height = m_size.cy / m_scale, size = std::clamp(0.116f * width, 58.0f, 290.0f);
-    const float gap = std::round(10 * m_scale) / m_scale, tall = height - gap - 128, goal = std::round(std::clamp(tall - 44, 104.0f, 270.0f));
+    const float gap = std::round(10 * m_scale) / m_scale, tall = height - gap - 128,
+                goal = std::round(std::clamp(tall - 44, 104.0f, 270.0f));
     Words w;
     w.scale = m_scale;
     w.size = size * m_scale;
@@ -182,8 +187,9 @@ void FirstLook::guess()
     if (SUCCEEDED(write->GetSystemFontCollection(&fonts))) {
         fonts->FindFamilyName(newer, &at, &there);
     }
-    if (FAILED(write->CreateTextFormat(usual ? (there ? newer : L"Segoe UI") : font.c_str(), nullptr, DWRITE_FONT_WEIGHT_LIGHT, DWRITE_FONT_STYLE_NORMAL,
-                                          DWRITE_FONT_STRETCH_NORMAL, w.size, L"", &format))
+    if (FAILED(write->CreateTextFormat(usual ? (there ? newer : L"Segoe UI") : font.c_str(), nullptr, DWRITE_FONT_WEIGHT_LIGHT,
+                                       DWRITE_FONT_STYLE_NORMAL,
+                                       DWRITE_FONT_STRETCH_NORMAL, w.size, L"", & format))
         || FAILED(factory->CreateDCRenderTarget(&look, &target))) {
         return;
     }
@@ -196,7 +202,8 @@ void FirstLook::guess()
         DWRITE_LINE_METRICS line {};
         DWRITE_TEXT_METRICS all {};
         UINT32 lines = 0;
-        if (FAILED(write->CreateTextLayout(text.c_str(), UINT32(text.size()), format.Get(), 100000, 100000, &rows[i])) || FAILED(rows[i].As(&spaced))) {
+        if (FAILED(write->CreateTextLayout(text.c_str(), UINT32(text.size()), format.Get(), 100000, 100000,
+                                           &rows[i])) || FAILED(rows[i].As(&spaced))) {
             return;
         }
         spaced->SetCharacterSpacing(0, -0.055f * (usual ? 1 : 0.6f) * w.size, 0, { 0, UINT32(text.size()) });
@@ -390,7 +397,8 @@ void FirstLook::window()
                 std::fill(row + x, row + to, ground);
                 x = to;
             }
-            const float dx = std::abs(x + 0.5f - width / 2) - width / 2 + radius, dy = std::abs(y + 0.5f - height / 2) - height / 2 + radius;
+            const float dx = std::abs(x + 0.5f - width / 2) - width / 2 + radius,
+                        dy = std::abs(y + 0.5f - height / 2) - height / 2 + radius;
             const float out = std::hypot(std::max(dx, 0.0f), std::max(dy, 0.0f)) + std::min(std::max(dx, dy), 0.0f) - radius;
             row[x] = pixel(mix(edge, m_ground, inside(out + line)), inside(out));
         }
@@ -466,7 +474,8 @@ FirstLook::Area FirstLook::moving(float before, float time) const
     }
     // the button comes from outside, never nothing at all
     const int left = std::max(area.left, edge);
-    return { left, std::max(area.top, w.top), std::max(std::min(area.right, int(m_size.cx) - edge), left + 1), std::min(area.low, w.top + w.height) };
+    return { left, std::max(area.top, w.top), std::max(std::min(area.right, int(m_size.cx) - edge), left + 1), std::min(area.low,
+                                                                                                                        w.top + w.height) };
 }
 
 void FirstLook::paint(float time, float full, const Area& area)
@@ -502,12 +511,17 @@ void FirstLook::paint(float time, float full, const Area& area)
             if (v <= 0) {
                 continue;
             }
-            const float ink = row.ink[i], fast = calms(v, FORM * 0.62f), c = calms(v - CALM_AT, CALM), e = calms(v, FORM), middle = x + w.pitch / 2.0f;
+            const float ink = row.ink[i], fast = calms(v, FORM * 0.62f), c = calms(v - CALM_AT, CALM), e = calms(v, FORM),
+                        middle = x + w.pitch / 2.0f;
             const float way = std::abs(middle - w.bx) / w.pitch;
-            const float h = between(between(row.near_[i], row.wide[i], c) * (1 - e * 0.55f * (0.5f - 0.5f * std::cos(way / 1.3f + beat / 26))), row.line[i], c);
+            const float h
+                = between(between(row.near_[i], row.wide[i], c) * (1 - e * 0.55f * (0.5f - 0.5f * std::cos(
+                                                                                        way / 1.3f + beat / 26))), row.line[i], c);
             const float mid = m_lands ? row.mid : between(row.mid, w.y, between(calms(v - MOVE_AT, MOVE), 1, row.down[i]));
             const float line = LINE * w.scale, stroke = float(w.stroke);
-            const float thin = r && !m_lands ? std::max(std::clamp(std::abs(mid - w.y) / (line * 3), 0.0f, 1.0f), std::clamp((h - line) / stroke, 0.0f, 1.0f)) : 1;
+            const float thin = r
+                               && !m_lands ? std::max(std::clamp(std::abs(mid - w.y) / (line * 3), 0.0f, 1.0f),
+                                                      std::clamp((h - line) / stroke, 0.0f, 1.0f)) : 1;
             if (thin < 0.03f) {
                 continue;
             }
@@ -523,7 +537,8 @@ void FirstLook::paint(float time, float full, const Area& area)
             } else {
                 const float tall = (ink > 0 ? h : h * e) * thin;
                 bar(middle, mid - tall / 2, mid + tall / 2,
-                    between(ink > 0 ? stroke : stroke * e, float(w.pitch), std::clamp((stroke - h) / (stroke - line), 0.0f, 1.0f) * e), area);
+                    between(ink > 0 ? stroke : stroke* e, float(w.pitch), std::clamp((stroke - h) / (stroke - line), 0.0f, 1.0f) * e),
+                    area);
             }
         }
     }

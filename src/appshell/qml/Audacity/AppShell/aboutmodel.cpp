@@ -166,9 +166,13 @@ constexpr LibraryEntry sLibraries[] = {
     { "TwoLAME", "http://www.twolame.org/" },
     { "Vamp", "http://www.vamp-plugins.org/" },
 #ifdef Q_OS_WIN
-    { "WebView2 SDK", "https://developer.microsoft.com/microsoft-edge/webview2/" },
+    {
+        "WebView2 SDK", "https://developer.microsoft.com/microsoft-edge/webview2/"
+    },
 #endif
-    { "wxWidgets", "https://wxwidgets.org/" },
+    {
+        "wxWidgets", "https://wxwidgets.org/"
+    },
 };
 
 constexpr ThanksEntry sThanks[] = {
