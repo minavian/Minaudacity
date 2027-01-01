@@ -23,6 +23,11 @@ public:
     MOCK_METHOD(void, setIsSystemSoundOn, (bool), (override));
     MOCK_METHOD(muse::async::Notification, isSystemSoundOnChanged, (), (const, override));
 
+    MOCK_METHOD(std::string, secondMicrophone, (), (const, override));
+    MOCK_METHOD(void, setSecondMicrophone, (const std::string&), (override));
+    MOCK_METHOD(muse::async::Notification, secondMicrophoneChanged, (), (const, override));
+    MOCK_METHOD(std::vector<Microphone>, secondMicrophones, (), (const, override));
+
     MOCK_METHOD(double, leadInTimeDuration, (), (const, override));
     MOCK_METHOD(void, setLeadInTimeDuration, (double), (override));
     MOCK_METHOD(muse::async::Notification, leadInTimeDurationChanged, (), (const, override));

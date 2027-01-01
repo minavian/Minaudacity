@@ -2,7 +2,7 @@
  * Minaudacity
  * Owner: Mina Vian
  */
-#include "SystemSound.h"
+#include "SideCapture.h"
 
 #include <algorithm>
 #include <cmath>
@@ -41,8 +41,8 @@ size_t ringSize(double rate)
 }
 }
 
-SystemSound::SystemSound(double rate, bool othersOnly)
-    : m_rate(rate), m_othersOnly(othersOnly), m_size(ringSize(rate))
+SideCapture::SideCapture(double rate, const std::string& microphone, bool othersOnly)
+    : m_rate(rate), m_microphone(microphone), m_othersOnly(othersOnly && microphone.empty()), m_size(ringSize(rate))
 {
     m_ring.resize(m_size * CHANNELS);
 
@@ -66,12 +66,12 @@ SystemSound::SystemSound(double rate, bool othersOnly)
     setDelay(0);
 }
 
-SystemSound::~SystemSound()
+SideCapture::~SideCapture()
 {
     stop();
 }
 
-void SystemSound::start()
+void SideCapture::start()
 {
 #ifdef _WIN32
     if (!m_thread.joinable()) {
@@ -81,7 +81,7 @@ void SystemSound::start()
 #endif
 }
 
-void SystemSound::stop()
+void SideCapture::stop()
 {
     m_stop = true;
     if (m_thread.joinable()) {
@@ -89,7 +89,7 @@ void SystemSound::stop()
     }
 }
 
-void SystemSound::setDelay(double seconds)
+void SideCapture::setDelay(double seconds)
 {
     const double age = m_othersOnly ? AGE_OTHERS : AGE;
     const double target = std::clamp(seconds - age, m_othersOnly ? LEAST_OTHERS : LEAST, 1.0);
@@ -97,14 +97,14 @@ void SystemSound::setDelay(double seconds)
     m_early = size_t(std::max(0.0, target + age - seconds) * m_rate);
 }
 
-size_t SystemSound::early(size_t frames)
+size_t SideCapture::early(size_t frames)
 {
     const size_t now = std::min(frames, m_early);
     m_early -= now;
     return now;
 }
 
-void SystemSound::push(const float* interleaved, size_t frames)
+void SideCapture::push(const float* interleaved, size_t frames)
 {
     const size_t written = m_written.load(std::memory_order_relaxed);
     const size_t room = m_size - (written - m_read.load(std::memory_order_acquire));
@@ -118,7 +118,7 @@ void SystemSound::push(const float* interleaved, size_t frames)
     m_written.store(written + frames, std::memory_order_release);
 }
 
-void SystemSound::pull(float* left, float* right, size_t frames)
+void SideCapture::pull(float* left, float* right, size_t frames)
 {
     const double target = m_target;
     size_t read = m_read.load(std::memory_order_relaxed);
@@ -258,11 +258,38 @@ ComPtr<IAudioClient> speakers(std::wstring* name = nullptr, bool onlyName = fals
     return client;
 }
 
-ComPtr<IAudioCaptureClient> open(const ComPtr<IAudioClient>& client, double rate, HANDLE came)
+// the name windows shows, its own header for it wants too many others
+constexpr PROPERTYKEY FRIENDLY_NAME { { 0xa45c254e, 0xdf1c, 0x4efd, { 0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0 } }, 14 };
+
+// ids are plain ascii, names are not
+std::string narrow(const wchar_t* text)
+{
+    const int size = WideCharToMultiByte(CP_UTF8, 0, text, -1, nullptr, 0, nullptr, nullptr);
+    std::string result(size > 0 ? size - 1 : 0, 0);
+    if (size > 1) {
+        WideCharToMultiByte(CP_UTF8, 0, text, -1, result.data(), size, nullptr, nullptr);
+    }
+    return result;
+}
+
+ComPtr<IAudioClient> microphone(const std::string& id)
+{
+    ComPtr<IMMDeviceEnumerator> devices;
+    ComPtr<IMMDevice> device;
+    ComPtr<IAudioClient> client;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices)))
+        || FAILED(devices->GetDevice(std::wstring(id.begin(), id.end()).c_str(), &device))
+        || FAILED(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, &client))) {
+        return {};
+    }
+    return client;
+}
+
+ComPtr<IAudioCaptureClient> open(const ComPtr<IAudioClient>& client, double rate, HANDLE came, bool loopback)
 {
     WAVEFORMATEX format {};
     format.wFormatTag = WAVE_FORMAT_IEEE_FLOAT;
-    format.nChannels = SystemSound::CHANNELS;
+    format.nChannels = SideCapture::CHANNELS;
     format.nSamplesPerSec = DWORD(std::lround(rate));
     format.wBitsPerSample = 32;
     format.nBlockAlign = WORD(format.nChannels * sizeof(float));
@@ -270,8 +297,8 @@ ComPtr<IAudioCaptureClient> open(const ComPtr<IAudioClient>& client, double rate
 
     ComPtr<IAudioCaptureClient> capture;
     constexpr REFERENCE_TIME LENGTH = 2000000; // 0.2 s
-    constexpr DWORD FLAGS = AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
-    if (!client || FAILED(client->Initialize(AUDCLNT_SHAREMODE_SHARED, FLAGS, LENGTH, 0, &format, nullptr))
+    const DWORD flags = (loopback ? AUDCLNT_STREAMFLAGS_LOOPBACK : 0) | AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+    if (!client || FAILED(client->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, LENGTH, 0, &format, nullptr))
         || FAILED(client->SetEventHandle(came))
         || FAILED(client->GetService(IID_PPV_ARGS(&capture))) || FAILED(client->Start())) {
         return {};
@@ -280,7 +307,54 @@ ComPtr<IAudioCaptureClient> open(const ComPtr<IAudioClient>& client, double rate
 }
 }
 
-void SystemSound::run()
+std::vector<SideCapture::Microphone> SideCapture::microphones()
+{
+    std::vector<Microphone> result;
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    {
+        ComPtr<IMMDeviceEnumerator> devices;
+        ComPtr<IMMDeviceCollection> all;
+        UINT count = 0;
+        if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices)))
+            && SUCCEEDED(devices->EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE, &all))) {
+            all->GetCount(&count);
+        }
+        const auto idOf = [](const ComPtr<IMMDevice>& device) {
+            LPWSTR id = nullptr;
+            std::string text;
+            if (device && SUCCEEDED(device->GetId(&id))) {
+                text = narrow(id);
+                CoTaskMemFree(id);
+            }
+            return text;
+        };
+        std::string usual;
+        if (count) {
+            ComPtr<IMMDevice> device;
+            if (SUCCEEDED(devices->GetDefaultAudioEndpoint(eCapture, eConsole, &device))) {
+                usual = idOf(device);
+            }
+        }
+        for (UINT i = 0; i < count; ++i) {
+            ComPtr<IMMDevice> device;
+            ComPtr<IPropertyStore> about;
+            PROPVARIANT name;
+            PropVariantInit(&name);
+            if (SUCCEEDED(all->Item(i, &device)) && SUCCEEDED(device->OpenPropertyStore(STGM_READ, &about))
+                && SUCCEEDED(about->GetValue(FRIENDLY_NAME, &name)) && name.vt == VT_LPWSTR) {
+                const std::string id = idOf(device);
+                result.push_back({ id, narrow(name.pwszVal), id == usual });
+            }
+            PropVariantClear(&name);
+        }
+    }
+    if (SUCCEEDED(com)) {
+        CoUninitialize();
+    }
+    return result;
+}
+
+void SideCapture::run()
 {
     const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     DWORD task = 0;
@@ -289,12 +363,15 @@ void SystemSound::run()
 
     while (!m_stop) {
         ComPtr<IAudioClient> client = m_othersOnly ? othersOnly() : nullptr;
-        ComPtr<IAudioCaptureClient> capture = open(client, m_rate, came);
+        if (!m_microphone.empty()) {
+            client = microphone(m_microphone);
+        }
+        ComPtr<IAudioCaptureClient> capture = open(client, m_rate, came, m_microphone.empty());
         // the others come from every speaker there is, no need to look which one is in use
         std::wstring name;
-        if (!capture) {
+        if (!capture && m_microphone.empty()) {
             client = speakers(&name);
-            capture = open(client, m_rate, came);
+            capture = open(client, m_rate, came, true);
         }
 
         bool alive = capture != nullptr;
@@ -311,14 +388,14 @@ void SystemSound::run()
                     break;
                 }
                 // lost pieces of the others stay as short silence, else everything after them would come too early
-                if (name.empty() && ends && at > ends + 40000 && at < ends + 5000000) {
+                if (m_othersOnly && name.empty() && ends && at > ends + 40000 && at < ends + 5000000) {
                     push(nullptr, size_t((at - ends) * m_rate / 1e7));
                 }
                 ends = at + UINT64(frames * 1e7 / m_rate);
                 push(flags & AUDCLNT_BUFFERFLAGS_SILENT ? nullptr : reinterpret_cast<const float*>(data), frames);
                 capture->ReleaseBuffer(frames);
             }
-            // other headphones were plugged in or picked, it has to be opened again
+            // other headphones were plugged in or picked, or the microphone was pulled out, it has to be opened again
             if (GetTickCount64() - looked > 500) {
                 looked = GetTickCount64();
                 UINT32 padding = 0;
@@ -351,7 +428,12 @@ void SystemSound::run()
 
 #else
 
-void SystemSound::run()
+std::vector<SideCapture::Microphone> SideCapture::microphones()
+{
+    return {};
+}
+
+void SideCapture::run()
 {
 }
 

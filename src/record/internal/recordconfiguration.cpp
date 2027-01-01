@@ -5,6 +5,8 @@
 
 #include "global/settings.h"
 
+#include "au3-audio-io/SideCapture.h"
+
 using namespace muse;
 using namespace au::record;
 
@@ -12,6 +14,7 @@ namespace {
 const muse::Settings::Key MIC_METERING_KEY("record", "record/micMetering");
 const muse::Settings::Key INPUT_MONITORING_KEY("record", "record/inputMonitoring");
 const muse::Settings::Key SYSTEM_SOUND_KEY("record", "record/systemSound");
+const muse::Settings::Key SECOND_MICROPHONE_KEY("record", "record/secondMicrophone");
 const muse::Settings::Key LEAD_IN_TIME_DURATION_KEY("record", "record/leadInTimeDuration");
 const muse::Settings::Key CROSSFADE_DURATION_KEY("record", "record/crossfadeDuration");
 }
@@ -31,6 +34,11 @@ void RecordConfiguration::init()
     muse::settings()->setDefaultValue(SYSTEM_SOUND_KEY, muse::Val(false));
     muse::settings()->valueChanged(SYSTEM_SOUND_KEY).onReceive(nullptr, [this](const muse::Val&) {
         m_isSystemSoundOnChanged.notify();
+    });
+
+    muse::settings()->setDefaultValue(SECOND_MICROPHONE_KEY, muse::Val(""));
+    muse::settings()->valueChanged(SECOND_MICROPHONE_KEY).onReceive(nullptr, [this](const muse::Val&) {
+        m_secondMicrophoneChanged.notify();
     });
 
     muse::settings()->setDefaultValue(LEAD_IN_TIME_DURATION_KEY, muse::Val(2.0));
@@ -87,6 +95,42 @@ void RecordConfiguration::setIsSystemSoundOn(bool enable)
 muse::async::Notification RecordConfiguration::isSystemSoundOnChanged() const
 {
     return m_isSystemSoundOnChanged;
+}
+
+std::string RecordConfiguration::secondMicrophone() const
+{
+    return muse::settings()->value(SECOND_MICROPHONE_KEY).toString();
+}
+
+void RecordConfiguration::setSecondMicrophone(const std::string& id)
+{
+    muse::settings()->setSharedValue(SECOND_MICROPHONE_KEY, muse::Val(id));
+}
+
+muse::async::Notification RecordConfiguration::secondMicrophoneChanged() const
+{
+    return m_secondMicrophoneChanged;
+}
+
+std::vector<Microphone> RecordConfiguration::secondMicrophones() const
+{
+    const audio::AudioDeviceSelection first = audioDriverController()->configuration().inputDevice;
+    const auto isFirst = [&first](const SideCapture::Microphone& microphone) {
+        if (!first) {
+            return microphone.isDefault;
+        }
+        // mme only keeps the first 31 letters of a name
+        constexpr size_t SHORT = 31;
+        return microphone.name == *first || (first->size() == SHORT && microphone.name.compare(0, SHORT, *first) == 0);
+    };
+
+    std::vector<Microphone> result;
+    for (const SideCapture::Microphone& microphone : SideCapture::microphones()) {
+        if (!isFirst(microphone)) {
+            result.push_back({ microphone.id, microphone.name });
+        }
+    }
+    return result;
 }
 
 double RecordConfiguration::leadInTimeDuration() const

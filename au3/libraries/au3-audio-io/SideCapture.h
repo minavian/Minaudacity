@@ -7,21 +7,32 @@
 #include <atomic>
 #include <cstddef>
 #include <memory>
+#include <string>
 #include <thread>
 #include <vector>
 
-//! What the computer plays right now. It has its own clock, pull() keeps it in step w/ the microphone
-class AUDIO_IO_API SystemSound
+//! Recorded next to the microphone: what the computer plays, or a second microphone.
+//! It has its own clock, pull() keeps it in step w/ the first microphone
+class AUDIO_IO_API SideCapture
 {
 public:
     static constexpr size_t CHANNELS = 2;
 
-    //! othersOnly leaves out what this app plays itself. windows drops a few ms now and then there, so only when it does play
-    SystemSound(double rate, bool othersOnly);
-    ~SystemSound();
+    struct Microphone {
+        std::string id;
+        std::string name;
+        bool isDefault = false;
+    };
+    //! all that are plugged in right now
+    static std::vector<Microphone> microphones();
 
-    SystemSound(const SystemSound&) = delete;
-    SystemSound& operator=(const SystemSound&) = delete;
+    //! microphone is its id, empty is what the computer plays.
+    //! othersOnly leaves out what this app plays itself. windows drops a few ms now and then there, so only when it does play
+    SideCapture(double rate, const std::string& microphone, bool othersOnly);
+    ~SideCapture();
+
+    SideCapture(const SideCapture&) = delete;
+    SideCapture& operator=(const SideCapture&) = delete;
 
     void start();
     void stop();
@@ -42,6 +53,7 @@ private:
     void run();
 
     const double m_rate;
+    const std::string m_microphone;
     const bool m_othersOnly;
     std::thread m_thread;
     std::atomic<bool> m_stop { false };

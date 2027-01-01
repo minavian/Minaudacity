@@ -60,6 +60,7 @@ void WebApi::init()
     muse::settings()->setDefaultValue(IN_VIEW_KEY, muse::Val(true));
     muse::settings()->valueChanged(IN_VIEW_KEY).onReceive(this, [this](const muse::Val&) { emit buttonInViewChanged(); });
     recordConfiguration()->isSystemSoundOnChanged().onNotify(this, [this]() { emit computerSoundChanged(); });
+    recordConfiguration()->secondMicrophoneChanged().onNotify(this, [this]() { emit secondMicrophoneChanged(); });
     recordController()->isRecordingChanged().onNotify(this, [this]() { emit recordingChanged(); });
     gainPreview()->changed().onNotify(this, [this]() { emit gainPreviewChanged(); });
 
@@ -77,6 +78,7 @@ void WebApi::init()
     emit startAnimationChanged();
     emit buttonInViewChanged();
     emit computerSoundChanged();
+    emit secondMicrophoneChanged();
 }
 
 // delete closes the gap and backspace leaves it, a setup saved before had both keys on one action. once only, after that it's up to them
@@ -343,6 +345,25 @@ bool WebApi::computerSound() const
 void WebApi::setComputerSound(bool on)
 {
     recordConfiguration()->setIsSystemSoundOn(on);
+}
+
+QString WebApi::secondMicrophone() const
+{
+    return QString::fromStdString(recordConfiguration()->secondMicrophone());
+}
+
+void WebApi::setSecondMicrophone(const QString& id)
+{
+    recordConfiguration()->setSecondMicrophone(id.toStdString());
+}
+
+QVariantList WebApi::secondMicrophones() const
+{
+    QVariantList result;
+    for (const record::Microphone& microphone : recordConfiguration()->secondMicrophones()) {
+        result.append(QVariantMap { { "value", QString::fromStdString(microphone.id) }, { "title", QString::fromStdString(microphone.name) } });
+    }
+    return result;
 }
 
 QVariantMap WebApi::gainPreviewState() const

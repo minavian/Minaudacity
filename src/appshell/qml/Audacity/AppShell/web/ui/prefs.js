@@ -1,6 +1,6 @@
 import { h, effect, engine, signal, untracked, animate, motion, emitPage } from './core.js'
 import { icon, button, glide, menu } from './kit.js'
-import { row, switchRow, number, text, path, pick, segments, choices, cards, part, finder, tints, computerSound } from './form.js'
+import { row, switchRow, number, text, path, pick, segments, choices, cards, part, finder, tints, computerSound, secondMic } from './form.js'
 import { written } from './keys.js'
 import { DELETE, CLOSE_GAP } from './sheets.js'
 import { startCards } from './previews.js'
@@ -124,6 +124,7 @@ function audio(model) {
       row('Playback device', pick('Playback device', () => a()?.outputDeviceList, () => a()?.currentOutputDeviceIndex, v => a().$do('outputDeviceSelected', v), { byIndex: true })),
       row('Recording device', pick('Recording device', () => a()?.inputDeviceList, () => a()?.currentInputDeviceIndex, v => a().$do('inputDeviceSelected', v), { byIndex: true })),
       row('Recording channels', pick('Recording channels', () => a()?.inputChannelsList, () => (a()?.inputChannelsList ?? []).findIndex(c => c === a()?.currentInputChannelsSelected), v => a().$do('inputChannelsSelected', v), { byIndex: true })),
+      row('Second microphone', secondMic('Off', { again: () => a()?.currentInputDeviceIndex })),
       computerSound(),
       switchRow('Use the device’s sample rate', () => a()?.asioUseDeviceSampleRate, v => a().$do('setAsioUseDeviceSampleRate', v), { when: () => a()?.isAsio }),
       row('ASIO driver', h('button.btn.line', { onclick: () => a().$do('showAsioControlPanel') }, 'Driver settings'), { when: () => a()?.isAsio })),

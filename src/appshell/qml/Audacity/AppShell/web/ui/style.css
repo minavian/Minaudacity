@@ -585,6 +585,7 @@ input.typing::selection { background: transparent; color: transparent }
 .ears .slideover { margin-top: 24px }
 .ears .how { display: grid; gap: 6px; margin: 14px 0 0 34px }
 .ears .how + .line { margin-top: 26px }
+.ears .line + .line { margin-top: 26px }
 .ears .meter { width: 100%; height: 10px }
 .ears .meter i { height: 10px; border-radius: 5px }
 .ears .meter i::before { border-radius: 5px }

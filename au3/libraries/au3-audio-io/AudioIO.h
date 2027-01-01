@@ -98,7 +98,7 @@ int audacityAudioCallback(
     PaStreamCallbackFlags statusFlags, void* userData);
 
 class AudioIOExt;
-class SystemSound;
+class SideCapture;
 
 class AUDIO_IO_API AudioIoCallback /* not final */ : public AudioIOBase
 {
@@ -246,8 +246,8 @@ public:
     std::vector<TrackChannelInfo> mCaptureChannelLayout;
     std::vector<std::vector<size_t> > mTrackChannelSourceMap;
     bool mCaptureNeedsMixdown{ false };
-    //! only there while the computer's sound is recorded too, its channels come after the ones of the microphone
-    std::unique_ptr<SystemSound> mSystemSound;
+    //! a second microphone and the computer's sound, only while they are recorded too, their channels come after the ones of the microphone
+    std::vector<std::unique_ptr<SideCapture> > mSides;
     size_t CaptureBufferCount() const;
     //!Buffers that hold outcome of transformations applied to each individual sample source.
     //!Number of buffers equals to the sum of number all source channels.

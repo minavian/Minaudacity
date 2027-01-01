@@ -1,4 +1,4 @@
-import { h, effect, engine, untracked, onCleanup } from './core.js'
+import { h, effect, engine, signal, untracked, onCleanup } from './core.js'
 import { icon, menu, glide, toggle, clamp, levelOf, words, headed, stir, goes, comes, blobs, byHand } from './kit.js'
 import { softEnds } from './typing.js'
 
@@ -159,6 +159,15 @@ export function row(label, control, { note, when, tall = false } = {}) {
   return el
 }
 export const switchRow = (label, get, set, more) => row(label, toggle(label, get, set), more)
+// a second one records at the same time. off says what it is for, two shows name and brand under each other
+export function secondMic(off, { two = false, show = m => m, again } = {}) {
+  const list = signal([])
+  const load = async () => list(await engine('api')?.$call('secondMicrophones') ?? [])
+  effect(() => { again?.(); untracked(load) })
+  // pulled out or used as the first one already, then it's off
+  const get = () => { const id = engine('api')?.secondMicrophone; return list().some(m => m.value === id) ? id : '' }
+  return pick('Second microphone', () => [{ title: off, item: 'Off', value: '' }, ...list().map(m => show(m))], get, v => engine('api').$put('secondMicrophone', v), { two })
+}
 export const computerSound = () => switchRow('Record computer sound', () => engine('api')?.computerSound, v => engine('api').$put('computerSound', v))
 
 export function part(title, ...rows) {

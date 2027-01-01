@@ -105,7 +105,7 @@ time warp info and AudioIOListener and whether the playback is looped.
 #include "au3-channel/Channel.h"
 #include "au3-mixer/Mix.h"
 #include "RingBuffer.h"
-#include "SystemSound.h"
+#include "SideCapture.h"
 #include "au3-project-rate/Decibels.h"
 #include "au3-preferences/Prefs.h"
 #include "au3-project/Project.h"
@@ -806,7 +806,7 @@ void AudioIO::ResetOwningProject()
 
 size_t AudioIoCallback::CaptureBufferCount() const
 {
-    return mNumCaptureChannels + (mSystemSound ? SystemSound::CHANNELS : 0);
+    return mNumCaptureChannels + mSides.size() * SideCapture::CHANNELS;
 }
 
 void AudioIO::ResetCaptureRouting()
@@ -835,13 +835,21 @@ void AudioIO::ConfigureCaptureRouting(size_t inputChannelsCount)
         return;
     }
 
-    // the last one is not for the microphone
-    const size_t systemChannels = mSystemSound ? mCaptureSequences.back()->NChannels() : 0;
-    const auto captureChannelsCount = mCaptureChannelLayout.size() - systemChannels;
+    // the last ones are not for the first microphone
+    const size_t firstSide = mCaptureSequences.size() - std::min(mSides.size(), mCaptureSequences.size());
+    const size_t captureChannelsCount = std::count_if(mCaptureChannelLayout.begin(), mCaptureChannelLayout.end(),
+                                                      [&](const auto& info) { return info.sequenceIndex < firstSide; });
 
     mTrackChannelSourceMap.resize(mCaptureChannelLayout.size());
-    for (size_t c = 0; c < systemChannels; ++c) {
-        mTrackChannelSourceMap[captureChannelsCount + c].push_back(inputChannelsCount + std::min(c, SystemSound::CHANNELS - 1));
+    for (size_t t = captureChannelsCount; t < mCaptureChannelLayout.size(); ++t) {
+        const auto& info = mCaptureChannelLayout[t];
+        const size_t source = inputChannelsCount + (info.sequenceIndex - firstSide) * SideCapture::CHANNELS;
+        if (mCaptureSequences[info.sequenceIndex]->NChannels() == 1) {
+            // mono gets both halves
+            mTrackChannelSourceMap[t] = { source, source + 1 };
+        } else {
+            mTrackChannelSourceMap[t].push_back(source + std::min(info.channelIndex, SideCapture::CHANNELS - 1));
+        }
     }
 
     // Only allow up/down mixing for mono<->stereo cases
@@ -1035,7 +1043,7 @@ int AudioIO::StartStream(const TransportSequences& sequences,
         sequences.playbackSequences.end()
     };
     ResetCaptureRouting();
-    mSystemSound.reset();
+    mSides.clear();
 
     bool commit = false;
     auto cleanupSequences = finally([&]{
@@ -1044,7 +1052,7 @@ int AudioIO::StartStream(const TransportSequences& sequences,
             mPlaybackSequences.clear();
             mPlaybackTracks.clear();
             mCaptureSequences.clear();
-            mSystemSound.reset();
+            mSides.clear();
             for (auto& ext : Extensions()) {
                 ext.AbortOtherStream();
             }
@@ -1114,14 +1122,17 @@ int AudioIO::StartStream(const TransportSequences& sequences,
     successAudio
         =StartPortAudioStream(options, playbackChannels, numCaptureChannels);
 
-    if (successAudio && sequences.systemSound && mCaptureSequences.size() > 1) {
+    if (successAudio && !sequences.sideSources.empty() && mCaptureSequences.size() > sequences.sideSources.size()) {
         // only now it's known how fast the microphone runs and how late it is
-        mSystemSound = std::make_unique<SystemSound>(mRate, playbackChannels > 0);
         // wasapi only tells how big its buffer is, it hands every packet over at once
         const auto device = Pa_GetDeviceInfo(getRecordDevIndex());
         const auto host = device ? Pa_GetHostApiInfo(device->hostApi) : nullptr;
-        mSystemSound->setDelay(host && host->type == paWASAPI ? 0.01 : mHardwareCaptureLatencyMs / 1000.0);
-        mSystemSound->start();
+        for (const auto& source : sequences.sideSources) {
+            auto side = std::make_unique<SideCapture>(mRate, source, playbackChannels > 0);
+            side->setDelay(host && host->type == paWASAPI ? 0.01 : mHardwareCaptureLatencyMs / 1000.0);
+            side->start();
+            mSides.push_back(std::move(side));
+        }
         ConfigureCaptureRouting(numCaptureChannels);
     }
 
@@ -1691,16 +1702,16 @@ void AudioIO::StopStream()
         mPortStreamV19 = NULL;
     }
 
-    if (mSystemSound) {
-        mSystemSound->stop();
+    for (const auto& side : mSides) {
+        side->stop();
     }
 
     // We previously told AudioThread to stop processing, now let's
     // be sure it has really stopped before resetting mpTransportState
     WaitForAudioThreadStopped();
 
-    if (mSystemSound && mCaptureBuffers.size() > mNumCaptureChannels) {
-        // it is a bit shorter, the end of the voice would be left out w/ it
+    if (!mSides.empty() && mCaptureBuffers.size() > mNumCaptureChannels) {
+        // they are a bit shorter, the end of the voice would be left out w/ them
         const size_t voice = mCaptureBuffers[0]->AvailForGet();
         for (size_t i = mNumCaptureChannels; i < mCaptureBuffers.size(); ++i) {
             const size_t have = mCaptureBuffers[i]->AvailForGet();
@@ -1853,7 +1864,7 @@ void AudioIO::StopStream()
 
     mPlaybackSequences.clear();
     mCaptureSequences.clear();
-    mSystemSound.reset();
+    mSides.clear();
     ResetCaptureRouting();
 
     mPlaybackSchedule.GetPolicy().Finalize(mPlaybackSchedule);
@@ -3160,21 +3171,23 @@ unsigned long AudioIoCallback::DrainInputBuffers(
         mCaptureBuffers[t]->Flush();
     }
 
-    if (mSystemSound) {
-        float parts[SystemSound::CHANNELS][512];
+    for (size_t s = 0; s < mSides.size(); ++s) {
+        const auto& side = mSides[s];
+        const size_t first = numCaptureChannels + s * SideCapture::CHANNELS;
+        float parts[SideCapture::CHANNELS][512];
         for (size_t done = 0; done < len;) {
             const size_t n = std::min<size_t>(512, len - done);
-            mSystemSound->pull(parts[0], parts[1], n);
-            const size_t skip = mSystemSound->early(n);
-            for (size_t c = 0; c < SystemSound::CHANNELS; ++c) {
-                mCaptureBuffers[numCaptureChannels + c]->Put(reinterpret_cast<constSamplePtr>(parts[c] + skip), floatSample, n - skip);
+            side->pull(parts[0], parts[1], n);
+            const size_t skip = side->early(n);
+            for (size_t c = 0; c < SideCapture::CHANNELS; ++c) {
+                mCaptureBuffers[first + c]->Put(reinterpret_cast<constSamplePtr>(parts[c] + skip), floatSample, n - skip);
             }
             done += n;
         }
-        for (size_t c = 0; c < SystemSound::CHANNELS; ++c) {
-            mCaptureBuffers[numCaptureChannels + c]->Flush();
+        for (size_t c = 0; c < SideCapture::CHANNELS; ++c) {
+            mCaptureBuffers[first + c]->Flush();
         }
-        mSystemSound->pull(nullptr, nullptr, framesPerBuffer - len);
+        side->pull(nullptr, nullptr, framesPerBuffer - len);
     }
 
     return static_cast<unsigned long>(len);
@@ -3507,8 +3520,10 @@ int AudioIoCallback::AudioCallback(
     // out)
     if (IsPaused() && ((!mbMicroFades) || mOldPlaybackVolume == 0.0f)) {
         // the microphone's part is dropped too
-        if (mSystemSound && mStreamToken > 0 && inputBuffer) {
-            mSystemSound->pull(nullptr, nullptr, framesPerBuffer);
+        if (mStreamToken > 0 && inputBuffer) {
+            for (const auto& side : mSides) {
+                side->pull(nullptr, nullptr, framesPerBuffer);
+            }
         }
         return mCallbackReturn;
     }

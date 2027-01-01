@@ -61,6 +61,7 @@ class WebApi : public QObject, public muse::Contextable, public muse::async::Asy
     Q_PROPERTY(bool greeted READ greeted WRITE setGreeted NOTIFY greetedChanged)
     Q_PROPERTY(QString startAnimation READ startAnimation WRITE setStartAnimation NOTIFY startAnimationChanged)
     Q_PROPERTY(bool buttonInView READ buttonInView WRITE setButtonInView NOTIFY buttonInViewChanged)
+    Q_PROPERTY(QString secondMicrophone READ secondMicrophone WRITE setSecondMicrophone NOTIFY secondMicrophoneChanged)
     Q_PROPERTY(bool computerSound READ computerSound WRITE setComputerSound NOTIFY computerSoundChanged)
     Q_PROPERTY(bool recordingPaused READ recordingPaused NOTIFY recordingChanged)
     Q_PROPERTY(QVariantMap gainPreview READ gainPreviewState NOTIFY gainPreviewChanged)
@@ -136,6 +137,11 @@ public:
     bool computerSound() const;
     void setComputerSound(bool on);
 
+    //! NOTE records at the same time as the first one, on its own track, empty is off
+    QString secondMicrophone() const;
+    void setSecondMicrophone(const QString& id);
+    Q_INVOKABLE QVariantList secondMicrophones() const;
+
     bool recordingPaused() const;
 
     //! NOTE what amplify would do to the sound while its window is open
@@ -176,6 +182,7 @@ signals:
     void startAnimationChanged();
     void buttonInViewChanged();
     void computerSoundChanged();
+    void secondMicrophoneChanged();
     void recordingChanged();
     void gainPreviewChanged();
 

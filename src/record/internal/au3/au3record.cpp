@@ -3,6 +3,9 @@
 */
 
 #include "au3record.h"
+
+#include <algorithm>
+
 #include "au3-strings/TranslatableString.h"
 
 #include "framework/global/translation.h"
@@ -78,9 +81,15 @@ static wxString systemSoundTrackName()
     return au::au3::wxFromString(muse::mtrc("record", "Computer"));
 }
 
-static bool isSystemSoundTrack(const Au3WaveTrack& track)
+static wxString secondMicrophoneTrackName()
 {
-    return track.GetName() == systemSoundTrackName();
+    //: name of the track with the second microphone, recorded at the same time as the first one
+    return au::au3::wxFromString(muse::mtrc("record", "Second microphone"));
+}
+
+static bool isSideTrack(const Au3WaveTrack& track)
+{
+    return track.GetName() == systemSoundTrackName() || track.GetName() == secondMicrophoneTrackName();
 }
 
 WritableSampleTrackArray ChooseExistingRecordingTracks(Au3Project& proj, const bool selectedOnly, const double targetRate)
@@ -121,7 +130,7 @@ WritableSampleTrackArray ChooseExistingRecordingTracks(Au3Project& proj, const b
         }
 
         // the voice never goes in there
-        if (isSystemSoundTrack(*candidate)) {
+        if (isSideTrack(*candidate)) {
             continue;
         }
 
@@ -423,12 +432,21 @@ muse::Ret Au3Record::start()
         }
     }
 
-    SystemSoundTarget systemSound;
-    systemSound.on = recordConfiguration()->isSystemSoundOn();
-    if (systemSound.on) {
+    std::vector<SideTarget> sides;
+    if (const std::string second = recordConfiguration()->secondMicrophone(); !second.empty()) {
+        // not plugged in or the same as the first one, the voice is recorded alone
+        const std::vector<Microphone> all = recordConfiguration()->secondMicrophones();
+        if (std::any_of(all.begin(), all.end(), [&second](const Microphone& m) { return m.id == second; })) {
+            sides.push_back({ second, secondMicrophoneTrackName(), std::clamp(AudioIORecordChannels.Read(), 1, 2), nullptr });
+        }
+    }
+    if (recordConfiguration()->isSystemSoundOn()) {
+        sides.push_back({ std::string(), systemSoundTrackName(), 2, nullptr });
+    }
+    for (SideTarget& side : sides) {
         for (const auto track : Au3TrackList::Get(project).Any<Au3WaveTrack>()) {
-            if (isSystemSoundTrack(*track) && track->NChannels() == 2 && track->GetRate() == projectRate) {
-                systemSound.track = track->SharedPointer<Au3WaveTrack>();
+            if (track->GetName() == side.name && int(track->NChannels()) == side.channels && track->GetRate() == projectRate) {
+                side.track = track->SharedPointer<Au3WaveTrack>();
                 break;
             }
         }
@@ -445,8 +463,10 @@ muse::Ret Au3Record::start()
           * their preferences, and choose sample format based on prefs */
         transportTracks = MakeTransportTracks(Au3TrackList::Get(project), false, true);
         WritableSampleTrackArray targets = existingTracks;
-        if (systemSound.track) {
-            targets.push_back(systemSound.track);
+        for (const SideTarget& side : sides) {
+            if (side.track) {
+                targets.push_back(side.track);
+            }
         }
         for (const auto& wt : targets) {
             auto end = transportTracks.playbackSequences.end();
@@ -473,7 +493,7 @@ muse::Ret Au3Record::start()
 
     audioEngine()->stopMonitoring();
 
-    return doRecord(project, transportTracks, t0, t1, altAppearance, projectRate, 0.0, nullptr, systemSound);
+    return doRecord(project, transportTracks, t0, t1, altAppearance, projectRate, 0.0, nullptr, sides);
 }
 
 muse::Ret Au3Record::pause()
@@ -711,7 +731,7 @@ Ret Au3Record::doRecord(Au3Project& project,
                         const double audioStreamSampleRate,
                         double leadInTime,
                         std::vector<std::vector<float> >* crossfadeData,
-                        const SystemSoundTarget& systemSound)
+                        const std::vector<SideTarget>& sides)
 {
     //! NOTE: copied fromProjectAudioManager::DoRecord
 
@@ -986,14 +1006,14 @@ Ret Au3Record::doRecord(Au3Project& project,
         recordIntoNew(std::max(1, AudioIORecordChannels.Read()), wxString());
     }
 
-    if (systemSound.on) {
-        // always the last one, that's how the engine knows it
-        if (systemSound.track) {
-            recordIntoExisting({ systemSound.track });
+    // always the last ones, that's how the engine knows them
+    for (const SideTarget& side : sides) {
+        if (side.track) {
+            recordIntoExisting({ side.track });
         } else {
-            recordIntoNew(2, systemSoundTrackName());
+            recordIntoNew(side.channels, side.name);
         }
-        transportSequences.systemSound = true;
+        transportSequences.sideSources.push_back(side.source);
     }
 
     au::audio::IAudioEngine::StartStreamOptions options;

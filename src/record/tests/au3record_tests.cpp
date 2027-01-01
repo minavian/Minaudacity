@@ -182,7 +182,7 @@ TEST_F(Au3RecordTests, ComputerSoundGetsItsOwnTrack)
     auto& tracks = Au3TrackList::Get(projectRef());
     const auto count = tracks.Any<Au3WaveTrack>().size();
     ASSERT_GE(count, 2u);
-    EXPECT_TRUE(sequences.systemSound);
+    EXPECT_EQ(sequences.sideSources, std::vector<std::string> { "" });
     ASSERT_EQ(sequences.captureSequences.size(), count);
     EXPECT_EQ(sequences.captureSequences.back()->NChannels(), 2u);
     EXPECT_EQ((*tracks.Any<Au3WaveTrack>().rbegin())->GetName(), wxString("Computer"));
@@ -194,6 +194,60 @@ TEST_F(Au3RecordTests, ComputerSoundGetsItsOwnTrack)
     //! [THEN] Both go on in the tracks they have
     EXPECT_EQ(tracks.Any<Au3WaveTrack>().size(), count);
     EXPECT_EQ(sequences.captureSequences.size(), count);
+}
+
+TEST_F(Au3RecordTests, SecondMicrophoneGetsItsOwnTrack)
+{
+    //! [GIVEN] A second microphone is picked and the computer's sound is on too
+    ON_CALL(*m_recordConfiguration, secondMicrophone())
+    .WillByDefault(Return(std::string("mic2")));
+    ON_CALL(*m_recordConfiguration, secondMicrophones())
+    .WillByDefault(Return(std::vector<Microphone> { { "mic2", "Other one" } }));
+    ON_CALL(*m_recordConfiguration, isSystemSoundOn())
+    .WillByDefault(Return(true));
+
+    TransportSequences sequences;
+    EXPECT_CALL(*m_audioEngine, startStream(_, _, _, _, _, _))
+    .Times(2)
+    .WillRepeatedly(DoAll(SaveArg<0>(&sequences), Return(1)));
+
+    //! [WHEN] Recording starts
+    EXPECT_TRUE(m_record->start());
+
+    //! [THEN] Voice, second microphone, computer, in that order
+    auto& tracks = Au3TrackList::Get(projectRef());
+    const auto count = tracks.Any<Au3WaveTrack>().size();
+    ASSERT_GE(count, 3u);
+    EXPECT_EQ(sequences.sideSources, (std::vector<std::string> { "mic2", "" }));
+    ASSERT_EQ(sequences.captureSequences.size(), count);
+    auto last = tracks.Any<Au3WaveTrack>().rbegin();
+    EXPECT_EQ((*last)->GetName(), wxString("Computer"));
+    EXPECT_EQ((*++last)->GetName(), wxString("Second microphone"));
+
+    //! [WHEN] The next take starts
+    PendingTracks::Get(projectRef()).ClearPendingTracks();
+    EXPECT_TRUE(m_record->start());
+
+    //! [THEN] All go on in the tracks they have
+    EXPECT_EQ(tracks.Any<Au3WaveTrack>().size(), count);
+}
+
+TEST_F(Au3RecordTests, MissingSecondMicrophoneIsLeftOut)
+{
+    //! [GIVEN] The second microphone isn't plugged in
+    ON_CALL(*m_recordConfiguration, secondMicrophone())
+    .WillByDefault(Return(std::string("mic2")));
+
+    TransportSequences sequences;
+    EXPECT_CALL(*m_audioEngine, startStream(_, _, _, _, _, _))
+    .WillOnce(DoAll(SaveArg<0>(&sequences), Return(1)));
+
+    //! [WHEN] Recording starts
+    EXPECT_TRUE(m_record->start());
+
+    //! [THEN] The voice is recorded alone
+    EXPECT_TRUE(sequences.sideSources.empty());
+    EXPECT_FALSE(sequences.captureSequences.empty());
 }
 
 TEST_F(Au3RecordTests, VoiceNeverGoesIntoTheComputerTrack)
@@ -211,7 +265,7 @@ TEST_F(Au3RecordTests, VoiceNeverGoesIntoTheComputerTrack)
     EXPECT_TRUE(m_record->start());
 
     //! [THEN] The voice gets a new track
-    EXPECT_FALSE(sequences.systemSound);
+    EXPECT_TRUE(sequences.sideSources.empty());
     EXPECT_GE(Au3TrackList::Get(projectRef()).Any<Au3WaveTrack>().size(), 2u);
 }
 

@@ -12,6 +12,7 @@
 #ifndef __AUDACITY_AUDIO_IO_SEQUENCES__
 #define __AUDACITY_AUDIO_IO_SEQUENCES__
 
+#include <string>
 #include "WideSampleSequence.h"
 class ChannelGroup;
 
@@ -93,8 +94,9 @@ struct MIXER_API TransportSequences final {
     // This is a subset of playbackSequences
     ConstPlayableSequences leadInTimeSequences;
 
-    // the last of captureSequences gets what the computer plays, not the microphone
-    bool systemSound = false;
+    // the last of captureSequences get these and not the first microphone, in the same order.
+    // the id of a second microphone, or empty for what the computer plays
+    std::vector<std::string> sideSources;
 };
 
 #endif

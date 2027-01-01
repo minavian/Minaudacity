@@ -6,6 +6,8 @@
 
 #include <vector>
 
+#include <wx/string.h>
+
 #include "framework/global/async/asyncable.h"
 #include "framework/global/modularity/ioc.h"
 #include "framework/actions/iactionsdispatcher.h"
@@ -26,9 +28,11 @@ struct TransportSequences;
 struct AudioIOStartStreamOptions;
 
 namespace au::record {
-//! NOTE what the computer plays, w/o a track it gets a new one
-struct SystemSoundTarget {
-    bool on = false;
+//! NOTE recorded next to the voice, w/o a track it gets a new one
+struct SideTarget {
+    std::string source; // id of the second microphone, empty is what the computer plays
+    wxString name;
+    int channels = 2;
     std::shared_ptr<au3::Au3WaveTrack> track;
 };
 
@@ -80,7 +84,7 @@ private:
 
     muse::Ret doRecord(au3::Au3Project& project, const TransportSequences& sequences, double t0, double t1, bool altAppearance,
                        const double audioStreamSampleRate, double leadInTime = 0.0,
-                       std::vector<std::vector<float> >* crossfadeData = nullptr, const SystemSoundTarget& systemSound = {});
+                       std::vector<std::vector<float> >* crossfadeData = nullptr, const std::vector<SideTarget>& sides = {});
     void cancelRecording();
     void commitRecording();
 

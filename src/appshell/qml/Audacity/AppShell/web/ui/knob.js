@@ -235,6 +235,10 @@ export function knob(pickMenu) {
       back() { sent = false; if (!shown) emitPage('export.done') },
       end(good) { emitPage('export.done', good); if (good) { sign.show('done'); body.speed.y -= 260; body.to({ y: 0 }); setTimeout(() => { if (!armed) sign.show('dots') }, 1500) } }
     })
+    // the empty start has no Sound button, two people want both on before the first take
+    const mics = plain && !has ? await api().$call('secondMicrophones') ?? [] : []
+    if (shown) return
+    const second = untracked(() => mics.find(m => m.value === api().secondMicrophone)?.value ?? '')
     const light = button(untracked(() => api().dark) ? 'sun' : 'moon', 'Light or dark', () => { api().$put('dark', !api().$p.dark); light.replaceChildren(icon(api().$p.dark ? 'sun' : 'moon', 18)) }, { cls: '.small.quiet', size: 18 })
     const can = id => action(id)?.$p.enabled !== false
     const past = untracked(() => engine('shell')?.page === PROJECT && engine('history')) && { title: 'History', enabled: !untracked(() => engine('playback')?.isRecording), run: () => emitPage('history.open') }
@@ -253,6 +257,7 @@ export function knob(pickMenu) {
       ...(!plain && past ? [past, '-'] : []),
       ...(plain ? [...(has || past ? [{ ...does('Undo', 'action://undo'), enabled: can('action://undo') }, { ...does('Redo', 'action://redo'), enabled: can('action://redo') }, past, '-'] : []),
         { title: 'All tools', enabled: true, subitems: untracked(() => (engine('menu')?.items ?? []).filter(i => i?.id)) }] : []),
+      mics.length && { title: 'Second microphone', enabled: true, subitems: [{ title: 'Off', value: '' }, ...mics].map(m => ({ title: m.title, enabled: true, selectable: true, checked: m.value === second, selected: m.value === second, run: () => api().$put('secondMicrophone', m.value) })) },
       does('Preferences', 'preference-dialog', { enabled: true }),
       { title: plain ? 'Advanced mode' : 'Simple mode', enabled: true, run: () => api().$put('simple', !plain) }, '-',
       updates(), report(),

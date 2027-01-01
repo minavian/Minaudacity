@@ -22,8 +22,8 @@ set( SOURCES
    ProjectAudioIO.h
    RingBuffer.cpp
    RingBuffer.h
-   SystemSound.cpp
-   SystemSound.h
+   SideCapture.cpp
+   SideCapture.h
 )
 set( LIBRARIES
    PRIVATE
